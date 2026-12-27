@@ -1,5 +1,9 @@
 // Die Jagd: Horden, Waffen, die von selbst feuern, Stufenaufstiege und ein Boss
 import { REGIONS, WEAPONS, PASSIVES, ELIXIRS } from './rules.js';
+import * as M from './pets.js';
+
+// Welche Art die gewöhnlichen Gegner je Gebiet haben (für Vor- und Nachteile)
+const FOE_TYPE = ['natur', 'feuer', 'wasser', 'feuer'];
 
 export const BOSS_AT = 150;
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -11,7 +15,8 @@ export function startHunt(S, region, fx) {
   const H = {
     region, rank, meal, hard: R.hard * (1 + rank * .7), time: 0, kills: 0, gold: 0, seeds: {}, hp, max: hp, level: 1, xp: 0, need: 4,
     x: 0, y: 0, face: 0, moving: false, inv: 0, weapons: { [S.weapon]: 1 }, passives: {}, meta: S.weapons, cool: {}, foes: [], shots: [], drops: [], fxs: [], texts: [],
-    spawn: 0, elite: 30, boss: null, won: false, over: false, shake: 0, offer: null, orbit: 0, dmgBase: (1 + .05 * S.elixir.kraft) * (meal === 'suppe' ? 1.3 : 1),
+    spawn: 0, elite: 30, nextWild: 10, wild: null, throwing: null, caught: [],
+    pets: (S.team || []).map((id, i) => ({ id, ...S.pets[id], x: -14 + i * 14, y: 14, cool: 1 + i * .3, dash: 0 })), boss: null, won: false, over: false, shake: 0, offer: null, orbit: 0, dmgBase: (1 + .05 * S.elixir.kraft) * (meal === 'suppe' ? 1.3 : 1),
   };
 
   const P = k => H.passives[k] || 0;
@@ -27,6 +32,7 @@ export function startHunt(S, region, fx) {
     if (f.hp <= 0 && !f.dead) die(f);
   }
   function die(f) {
+    if (f.wild) { f.dead = false; f.hp = 1; return; } // wilde Monster kann man nur fangen
     f.dead = true; H.kills++; fx.sound('kill', .25);
     H.fxs.push({ img: 'fx_smoke', x: f.x, y: f.y, w: 32, h: 32, n: 6, t: 0, dur: .35, s: f.boss ? 3 : f.elite ? 1.5 : .8 });
     if (f.boss) { H.won = true; H.shake = 1; fx.sound('boom'); for (let i = 0; i < 40; i++) H.drops.push({ k: 'gold', x: f.x + rnd(-40, 40), y: f.y + rnd(-40, 40), v: 2 + H.region * 2 }); return; }
@@ -91,7 +97,7 @@ export function startHunt(S, region, fx) {
       for (let i = 0; i < n && H.foes.length < 160; i++) spawnFoe(R.foes[Math.random() * unlocked | 0]);
     }
     if ((H.elite -= dt) <= 0 && !H.boss) { H.elite = 40; spawnFoe(R.foes[2], true); }
-    if (!H.boss && H.time >= BOSS_AT) { H.foes = H.foes.filter((f, i) => f.elite || i % 3 === 0); H.boss = spawnFoe(R.foes[0], false, true); H.shake = 1; fx.sound('boss'); fx.boss(R.bossName); }
+    if (!H.boss && H.time >= BOSS_AT) { H.foes = H.foes.filter((f, i) => f.elite || f.wild || i % 3 === 0); H.boss = spawnFoe(R.foes[0], false, true); H.shake = 1; fx.sound('boss'); fx.boss(R.bossName); }
 
     for (const f of H.foes) {
       if (f.dead) continue;
@@ -149,21 +155,64 @@ export function startHunt(S, region, fx) {
         if (d.k === 'xp') { H.xp += d.v * (meal === 'tee' ? 1.3 : 1); fx.sound('coin', .12); }
         if (d.k === 'gold') { H.gold += d.v; fx.sound('gold', .2); }
         if (d.k === 'heal') { H.hp = Math.min(H.max, H.hp + 30); fx.sound('water'); }
-        if (d.k === 'chest') { const k = seedDrop(), n = 2; H.seeds[k] = (H.seeds[k] || 0) + n; H.gold += 8 + H.region * 6; fx.sound('chest'); fx.loot(k, n); }
+        if (d.k === 'chest') { const k = seedDrop(), n = 2; H.seeds[k] = (H.seeds[k] || 0) + n; H.gold += 8 + H.region * 6; S.stones++; fx.sound('chest'); fx.loot(k, n); }
       }
     }
+    updateWild(dt); updatePets(dt);
     for (const e of H.fxs) { e.t += dt; if (e.follow) { e.x = H.x; e.y = H.y; } }
     for (const t of H.texts) t.t += dt;
     H.foes = H.foes.filter(f => !f.dead); H.shots = H.shots.filter(s => !s.dead); H.drops = H.drops.filter(d => !d.dead);
     if (H.drops.length > 260) H.drops.splice(0, H.drops.length - 260);
     H.fxs = H.fxs.filter(e => e.t < e.dur); H.texts = H.texts.filter(t => t.t < .6);
 
-    if (H.won) { H.wait = (H.wait || 0) + dt; for (const d of H.drops) d.pull ||= 60; for (const f of H.foes) die(f); if (H.wait > 2) { seedBonus(); H.over = true; } }
+    if (H.won) { H.wait = (H.wait || 0) + dt; for (const d of H.drops) d.pull ||= 60; for (const f of H.foes) if (!f.wild) die(f); if (H.wait > 2) { seedBonus(); H.over = true; } }
     else if (H.hp <= 0) H.over = true;
     else if (H.xp >= H.need) levelUp();
   };
   function hurtHero(n) { H.hp -= Math.max(1, n - 2 * P('panzer')); H.inv = .5; H.shake = .5; fx.sound('hurt', .5); fx.flash(); }
   function seedBonus() { for (let i = 0; i < 3 + H.region; i++) { const k = seedDrop(); H.seeds[k] = (H.seeds[k] || 0) + 1; } H.gold += 40 * (H.region + 1) * (1 + H.rank); }
+  // ---------- Wilde Monster ----------
+  function updateWild(dt) {
+    if (H.wild && !H.foes.includes(H.wild) && !H.throwing) H.wild = null;
+    if (!H.wild && !H.boss && (H.nextWild -= dt) <= 0) {
+      H.nextWild = 28;
+      const { id, shiny } = M.wildFor(H.region), a = rnd(0, TAU), sp = M.SPECIES[id], hp = 130 * H.hard * (sp.rare ? 1.6 : 1);
+      H.wild = { wild: true, id, shiny, rare: sp.rare, kind: sp.sprites[0], x: H.x + Math.cos(a) * 110, y: H.y + Math.sin(a) * 110, hp, max: hp, speed: 26, dmg: 6 * H.hard ** .5, r: 9, size: 1.5, flash: 0, slow: 0, t: 0 };
+      H.foes.push(H.wild); fx.wild(H.wild);
+    }
+    const t = H.throwing; if (!t) return;
+    t.t += dt;
+    if (t.t > 1.5) {
+      H.throwing = null;
+      if (t.ok) { H.caught.push({ id: t.f.id, shiny: t.f.shiny }); H.wild = null; H.fxs.push({ img: 'fx_smoke', x: t.f.x, y: t.f.y, w: 32, h: 32, n: 6, t: 0, dur: .4, s: 1.4 }); fx.sound('win'); fx.caught(t.f); }
+      else { H.foes.push(t.f); t.f.dead = false; fx.sound('hurt'); fx.escaped(t.f); }
+    }
+  }
+  H.catch = () => {
+    const f = H.wild;
+    if (!f || H.throwing || H.over || S.stones < 1 || dist(H, f) > 110) return false;
+    S.stones--; H.throwing = { f, t: 0, x: H.x, y: H.y, ok: Math.random() < M.catchChance(f, f.rare) };
+    H.foes = H.foes.filter(o => o !== f); fx.sound('plant'); return true;
+  };
+  // ---------- Deine Begleiter ----------
+  function petHit(p, f, n) { const sp = M.SPECIES[p.id]; hurtFoe(f, n * damage() * (f.wild ? .35 : 1) * M.effect(sp.type, f.wild ? M.SPECIES[f.id].type : FOE_TYPE[H.region])); }
+  function updatePets(dt) {
+    H.pets.forEach((p, i) => {
+      const sp = M.SPECIES[p.id], a = 2.2 + i * 1.7, hx = H.x + Math.cos(a) * 17, hy = H.y + Math.sin(a) * 14, pow = M.power(p.id, p);
+      p.cool -= dt;
+      let tx = hx, ty = hy, v = 70;
+      if (p.dash > 0 && p.target && !p.target.dead) { p.dash -= dt; tx = p.target.x; ty = p.target.y; v = 190; if (Math.hypot(tx - p.x, ty - p.y) < p.target.r + 5) { for (const f of H.foes) if (!f.dead && dist(f, p.target) < 16) petHit(p, f, pow * 1.3); p.dash = 0; } }
+      const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+      if (d > 220) { p.x = hx; p.y = hy; } else if (d > 2) { const s = Math.min(d, v * dt * (d > 50 ? 2 : 1)); p.x += dx / d * s; p.y += dy / d * s; p.left = dx < 0; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0); }
+      if (p.cool > 0) return;
+      const t = nearest(p, 1, sp.style === 'pulse' ? 34 : 110).filter(f => !(f.wild && f.hp <= f.max * .12))[0];
+      if (!t) return;
+      p.cool = sp.style === 'pulse' ? 1.7 : 1.25;
+      if (sp.style === 'shot') { const b = Math.atan2(t.y - p.y, t.x - p.x); shot({ img: 'p_EnergyBall', fw: 16, tint: M.TYPES[sp.type].color, x: p.x, y: p.y, vx: Math.cos(b) * 150, vy: Math.sin(b) * 150, dmg: pow * damage() * M.effect(sp.type, FOE_TYPE[H.region]), pierce: p.lvl >= M.MASTER ? 4 : 1, life: 1, r: 6 }); }
+      else if (sp.style === 'dash') { p.target = t; p.dash = .5; }
+      else { H.fxs.push({ ring: M.TYPES[sp.type].color, x: p.x, y: p.y, t: 0, dur: .35, s: 36 }); for (const f of H.foes) if (!f.dead && dist(p, f) < 36 + f.r) petHit(p, f, pow); }
+    });
+  }
   H.spawnFoe = spawnFoe;
   return H;
 }

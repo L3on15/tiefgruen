@@ -1,14 +1,16 @@
 // Mondhof: Darstellung, Hof, Eingabe, Ton und Fenster
 import * as R from './rules.js';
 import { startHunt, BOSS_AT } from './hunt.js';
+import * as M from './pets.js';
 
 const $ = id => document.getElementById(id), KEY = 'mondhof';
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch { /* kaputter Stand */ }
 const isNew = S?.v !== 1; if (isNew) S = R.fresh();
+M.migrate(S);
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 // ---------- Bilder ----------
-const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...R.REGIONS.flatMap(r => r.foes.map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
+const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
 const img = {}, white = {};
 const load = () => Promise.all(NAMES.map(n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(img[n] = i); i.onerror = () => no(n); i.src = `a/${n}.png`; })));
 const flashImg = n => white[n] ||= (() => { const c = document.createElement('canvas'), i = img[n]; c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c; })();
@@ -66,6 +68,7 @@ const PLACES = [
   { id: 'kueche', name: 'Küche', x: 8, y: 100, w: 48, h: 48, sheet: ['House', 16, 0, 3, 3], at: [32, 156] },
   { id: 'schmiede', name: 'Schmiede', x: 136, y: 100, w: 48, h: 48, sheet: ['House', 19, 0, 3, 3], at: [160, 156] },
   { id: 'tor', name: 'Tor zur Wildnis', x: 120, y: 32, w: 48, h: 48, sheet: ['House', 29, 20, 3, 3], at: [144, 88] },
+  { id: 'stall', name: 'Monsterstall', x: 8, y: 262, w: 64, h: 48, sheet: ['House', 29, 0, 4, 3], at: [44, 316] },
   { id: 'laden', name: 'Samenhändler', x: 140, y: 272, w: 16, h: 24, at: [132, 292] },
 ];
 const hero = { x: 96, y: 132, face: 0, t: 0, to: null, then: null };
@@ -119,6 +122,10 @@ function drawFarm(dt, now) {
   const things = [];
   for (const [tx, ty, x, y] of DECOR) things.push([y + 30, () => tile('Nature', tx, ty, x, y, 2, 2)]);
   for (const p of PLACES) things.push([p.y + p.h, () => { if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
+  S.team.forEach((id, i) => {
+    const a = now * .25 + i * 2.1, x = 96 + Math.cos(a) * (46 + i * 14) * (i % 2 ? -1 : 1), y = 130 + Math.sin(a * 1.4) * 22 + i * 6;
+    things.push([y + 8, () => { shadow(x, y + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), (Math.sin(a) > 0 ? 2 : 3) * 16, (now * 4 + i | 0) % 4 * 16, 16, 16, x, y); }]);
+  });
   things.push([hero.y + 8, () => drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t)]);
   things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   // Tor leuchtet
@@ -165,6 +172,9 @@ let H = null, props = [], paused = false;
 const drag = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
 const fxApi = {
   sound, boss: name => banner(`${name} erwacht!`),
+  wild: f => { banner(`Wildes ${M.SPECIES[f.id].names[0]}${f.shiny ? ' ✨' : ''}!`); sound('boss', .3); },
+  caught: f => { banner(`${M.SPECIES[f.id].names[0]} gefangen!`); hud(); },
+  escaped: f => toast(`${M.SPECIES[f.id].names[0]} hat sich befreit!`),
   loot: (k, n) => toast(`Truhe: ${n}× ${R.CROPS[k].name}-Saat`),
   flash: () => { $('flash').classList.remove('run'); void $('flash').offsetWidth; $('flash').classList.add('run'); },
 };
@@ -211,17 +221,35 @@ function drawHunt(dt, now) {
     if (f.elite) { g.fillStyle = '#ffd23a55'; g.beginPath(); g.arc(f.x, f.y, 14, 0, 7); g.fill(); }
     g.drawImage(f.flash > 0 ? flashImg(n) : sheet, dir % (sheet.width / 16) * 16, fr * 16, 16, 16, Math.round(f.x - s / 2), Math.round(f.y - s / 2), s, s);
   }]);
+  for (const p of H.pets) list.push([p.y + 7, () => {
+    const sp = M.SPECIES[p.id], s = p.lvl >= M.MASTER ? 1.35 : 1.05;
+    shadow(p.x, p.y + 6, 6);
+    g.globalAlpha = .35; g.fillStyle = p.lvl >= M.MASTER || p.shiny ? '#ffe27a' : M.TYPES[sp.type].color; g.beginPath(); g.ellipse(p.x, p.y + 6, 8, 4, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+    sprite('m_' + M.petSprite(p.id, p.lvl), (p.dir || 0) * 16, (now * 8 | 0) % 4 * 16, 16, 16, p.x, p.y, s);
+  }]);
+  if (H.wild && !H.throwing) { const f = H.wild; list.push([f.y + 99, () => {
+    text(`${M.SPECIES[f.id].names[0]}${f.shiny ? ' ✨' : f.rare ? ' ★' : ''}`, f.x, f.y - 17, f.shiny ? '#ffe27a' : '#fff', 8);
+    g.fillStyle = '#1a1018'; g.fillRect(f.x - 12, f.y - 15, 24, 4); g.fillStyle = M.TYPES[M.SPECIES[f.id].type].color; g.fillRect(f.x - 11, f.y - 14, 22 * f.hp / f.max, 2);
+    for (let i = 0; i < 3; i++) { const a = now * 3 + i * 2.1; text('✦', f.x + Math.cos(a) * 14, f.y + Math.sin(a) * 8, '#fff6a0', 6); }
+    const d = Math.hypot(f.x - H.x, f.y - H.y); if (d > VW / 2 - 8) { const a = Math.atan2(f.y - H.y, f.x - H.x); text('❖', H.x + Math.cos(a) * (VW / 2 - 14), H.y + Math.sin(a) * (VW / 2 - 14), '#ffe27a', 14); }
+  }]); }
   list.push([H.y + 8, () => { if (H.inv > 0 && (now * 20 | 0) % 2) return; drawHero(H.x, H.y, H.face, H.moving, H.time); g.fillStyle = '#1a1018'; g.fillRect(H.x - 9, H.y + 10, 18, 4); g.fillStyle = '#e8485a'; g.fillRect(H.x - 8, H.y + 11, 16 * Math.max(0, H.hp) / H.max, 2); }]);
   list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   for (const s of H.shots) {
     const i = img[s.img], w = s.fw || i.width, fr = s.fw ? (s.t * 12 | 0) % (i.width / w | 0) : 0;
     g.save(); g.translate(s.x, s.y); if (s.rot !== undefined) g.rotate(s.rot);
     if (s.enemy) { g.fillStyle = '#ff305088'; g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill(); }
+    if (s.tint) { g.fillStyle = s.tint; g.beginPath(); g.arc(0, 0, 6, 0, 7); g.fill(); g.globalAlpha = .7; }
     g.drawImage(i, fr * w, 0, w, i.height, -w / 2, -i.height / 2, w, i.height); g.restore();
   }
   for (const o of H.weapons.geist ? H.orbs || [] : []) sprite('p_EnergyBall', (now * 10 | 0) % 4 * 16, 0, 16, 16, o.x, o.y, H.evolved('geist') ? 1.3 : 1);
-  for (const e of H.fxs) sprite(e.img, Math.min(e.n - 1, e.t / e.dur * e.n | 0) * e.w, 0, e.w, e.h, e.x, e.y, e.s);
+  for (const e of H.fxs) if (e.ring) { g.globalAlpha = 1 - e.t / e.dur; g.strokeStyle = e.ring; g.lineWidth = 3; g.beginPath(); g.arc(e.x, e.y, e.s * (.4 + .6 * e.t / e.dur), 0, 7); g.stroke(); g.globalAlpha = 1; } else sprite(e.img, Math.min(e.n - 1, e.t / e.dur * e.n | 0) * e.w, 0, e.w, e.h, e.x, e.y, e.s);
   for (const t of H.texts) text(t.s, t.x, t.y - t.t * 20, t.c, t.c === '#fff' ? 7 : 9);
+  if (H.throwing) { // Fangstein fliegt und wackelt
+    const t = H.throwing, k = Math.min(1, t.t / .35), x = t.x + (t.f.x - t.x) * k, y = t.y + (t.f.y - t.y) * k - Math.sin(k * Math.PI) * 30 + (k >= 1 ? 0 : 0), w = k >= 1 ? Math.sin(t.t * 14) * 3 * ((t.t * 2.4 | 0) % 2) : 0;
+    shadow(t.f.x, t.f.y + 6, 5); g.save(); g.translate(x + w, y); g.rotate(k < 1 ? t.t * 20 : w * .12);
+    g.fillStyle = '#1a1018'; g.fillRect(-5, -6, 10, 12); g.fillStyle = '#9a6cff'; g.fillRect(-4, -5, 8, 10); g.fillStyle = '#e8d8ff'; g.fillRect(-2, -4, 3, 4); g.restore();
+  }
   // Stimmung: dunkle Ränder
   g.setTransform(1, 0, 0, 1, 0, 0);
   const v = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.width * .35, cv.width / 2, cv.height / 2, cv.height * .72);
@@ -262,7 +290,17 @@ const done = ok => { if (ok) { sound('chest'); save(); } else sound('click', .3)
 const costs = c => Object.entries(c).map(([k, v]) => `<i class="${S.crops[k] >= v ? '' : 'no'}">${cropPic(k, 18)}${S.crops[k]}/${v}</i>`).join('');
 const row = (icon, title, info, right) => `<div class="row">${icon}<div><b>${title}</b><small>${info}</small></div>${right}</div>`;
 
+const mpic = (id, lvl, size = 40, dark = false) => pic('m_' + M.petSprite(id, lvl), 0, 0, 16, 16, size).replace('<img ', dark ? '<img class="shadowed" ' : '<img ');
+const badge = id => `<u style="background:${M.TYPES[M.SPECIES[id].type].color};color:#1a1018">${M.TYPES[M.SPECIES[id].type].name}</u>`;
 const SHEETS = {
+  stall: () => open(() => {
+    const own = Object.keys(S.pets), crops = Object.keys(R.CROPS).filter(k => S.crops[k] > 0);
+    const card = id => { const p = S.pets[id], inTeam = S.team.includes(id), sp = M.SPECIES[id];
+      return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl)}${p.shiny ? ' ✨' : ''} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.lvl < M.MASTER ? ` · Meister bei ${M.MASTER}` : ''}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div>${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}</div>`; };
+    return `<h2>Monsterstall</h2><p>Team: ${S.team.length} / ${M.slots(S)}${M.slots(S) < 3 ? ' – weitere Plätze durch Bosssiege' : ''}<br><small>Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</small></p>
+      ${[...S.team, ...own.filter(i => !S.team.includes(i))].map(card).join('')}
+      <h3>Monsterbuch ${own.length} / ${Object.keys(M.SPECIES).length}</h3><div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : R.REGIONS[sp.region].name}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
+  }),
   bett: () => open(() => `<h2>Dein Haus</h2><p>Tag ${S.day} · ${S.stats.kills} Gegner besiegt · ${S.stats.bosses} Bosse</p>
     <h3>Vorräte</h3>${Object.entries(R.CROPS).map(([k, c]) => row(cropPic(k, 30), c.name, `Saat: ${S.seeds[k]}`, `<em>${S.crops[k]}</em>`)).join('')}
     ${btn(muted ? '🔇 Ton ist aus' : '🔊 Ton ist an', () => { muted = !muted; localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); tune(musicName); refresh(); }, 'wide')}`),
@@ -273,7 +311,7 @@ const SHEETS = {
     const l = S.weapons[k], c = l ? R.levelCost(l) : w.unlock;
     return `<div class="row ${S.weapon === k ? 'on' : ''}">${wpic(k)}<div><b>${w.name} ${l ? `<u>${l}</u>` : ''}</b><small>${w.info}${l ? ' · +12 % je Stufe' : ''}</small>${l && S.weapon !== k ? btn('Als Startwaffe', () => { S.weapon = k; done(true); }, 'link') : ''}</div>${btn(`${l ? 'Stärken' : 'Freischalten'}<br>${c} ${coin()}`, () => done(R.buyWeapon(S, k)), 'buy', S.gold < c)}</div>`;
   }).join('')}`),
-  laden: () => open(() => `<h2>Samenhändler</h2><p>„Frisch gesammelt!“ Die gewählte Saat wird als nächstes gesät.</p>${Object.entries(R.CROPS).map(([k, c]) => { const ok = R.seedOpen(S, k); return `<div class="row ${S.seed === k ? 'on' : ''}">${cropPic(k, 30)}<div><b>${ok ? c.name : '🔒 ' + c.name}</b><small>${ok ? `reift nach ${c.days} Jagd${c.days > 1 ? 'en' : ''} · du hast ${S.seeds[k]}` : `Besiege den Boss im ${R.REGIONS[c.region - 1].name}`}</small>${ok && S.seed !== k ? btn('Diese säen', () => { S.seed = k; done(true); }, 'link') : ''}</div>${btn(`Kaufen<br>${c.price} ${coin()}`, () => done(R.buySeed(S, k)), 'buy', !ok || S.gold < c.price)}</div>`; }).join('')}`),
+  laden: () => open(() => `<h2>Samenhändler</h2><p>„Frisch gesammelt!“ Die gewählte Saat wird als nächstes gesät.</p>${row('<span class="orb">◆</span>', 'Fangsteine ×5', `du hast ${S.stones}`, btn(`Kaufen<br>40 ${coin()}`, () => { const ok = S.gold >= 40; if (ok) { S.gold -= 40; S.stones += 5; } done(ok); }, 'buy', S.gold < 40))}${Object.entries(R.CROPS).map(([k, c]) => { const ok = R.seedOpen(S, k); return `<div class="row ${S.seed === k ? 'on' : ''}">${cropPic(k, 30)}<div><b>${ok ? c.name : '🔒 ' + c.name}</b><small>${ok ? `reift nach ${c.days} Jagd${c.days > 1 ? 'en' : ''} · du hast ${S.seeds[k]}` : `Besiege den Boss im ${R.REGIONS[c.region - 1].name}`}</small>${ok && S.seed !== k ? btn('Diese säen', () => { S.seed = k; done(true); }, 'link') : ''}</div>${btn(`Kaufen<br>${c.price} ${coin()}`, () => done(R.buySeed(S, k)), 'buy', !ok || S.gold < c.price)}</div>`; }).join('')}`),
   tor: () => open(() => `<h2>Tor zur Wildnis</h2><p>${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>.` : 'Tipp: In der Küche kannst du dich vorher stärken.'} Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b>.</p>${R.REGIONS.map((r, i) => {
     const ok = R.regionOpen(S, i), n = 'b_' + r.boss, s = img[n].height;
     return row(pic(n, 0, 0, s, s, 52), `${ok ? '' : '🔒 '}${r.name}${S.cleared[i] ? ` <u>★${S.cleared[i]}</u>` : ''}`, ok ? `Boss: ${r.bossName}${S.cleared[i] ? ' · jetzt stärker, mehr Gold' : ''}` : `Besiege zuerst ${R.REGIONS[i - 1].bossName}`, btn('Los', () => hunt(i), 'buy go', !ok));
@@ -297,13 +335,19 @@ function pause() {
 function finish(quit = false) {
   const h = H; H = null; paused = false;
   const res = R.finishHunt(S, { region: h.region, won: h.won, quit, gold: h.gold, seeds: h.seeds, kills: h.kills, time: h.time }); save();
-  document.body.classList.remove('hunting'); tune('farm'); sound(h.won ? 'win' : quit ? 'click' : 'over', .7);
+  const news = [];
+  for (const c of h.caught) { const x = M.addPet(S, c.id, c.shiny); S.stats.caught++; news.push(x.dupe ? `${M.SPECIES[c.id].names[0]} doppelt: +25 Erfahrung` : `<b>Neu im Monsterbuch: ${M.SPECIES[c.id].names[0]}${c.shiny ? ' ✨' : ''}</b>`); }
+  for (const p of h.pets) { const x = M.giveXp(S, p.id, Math.round(h.kills / 12) + (h.won ? 15 : 0)); if (x.to > x.from) news.push(x.evolved ? `<b>${M.SPECIES[p.id].names[0]} entwickelt sich zu ${M.petName(p.id, x.to)}!</b>` : `${M.petName(p.id, x.to)} erreicht Stufe ${x.to}`); }
+  if (h.won) { S.stones += 3; news.push('+3 Fangsteine'); }
+  save();
+  document.body.classList.remove('hunting'); $('catch').hidden = true; tune('farm'); sound(h.won ? 'win' : quit ? 'click' : 'over', .7);
   hero.x = 144; hero.y = 96; hero.to = null; hud();
   const got = Object.entries(res.seeds).map(([k, n]) => `<i>${cropPic(k)}+${n}</i>`).join('');
   open(() => `<h2 class="${h.won ? 'gold' : ''}">${h.won ? 'Sieg!' : quit ? 'Heimgekehrt' : 'Niedergestreckt'}</h2>
     <p>${Math.floor(h.time / 60)}:${String(Math.floor(h.time % 60)).padStart(2, '0')} überlebt · ${h.kills} Gegner · Stufe ${h.level}</p>
     <p class="big">+${res.gold} ${coin()}</p><p class="cost center">${got}</p>
     ${res.first ? `<p class="good"><b>Neu freigeschaltet:</b> ${h.region < 3 ? R.REGIONS[h.region + 1].name + ' und neue Saat beim Händler' : 'alle Gebiete bezwungen – jetzt warten die Sterne-Ränge'}</p>` : ''}
+    ${news.map(n => `<p class="good">${n}</p>`).join('')}
     <p>Ein neuer Tag bricht an – deine gegossenen Pflanzen sind gewachsen.</p>${btn('Zum Hof', close, 'wide go')}`, true);
 }
 
@@ -313,6 +357,9 @@ function claimQuest() { const q = R.claim(S); if (!q) return; sound('win', .6); 
 let hudKey = '';
 function hud() {
   if (H) {
+    const w = H.wild && !H.throwing && Math.hypot(H.wild.x - H.x, H.wild.y - H.y) < 110 ? H.wild : null;
+    $('catch').hidden = !w;
+    if (w) $('catch').innerHTML = `Fangen ${Math.round(M.catchChance(w, w.rare) * 100)} %<small>${S.stones} Fangsteine</small>`;
     const left = Math.max(0, BOSS_AT - H.time);
     const key = [H.level, Math.floor(H.xp), H.kills, H.gold, H.time | 0, H.boss ? H.boss.hp | 0 : 0].join();
     if (key === hudKey) return; hudKey = key;
@@ -332,6 +379,7 @@ function hud() {
 $('quest').addEventListener('click', claimQuest);
 $('seeds').addEventListener('click', e => { const b = e.target.closest('[data-seed]'); if (b) { S.seed = b.dataset.seed; sound('click', .3); save(); hud(); } });
 $('pause').addEventListener('click', pause);
+$('catch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (H && !paused && !H.catch() && S.stones < 1) toast('Keine Fangsteine mehr. Der Samenhändler verkauft welche.'); });
 $('go').addEventListener('click', () => { if (!H) walk(144, 88, () => SHEETS.tor()); });
 
 // ---------- Takt ----------
@@ -354,9 +402,14 @@ function step(dt, now) {
   } else { stepFarm(dt); drawFarm(dt, now); }
 }
 
+function chooseStarter() {
+  open(() => `<h2 class="gold">Wähle dein Monster</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Monsterstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}`, true);
+}
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);
-  if (isNew) { save(); open(() => `<h2 class="gold">Mondhof</h2><p>Du hast einen alten Hof am Rand der Wildnis geerbt. Nachts kriechen Ungeheuer aus dem Wald.</p><p><b>Bestell dein Feld</b> – deine Ernte macht dich stark.<br><b>Geh durchs Tor</b> – die Jagd bringt Gold und neue Saat.</p>${btn('Los geht’s', () => { close(); toast('Tippe auf ein Beet, um zu säen.'); }, 'wide go')}`, true); }
+  save();
+  if (isNew) open(() => `<h2 class="gold">Mondhof</h2><p>Du hast einen alten Hof am Rand der Wildnis geerbt, in der wilde Monster leben.</p><p><b>Fang sie</b>, zieh sie groß und kämpft gemeinsam gegen die Horden.<br><b>Bestell dein Feld</b> – deine Ernte füttert dich und dein Team.</p>${btn('Los geht’s', () => { close(); chooseStarter(); }, 'wide go')}`, true);
+  else if (!S.team.length) chooseStarter();
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
-window.game = { R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };
+window.game = { M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };

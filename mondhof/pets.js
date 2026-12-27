@@ -1,0 +1,65 @@
+// Eigene Monster: fangen, mitkämpfen lassen, leveln, entwickeln, sammeln
+export const TYPES = { feuer: { name: 'Feuer', color: '#ff7a3a', strong: 'natur' }, wasser: { name: 'Wasser', color: '#4ac0ff', strong: 'feuer' }, natur: { name: 'Natur', color: '#7ad84a', strong: 'wasser' } };
+export const effect = (a, b) => TYPES[a].strong === b ? 1.6 : TYPES[b].strong === a ? .65 : 1;
+export const STYLES = { shot: 'schießt', dash: 'stürmt los', pulse: 'trifft im Umkreis' };
+const f = (id, a, b, sa, sb, type, style, region, rare = false) => ({ id, names: [a, b], sprites: [sa, sb], type, style, region, rare });
+export const SPECIES = Object.fromEntries([
+  f('zuendel', 'Zündel', 'Goldzündel', 'Racoon', 'GoldRacoon', 'feuer', 'shot', -1),
+  f('blubbi', 'Blubbi', 'Axoflut', 'Axolot', 'AxolotBlue', 'wasser', 'pulse', -1),
+  f('sprossi', 'Sprossi', 'Kapparok', 'KappaGreen', 'KappaRed', 'natur', 'dash', -1),
+  f('glibber', 'Glibber', 'Glibberkönig', 'Slime', 'Slime3', 'wasser', 'dash', 0),
+  f('falter', 'Flattri', 'Azurfalter', 'Butterfly', 'ButterflyBlue', 'natur', 'shot', 0),
+  f('zischel', 'Zischel', 'Giftnatter', 'Snake', 'Snake3', 'natur', 'dash', 0),
+  f('pilzling', 'Pilzling', 'Sporenfürst', 'Mushroom', 'Mushroom2', 'natur', 'pulse', 0),
+  f('okto', 'Tentli', 'Krakatau', 'Octopus', 'Octopus2', 'wasser', 'pulse', 0, true),
+  f('pieps', 'Pieps', 'Schattenmaus', 'Mouse', 'MouseBlack', 'natur', 'dash', 1),
+  f('wuehli', 'Wühli', 'Erdwalze', 'Mole', 'Mole2', 'feuer', 'pulse', 1),
+  f('echsi', 'Echsi', 'Dornechse', 'Lizard', 'Lizard2', 'feuer', 'dash', 1),
+  f('knochi', 'Knochi', 'Frostschädel', 'Skull', 'SkullBlue', 'feuer', 'shot', 1),
+  f('larvi', 'Raupi', 'Panzerraupe', 'Larva', 'Larva2', 'natur', 'pulse', 1, true),
+  f('geistel', 'Geistel', 'Spukfürst', 'Spirit', 'Spirit2', 'wasser', 'shot', 2),
+  f('eulin', 'Eulin', 'Sturmeule', 'Owl', 'Owl2', 'wasser', 'dash', 2),
+  f('schuppi', 'Schuppi', 'Eisschuppe', 'Reptile', 'Reptile2', 'wasser', 'pulse', 2),
+  f('glubsch', 'Glubsch', 'Seherauge', 'Eye', 'Eye2', 'wasser', 'shot', 2),
+  f('flossi', 'Flossi', 'Glutflosse', 'Fish', 'FishRed', 'wasser', 'dash', 2, true),
+  f('spinni', 'Krabbli', 'Glutspinne', 'SpiderYellow', 'SpiderRed', 'feuer', 'dash', 3),
+  f('zyklo', 'Zyklo', 'Zyklopor', 'Cyclope', 'Cyclope2', 'feuer', 'pulse', 3),
+  f('biest', 'Grimmi', 'Höllenbiest', 'Beast', 'Beast2', 'feuer', 'dash', 3),
+  f('drako', 'Drakling', 'Sonnendrache', 'Dragon', 'DragonYellow', 'feuer', 'shot', 3, true),
+  f('schale', 'Schalli', 'Riffpanzer', 'Mollusc', 'Mollusc2', 'wasser', 'pulse', 3, true),
+].map(s => [s.id, s]));
+export const STARTERS = ['zuendel', 'blubbi', 'sprossi'];
+export const EVOLVE = 6, MASTER = 15;
+export const stage = l => l >= EVOLVE ? 1 : 0;
+export const petName = (id, l) => SPECIES[id].names[stage(l)] + (l >= MASTER ? ' ✦' : '');
+export const petSprite = (id, l) => SPECIES[id].sprites[stage(l)];
+export const power = (id, p) => Math.round((8 + p.lvl * 2.5) * (stage(p.lvl) ? 1.35 : 1) * (p.lvl >= MASTER ? 1.35 : 1) * (p.shiny ? 1.25 : 1) * (SPECIES[id].rare ? 1.2 : 1));
+export const needXp = l => 12 + l * 9;
+export const slots = S => 1 + (S.cleared[0] > 0 ? 1 : 0) + (S.cleared[2] > 0 ? 1 : 0);
+
+export function migrate(S) { S.pets ||= {}; S.team ||= []; S.stones ??= 10; S.stats.caught ||= 0; return S; }
+export function addPet(S, id, shiny = false) {
+  const had = S.pets[id];
+  if (had) { const better = shiny && !had.shiny; if (better) had.shiny = true; return { dupe: true, better, up: giveXp(S, id, 25) }; }
+  S.pets[id] = { lvl: 1, xp: 0, shiny }; if (S.team.length < slots(S)) S.team.push(id);
+  return { dupe: false };
+}
+// Gibt zurück, was passiert ist: Stufen und Entwicklung
+export function giveXp(S, id, n) {
+  const p = S.pets[id], from = p.lvl; p.xp += n;
+  while (p.xp >= needXp(p.lvl)) { p.xp -= needXp(p.lvl); p.lvl++; }
+  return { from, to: p.lvl, evolved: stage(p.lvl) > stage(from), master: p.lvl >= MASTER && from < MASTER };
+}
+export function toggleTeam(S, id) {
+  const i = S.team.indexOf(id);
+  if (i >= 0) { if (S.team.length > 1) S.team.splice(i, 1); return; }
+  S.team.push(id); while (S.team.length > slots(S)) S.team.shift();
+}
+// Füttern kostet Ernte: so hängen Hof und Monster zusammen
+export function feed(S, id, crop) { const worth = { sonne: 6, mohn: 9, mond: 16, kristall: 28 }[crop]; if (!S.crops[crop]) return null; S.crops[crop]--; return giveXp(S, id, worth); }
+export function wildFor(region, rnd = Math.random) {
+  const all = Object.values(SPECIES), normal = all.filter(s => s.region === region && !s.rare), rare = all.filter(s => s.rare && s.region >= 0 && s.region <= region);
+  const pool = rare.length && rnd() < .12 ? rare : normal;
+  return { id: pool[rnd() * pool.length | 0].id, shiny: rnd() < .04 };
+}
+export const catchChance = (f, rare) => Math.min(.95, (rare ? .15 : .3) + (1 - f.hp / f.max) * .65);

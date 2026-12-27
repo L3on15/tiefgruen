@@ -36,6 +36,7 @@ export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); 
 export function load() { cache = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; } if (S?.v !== 1) { reset(); return false; } migrate(); return true; }
 // Alte quadratische Mauer in einzelne Stücke umwandeln, damit nichts verloren geht
 function migrate() {
+  for (const b of S.bunkers) b.furn = b.furn || furniture();
   const b = S.base; if (!b || b.walls) return; b.walls = {};
   if (b.wall) for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) if (Math.max(Math.abs(i), Math.abs(j)) === 5) b.walls[(b.x / 2 + i) + ',' + (b.z / 2 + j)] = { l: b.wall, g: !i || !j };
   b.items = b.items.filter(i => i.x !== b.x || i.z !== b.z); delete b.wall;
@@ -80,7 +81,9 @@ export function consume(k, x, z) {
   if (have(k, x, z) < 1) return say(k === 'wasser' ? 'Kein Wasser dabei.' : 'Kein Essen dabei.'), false;
   pay({ [k]: 1 }, x, z); S[what] = Math.min(100, S[what] + (k === 'wasser' ? 40 : 35)); return true;
 }
-export const spend = n => { S.durst = Math.max(0, S.durst - n); S.hunger = Math.max(0, S.hunger - n * .7); };
+export const EVENING = 65;
+export const evening = () => (S.time || 0) >= EVENING;
+export const spend = n => { const before = evening(); S.time = Math.min(100, (S.time || 0) + n * .75); if (!before && evening()) say('Es wird Abend. Der Nebel zieht auf.'); S.durst = Math.max(0, S.durst - n); S.hunger = Math.max(0, S.hunger - n * .7); };
 export const weak = () => S.durst <= 0 || S.hunger <= 0;
 
 // ---------- Umwelt: wird mit den Tagen feindlicher ----------
@@ -89,9 +92,9 @@ export const danger = (zone, dist) => zone === 'stadt' ? Math.floor((threat() - 
 export const protect = zone => (S.gear[S.wear] && (GEAR[S.wear].zone === zone || zone === 'stadt') ? S.gear[S.wear] : 0);
 export const sheltered = (x, z) => !!bunkerAt(x, z) || region().inside.has(cell(x, z));
 export function exposure(zone, x, z, dt) {
-  const dist = Math.hypot(x, z), need = danger(zone, dist);
+  const dist = Math.hypot(x, z), fog = evening(), need = danger(zone, dist) + (fog ? Math.max(1, Math.floor((threat() + 1) / 2)) : 0);
   if (sheltered(x, z) || !need) { S.schutz = Math.min(100, S.schutz + dt * 8); return 0; }
-  const p = protect(zone), rate = p >= need ? .4 : p > 0 && p === need - 1 ? 2.5 : zone === 'stadt' ? 2 : 11;
+  const p = fog && zone === 'stadt' ? (S.gear[S.wear] || 0) : protect(zone), rate = p >= need ? .4 : p > 0 && p >= need - 1 ? 2 : zone === 'stadt' ? 2.2 : 9;
   S.schutz = Math.max(0, S.schutz - rate * dt); return rate;
 }
 export function faint() {
@@ -160,8 +163,12 @@ export function buildBunker(x, z) {
   if (inBase(x, z)) return say('Bunker baust du außerhalb deiner Basis.'), false;
   if (S.bunkers.some(b => Math.hypot(b.x - x, b.z - z) < 14)) return say('Zu nah am nächsten Bunker.'), false;
   if (!can(BUNKER_COST, x, z)) return say('Für einen Bunker trägst du zu wenig Material.'), false;
-  pay(BUNKER_COST, x, z); S.bunkers.push({ x: Math.round(x), z: Math.round(z), lvl: 1, store: {} }); count('bunker'); spend(10); say('🛡️ Bunker gebaut. Er ist leer – fülle ihn.'); return true;
+  pay(BUNKER_COST, x, z); S.bunkers.push({ x: Math.round(x), z: Math.round(z), lvl: 1, store: {}, furn: furniture() }); count('bunker'); spend(10); say('🛡️ Bunker gebaut. Er ist leer – fülle ihn.'); return true;
 }
+// Einrichtung im Bunker: du stellst sie selbst
+export const FURN = { bett: { name: 'Feldbett', cost: null }, regal: { name: 'Regal', cost: null }, spind: { name: 'Spind', cost: null }, kiste: { name: 'Kisten', cost: { holz: 4 } }, tisch: { name: 'Tisch', cost: { holz: 5 } }, stuhl: { name: 'Stuhl', cost: { holz: 2 } }, teppich: { name: 'Teppich', cost: { stoff: 3 } }, lampe: { name: 'Stehlampe', cost: { metall: 2 } }, pflanze: { name: 'Kaktus', cost: { saat: 1 } }, sessel: { name: 'Sessel', cost: { holz: 3, stoff: 3 } } };
+export const furniture = () => [{ k: 'bett', x: -2.5, z: -2, r: 0 }, { k: 'regal', x: .5, z: -3, r: 0 }, { k: 'spind', x: 3, z: -3, r: 0 }];
+export function addFurniture(b, k) { const c = FURN[k].cost; if (!c || !can(c, b.x, b.z)) return false; pay(c, b.x, b.z); b.furn.push({ k, x: 0, z: 1, r: 0 }); return true; }
 export const bunkerCost = b => ({ metall: 10 * b.lvl, holz: 8 * b.lvl });
 export function upgradeBunker(b) { const c = bunkerCost(b); if (!can(c, b.x, b.z)) return false; pay(c, b.x, b.z); b.lvl++; say(`🛡️ Bunker Stufe ${b.lvl}: mehr Platz`); return true; }
 
@@ -173,7 +180,7 @@ export function sleep(x, z) {
   const w = meal('wasser'), e = meal('essen');
   S.durst = w ? Math.min(100, S.durst + 20) : Math.max(8, S.durst - 30); S.hunger = e ? Math.min(100, S.hunger + 15) : Math.max(8, S.hunger - 25);
   if (!w || !e) say('Du gehst hungrig schlafen.');
-  const force = threat(); S.day++; S.schutz = 100;
+  const force = threat(); S.day++; S.time = 0; S.schutz = 100;
   if (S.base) {
     const base = S.base;
     for (const i of base.items) { if (i.k === 'regen') base.store.dreck = (base.store.dreck || 0) + 2; if (i.k === 'beet' && i.g !== undefined) i.g++; }

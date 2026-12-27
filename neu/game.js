@@ -1,6 +1,7 @@
 // Darstellung und Steuerung: Antippen = hinlaufen, gedrückt halten = folgen. Die Welten werden nur einmal gebaut.
 import * as THREE from '../three.js';
 import * as R from './rules.js';
+import { ICON } from './icons.js';
 const { MAT, GEAR, ZONES, LOOT, BUILD } = R;
 const $ = id => document.getElementById(id);
 const hadSave = R.load();
@@ -11,7 +12,8 @@ const cv = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
 let dpr = Math.min(2, devicePixelRatio || 1); renderer.setPixelRatio(dpr);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 300);
+const camera = new THREE.PerspectiveCamera(26, 1, 2, 400);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
 const mats = {};
 const mat = (c, o) => { const k = c + JSON.stringify(o || ''); return mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: c, roughness: .9, ...o })); };
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
@@ -84,20 +86,23 @@ function paintGround(rnd) {
   for (let i = 0; i < 9000; i++) { g.fillStyle = rnd() < .5 ? '#0000001a' : '#ffffff14'; g.beginPath(); g.arc(rnd() * 1024, rnd() * 1024, 1 + rnd() * 6, 0, 7); g.fill(); }
   for (let r = -64; r <= 64; r += 32) for (const v of [0, 1]) { // Straßen
     const at = r + 16, w = (a, b, col, dash) => { g.strokeStyle = col; g.lineWidth = b * sc; g.setLineDash(dash || []); g.beginPath(); v ? (g.moveTo(px(at), 0), g.lineTo(px(at), 1024)) : (g.moveTo(0, px(at)), g.lineTo(1024, px(at))); g.stroke(); };
-    w(0, 6.4, '#8a857c'); w(0, 5, '#4a4b4f'); w(0, .18, '#d9c978', [2 * sc, 2 * sc]);
+    w(0, 8.6, '#9d978b'); w(0, 8.2, '#b3ad9f'); w(0, 6.4, '#77736b'); w(0, 5, '#4a4b4f'); w(0, .18, '#d9c978', [2 * sc, 2 * sc]);
   }
-  g.setLineDash([]); for (let i = 0; i < 260; i++) { g.strokeStyle = '#00000055'; g.lineWidth = 1; let x = rnd() * 1024, y = rnd() * 1024; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) g.lineTo(x += rnd() * 24 - 12, y += rnd() * 24 - 12); g.stroke(); }
+  g.setLineDash([]);
+  for (let i = 0; i < 700; i++) { const x = rnd() * 1024, y = rnd() * 1024, r2 = 4 + rnd() * 16, gr = g.createRadialGradient(x, y, 0, x, y, r2); gr.addColorStop(0, rnd() < .6 ? '#3d352555' : '#e8d9a833'); gr.addColorStop(1, '#0000'); g.fillStyle = gr; g.fillRect(x - r2, y - r2, r2 * 2, r2 * 2); }
+  for (let i = 0; i < 260; i++) { g.strokeStyle = '#00000055'; g.lineWidth = 1; let x = rnd() * 1024, y = rnd() * 1024; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) g.lineTo(x += rnd() * 24 - 12, y += rnd() * 24 - 12); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
+function makeBush() { const g = new THREE.Group(), ico = new THREE.IcosahedronGeometry(.5, 0); [[0, .45, 0, 1], [.45, .3, .1, .75], [-.4, .3, -.15, .8], [.05, .3, .42, .65]].forEach(([x, y, z, s], i) => { const m = new THREE.Mesh(ico, mat(i % 2 ? '#56722f' : '#6b8a38', { flatShading: true })); m.position.set(x, y, z); m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; g.add(m); }); for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(ico, mat('#c2423a')); b.position.set(Math.cos(i) * .45, .4 + (i % 3) * .15, Math.sin(i * 1.7) * .45); b.scale.setScalar(.13); g.add(b); } g.userData.size = new THREE.Vector3(1.6, 1.1, 1.4); return g; }
 const PROPS = { box: ['box_A', 1.1], trash: ['trash_A', 1.2], tree: ['dead', 3.4], bush: ['tree', 1.9], dumpster: ['dumpster', 2.2], car: ['car_sedan', 3], hydrant: ['firehydrant', .7] };
 function buildTown() {
   const rnd = seeded(S.seed), pick = a => a[Math.floor(rnd() * a.length)];
-  town = makeScene('#aebdc4', '#dfeaff', '#6d6248', 1.5, 2.3); townGrid = makeGrid(HALF); things = []; decor = [];
+  town = makeScene('#c9b79c', '#cfe0f5', '#6a5336', 1.25, 3.3); town.fog = new THREE.Fog('#c9b79c', 34, 75); townGrid = makeGrid(HALF); things = []; decor = [];
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + 20, HALF * 2 + 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: paintGround(rnd), roughness: 1 })); ground.receiveShadow = true; town.add(ground);
   const taken = [[0, 0, 4]], room = (x, z, r) => taken.every(([a, b, c]) => Math.hypot(a - x, b - z) > r + c);
   const chunks = {}, chunk = (x, z) => { const k = Math.floor(x / 24) + ',' + Math.floor(z / 24); if (!chunks[k]) town.add(chunks[k] = new THREE.Group()); return chunks[k]; };
   const thing = (type, key, size, x, z, rot) => {
-    const g = put(chunk(x, z), key, size, x, z, rot), d = g.userData.size, turned = Math.abs(Math.sin(rot)) > .7;
+    let g; if (type === 'bush') { g = makeBush(); g.position.set(x, 0, z); g.rotation.y = rot; chunk(x, z).add(g); } else g = put(chunk(x, z), key, size, x, z, rot); const d = g.userData.size, turned = Math.abs(Math.sin(rot)) > .7;
     const w = type === 'tree' ? .6 : turned ? d.z : d.x, dp = type === 'tree' ? .6 : turned ? d.x : d.z;
     townGrid.fill(x, z, w, dp); taken.push([x, z, Math.max(w, dp) / 2]);
     if (type) things.push({ id: 'l' + things.length, type, x, z, w, d: dp, h: Math.min(d.y, 4), g });
@@ -116,6 +121,12 @@ function buildTown() {
   for (let i = 0; i < 90; i++) { const x = (rnd() * 2 - 1) * (HALF - 2), z = (Math.floor(rnd() * 5) - 2) * 32 + 16 + (rnd() < .5 ? -3.3 : 3.3); if (Math.abs(z) < HALF && room(x, z, .4)) thing(null, i % 3 ? 'streetlight' : 'bench', i % 3 ? 3.2 : 1.6, x, z, 0); }
   for (let i = 0; i < 260; i++) { const a = rnd() * 6.28, r = 6 + rnd() * 74, x = Math.cos(a) * r, z = Math.sin(a) * r; if (room(x, z, .3)) decor.push(put(chunk(x, z), 'rock', .4 + rnd() * .6, x, z, a)); }
   staticBlock = townGrid.block.slice();
+  { // Grasbüschel überall abseits der Straßen
+    const blade = new THREE.ConeGeometry(.07, .42, 4).translate(0, .2, 0), N = 5200, grass = new THREE.InstancedMesh(blade, mat('#ffffff'), N), o = new THREE.Object3D(), col = new THREE.Color(); let n = 0;
+    const onRoad = v => Math.abs(((v - 16) % 32 + 48) % 32 - 16) < 4.4;
+    while (n < N) { const x = (rnd() * 2 - 1) * HALF, z = (rnd() * 2 - 1) * HALF; if (onRoad(x) || onRoad(z)) continue; const zone = zoneAt(x, z); for (let k = 0; k < 4 && n < N; k++) { o.position.set(x + (rnd() - .5) * .5, 0, z + (rnd() - .5) * .5); o.scale.setScalar(.6 + rnd() * .9); o.rotation.set((rnd() - .5) * .4, rnd() * 6, (rnd() - .5) * .4); o.updateMatrix(); grass.setMatrixAt(n, o.matrix); grass.setColorAt(n, col.set({ stadt: rnd() < .5 ? '#7d8a3c' : '#a39a4e', gift: '#93a82a', kalt: '#e4edf2', strahlung: '#b09260' }[zone])); n++; } }
+    grass.receiveShadow = true; town.add(grass);
+  }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: 900 }, (_, i) => i % 3 === 1 ? Math.random() * 8 : Math.random() * 30 - 15), 3));
   snow = new THREE.Points(sg, new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, transparent: true, opacity: .8 })); snow.frustumCulled = false; town.add(snow);
 }
@@ -141,7 +152,7 @@ function station(g, it) {
   if (it.k === 'regen') { cyl(o, '#7a5a3a', .55, 1.1, 0, .55, 0); cyl(o, '#46b7e8', .48, .06, 0, 1.12, 0); }
   if (it.k === 'laterne') { put(o, 'streetlight', 2.2, 0, 0); glow(o, '#ffd27a', 0, 2.1, .3, .18); w = d = .5; }
   if (it.k === 'bank') { put(o, 'bench', 1.7, 0, 0); d = .7; }
-  if (it.k === 'baum') { put(o, 'tree', 2.6, 0, 0); w = d = .7; }
+  if (it.k === 'baum') { const t = makeBush(); t.position.y = 1.2; o.add(t); box(o, '#6b4a2c', .25, 1.4, .25, 0, .7, 0); w = d = .7; }
   townGrid.fill(it.x, it.z, w, d); spots.push({ type: 'station', item: it, x: it.x, z: it.z, w, d, h: 1.8 });
 }
 function wall(g) {
@@ -177,9 +188,55 @@ function syncWorld() {
   if (S.base) { wall(dyn); for (const it of S.base.items) station(dyn, it); }
   for (const b of S.bunkers) {
     cyl(dyn, '#8a8f86', 2, .9, b.x, .45, b.z); cyl(dyn, '#6f756c', 1.4, .5, b.x, 1.1, b.z); box(dyn, '#e59a24', 1.1, .9, .3, b.x, .55, b.z + 1.95); box(dyn, '#333', .12, 1.6, .12, b.x - .8, 2.1, b.z); glow(dyn, '#ff5a3a', b.x - .8, 2.95, b.z, .22);
+    box(dyn, '#4b5048', 1.9, 1.3, 1.2, b.x, .65, b.z + 1.5); box(dyn, '#20160e', 1, 1, .1, b.x, .5, b.z + 2.12); glow(dyn, '#ffcf7a', b.x, 1.15, b.z + 2.14, .16);
     townGrid.fill(b.x, b.z, 3.4, 3.4); spots.push({ type: 'bunker', b, x: b.x, z: b.z, w: 4, d: 4, h: 2 });
   }
   if (!townGrid.free(hero.position.x, hero.position.z)) for (let r = .5; r < 8; r += .5) { const p = [...Array(16).keys()].map(i => [hero.position.x + Math.cos(i * .39) * r, hero.position.z + Math.sin(i * .39) * r]).find(q => townGrid.free(...q)); if (p) { hero.position.set(p[0], 0, p[1]); break; } }
+}
+
+// ---------- Im Bunker ----------
+let den, denGrid, denSpots = [], denId = null, moving = null;
+const bunker = () => S.bunkers[denId];
+const FM = { bett: ['bed_single_A', 1.6], regal: ['shelf_A_big', 2.4], spind: ['cabinet_medium_decorated', 1.5], kiste: ['box_A', 1.1], tisch: ['table_medium', 1.7], stuhl: ['chair_A_wood', .8], teppich: ['rug_rectangle_stripes_A', 2.8], lampe: ['lamp_standing', .8], pflanze: ['cactus_medium_A', .8], sessel: ['armchair_pillows', 1.4] };
+// Was im Lager liegt, sieht man auch: Flaschen, Dosen, Holz, Barren …
+function goods(g, k, x, y, z) {
+  if (k === 'wasser' || k === 'dreck') { cyl(g, k === 'wasser' ? '#63bfe6' : '#8a6a3c', .11, .34, x, y + .17, z); cyl(g, '#2f5f7f', .05, .08, x, y + .38, z); }
+  else if (k === 'essen') { cyl(g, '#c9ced4', .13, .24, x, y + .12, z); cyl(g, '#d9642f', .135, .12, x, y + .12, z); }
+  else if (k === 'holz') box(g, '#a96f3d', .34, .14, .22, x, y + .07, z);
+  else if (k === 'metall') box(g, '#aab4c0', .3, .12, .2, x, y + .06, z, { metalness: .8, roughness: .35 });
+  else if (k === 'stoff') box(g, '#c65b6b', .3, .14, .26, x, y + .07, z);
+  else if (k === 'teile') cyl(g, '#e0a63a', .12, .09, x, y + .05, z);
+  else box(g, '#c9a36b', .22, .28, .18, x, y + .14, z);
+}
+function buildDen() {
+  const b = bunker(), H = 4; den = makeScene('#0d0b0a', '#ffd9ae', '#2a1d14', .55, .9); denGrid = makeGrid(6); denGrid.block.fill(1); denGrid.fill(0, 0, H * 2 - .6, H * 2 - .6, 0); denSpots = [];
+  box(den, '#241d18', 12, .8, 12, 0, -.47, 0);
+  for (let a = 0; a < 8; a++) for (let c = 0; c < 8; c++) box(den, (a + c) % 2 ? '#6f665a' : '#766d60', .97, .1, .97, a - 3.5, -.05, c - 3.5);
+  for (const [w, d, x, z] of [[H * 2 + .4, .4, 0, -H - .2], [.4, H * 2 + .4, -H - .2, 0]]) { box(den, '#8b8579', w, 3, d, x, 1.5, z); box(den, '#5f594f', w + .02, .5, d + .02, x, .25, z); box(den, '#c9902c', w + .04, .12, d + .04, x, 1.1, z); }
+  for (const [w, d, x, z] of [[H * 2 + .4, .4, 0, H + .2], [.4, H * 2 + .4, H + .2, 0]]) box(den, '#5f594f', w, .35, d, x, .17, z);
+  for (let i = -3; i <= 3; i += 3) { box(den, '#514b43', .5, 3, .25, i, 1.5, -H + .02); box(den, '#514b43', .25, 3, .5, -H + .02, 1.5, i); }
+  { const pipe = cyl(den, '#8a5b3c', .1, H * 2, 0, 2.7, -H + .3); pipe.rotation.z = Math.PI / 2; }
+  for (const [x, z] of [[-2, -2], [2, 1]]) { glow(den, '#ffd08a', x, 2.9, z, .22); const l = new THREE.PointLight('#ffb866', 14, 11, 1.7); l.position.set(x, 2.8, z); den.add(l); }
+  // Ausgang: Leiter und Lichtschacht
+  for (const s of [-.35, .35]) box(den, '#e59a24', .1, 3.2, .1, -H + .15, 1.6, 2.5 + s); for (let y = .3; y < 3; y += .4) box(den, '#e59a24', .08, .07, .7, -H + .15, y, 2.5);
+  denSpots.push({ type: 'exit', x: -H + .3, z: 2.5, w: .6, d: 1.1, h: 3 });
+  b.furn.forEach((f, i) => {
+    const [key, size] = FM[f.k], m = put(den, key, size, f.x, f.z, f.r * Math.PI / 2), dm = m.userData.size, t = f.r % 2, w = t ? dm.z : dm.x, d = t ? dm.x : dm.z;
+    if (f.k !== 'teppich') denGrid.fill(f.x, f.z, w * .8, d * .8);
+    if (f.k === 'lampe') glow(den, '#ffd08a', f.x, dm.y * .85, f.z, .18);
+    denSpots.push({ type: 'furn', i, f, x: f.x, z: f.z, w, d, h: f.k === 'teppich' ? .1 : Math.min(2.4, dm.y) });
+  });
+  // Vorräte sichtbar neben dem Regal
+  const shelves = b.furn.filter(f => f.k === 'regal' || f.k === 'kiste'), items = Object.entries(b.store).flatMap(([k, n]) => Array(Math.ceil(n / 3)).fill(k));
+  items.slice(0, shelves.length * 16).forEach((k, n) => { const f = shelves[n % shelves.length], m = Math.floor(n / shelves.length), g = new THREE.Group(); g.position.set(f.x, 0, f.z); g.rotation.y = f.r * Math.PI / 2; den.add(g);
+    const top = f.k === 'kiste' ? 1.05 : 0; goods(g, k, (m % 4 - 1.5) * (f.k === 'kiste' ? .24 : .48), top || .55 + Math.floor(m / 8) * .8, f.k === 'kiste' ? (Math.floor(m / 4) % 2 - .5) * .35 : .25 + (Math.floor(m / 4) % 2) * .35); });
+}
+function rebuildDen() { buildDen(); den.add(hero); if (!denGrid.free(hero.position.x, hero.position.z)) hero.position.set(-2.5, 0, 2.5); }
+function enter(id, instant) {
+  const f = $('fade'); close(); wallMode(null); path = []; pending = work = null;
+  const go = () => { denId = id; S.in = id; if (id === null) { town.add(hero); const b = S.bunkers[S.last]; hero.position.set(b.x, 0, b.z + 3.2); syncWorld(); } else { S.last = id; rebuildDen(); hero.position.set(-2.6, 0, 2.5); hero.rotation.y = Math.PI / 2; } cam.copy(hero.position); ring.removeFromParent(); f.classList.remove('on'); refresh(); };
+  if (instant) return go();
+  f.textContent = id === null ? 'Nach draußen' : 'In den Bunker'; f.classList.add('on'); beep(200, .3); setTimeout(go, 420);
 }
 
 // ---------- Figur ----------
@@ -192,7 +249,7 @@ function setupHero() {
   ring = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd24d', transparent: true, depthWrite: false }));
 }
 function play(k) { if (playing === k) return; clips[playing]?.fadeOut(.15); clips[k].reset().fadeIn(.15).play(); playing = k; }
-const scene = () => town, grid = () => townGrid, here = () => [hero.position.x, hero.position.z];
+const scene = () => denId === null ? town : den, grid = () => denId === null ? townGrid : denGrid, here = () => denId === null ? [hero.position.x, hero.position.z] : [bunker().x, bunker().z];
 
 function walkTo(x, z, then = null) {
   const p = findPath(grid(), hero.position.x, hero.position.z, x, z); if (!p) return false;
@@ -205,10 +262,12 @@ function approach(t, then) {
   const G = grid(), hx = hero.position.x, hz = hero.position.z, c = [];
   for (const pad of [.6, 1.2]) { for (let a = -t.w / 2; a <= t.w / 2; a += .7) c.push([t.x + a, t.z - t.d / 2 - pad], [t.x + a, t.z + t.d / 2 + pad]); for (let b = -t.d / 2; b <= t.d / 2; b += .7) c.push([t.x - t.w / 2 - pad, t.z + b], [t.x + t.w / 2 + pad, t.z + b]); }
   const free = c.filter(p => G.free(...p)).sort((p, q) => (Math.hypot(p[0] - hx, p[1] - hz) + (p[0] - t.x + p[1] - t.z < 0 ? 3 : 0)) - (Math.hypot(q[0] - hx, q[1] - hz) + (q[0] - t.x + q[1] - t.z < 0 ? 3 : 0)));
-  for (const p of free.slice(0, 5)) { const route = findPath(G, hx, hz, ...p); const e = route?.[route.length - 1] || [hx, hz]; if (route && Math.hypot(e[0] - p[0], e[1] - p[1]) < .8) return walkTo(p[0], p[1], () => { hero.rotation.y = Math.atan2(t.x - hero.position.x, t.z - hero.position.z); then(); }); }
+  for (const p of free.slice(0, 16)) { const route = findPath(G, hx, hz, ...p); const e = route?.[route.length - 1] || [hx, hz]; if (route && Math.hypot(e[0] - p[0], e[1] - p[1]) < .8) return walkTo(p[0], p[1], () => { hero.rotation.y = Math.atan2(t.x - hero.position.x, t.z - hero.position.z); then(); }); }
   toast('Da kommst du nicht hin.'); return false;
 }
 function interact(t) {
+  if (t.type === 'bunker') return approach(t, () => enter(S.bunkers.indexOf(t.b)));
+  if (t.type === 'exit') return approach(t, () => enter(null));
   if (LOOT[t.type]) {
     if (S.looted[t.id]) return walkTo(t.x, t.z);
     return approach(t, () => {
@@ -227,33 +286,36 @@ function nextNearby(prev) {
 }
 // ---------- Blätter ----------
 let builder = null, acts = [], placing = null;
-const cost = c => Object.entries(c).map(([k, v]) => `<span class="${R.have(k, ...here()) >= v ? '' : 'no'}">${MAT[k]} ${v}</span>`).join(' · ');
+const cost = c => Object.entries(c).map(([k, v]) => `<span class="price ${R.have(k, ...here()) >= v ? '' : 'no'}">${ICON[k]}${v}</span>`).join('');
 const btn = (label, fn, off) => `<button data-a="${acts.push(fn) - 1}" ${off ? 'disabled' : ''}>${label}</button>`;
-function sheet(b) { builder = b; acts = []; const h = b(); if (h == null) return close(); $('sheet').innerHTML = `<button class="x" data-x>✕</button>${h}`; $('sheet').hidden = false; }
+function sheet(b) { builder = b; acts = []; const h = b(); if (h == null) return close(); $('sheet').innerHTML = `<button class="x" data-x>✕</button>${h.replace(/(\p{Extended_Pictographic}|\uFE0F)/gu, '')}`; $('sheet').hidden = false; }
 function close() { builder = null; $('sheet').hidden = true; }
 $('sheet').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if ('x' in b.dataset) return close(); const before = builder, y = $('sheet').scrollTop; acts[b.dataset.a](); if (builder === before && before) { sheet(before); $('sheet').scrollTop = y; } refresh(); });
 const changed = () => { syncWorld(); beep(620, .2); };
-const list = o => Object.entries(o).filter(e => e[1] > 0).map(([k, v]) => `${MAT[k]} ${v}`).join(' · ') || 'leer';
-// Packen: was bleibt hier, was nimmst du mit
+const list = o => Object.entries(o).filter(e => e[1] > 0).map(([k, v]) => `<span class="price">${ICON[k]}${v}</span>`).join('') || 'leer';
+let amount = 5;
+const slot = (k, n, fn, off) => `<button class="slot" data-a="${acts.push(fn) - 1}" ${off ? 'disabled' : ''}>${ICON[k]}<b>${n}</b><small>${MAT[k].replace(/^\S+ /, '')}</small></button>`;
+const slots = (o, fn, off, total = 8) => { const e = Object.entries(o).filter(x => x[1] > 0); return `<div class="slots">${e.map(([k, n]) => slot(k, n, () => fn(k), off)).join('')}${'<i></i>'.repeat(Math.max(0, total - e.length))}</div>`; };
 function packing(store, cap) {
-  const keys = Object.keys(MAT).filter(k => store[k] > 0 || S.bag[k] > 0);
-  return `<p>🎒 Rucksack ${R.bagSize()}/${R.bagCap()}${cap ? ` · hier ${Object.values(store).reduce((a, b) => a + b, 0)}/${cap}` : ''}</p>` + keys.map(k => `<div class="row"><span>${MAT[k]}<br><small>hier ${store[k] || 0} · dabei ${S.bag[k] || 0}</small></span>${btn('Ablegen 5', () => R.move(store, k, -5, cap), !S.bag[k])}${btn('Nehmen 5', () => R.move(store, k, 5), !store[k] || !R.room())}</div>`).join('')
-    + btn('⬇ Alles abladen (Wasser & Essen bleiben dabei)', () => R.unload(store, cap, ['wasser', 'essen']), !R.bagSize());
+  const used = Object.values(store).reduce((a, b) => a + b, 0);
+  return `<div class="seg">${[1, 5, 999].map(n => `<button class="${amount === n ? 'on' : ''}" data-a="${acts.push(() => { amount = n; }) - 1}">${n > 99 ? 'Alles' : n}</button>`).join('')}</div>`
+    + `<h4>Hier gelagert <em>${used}${cap ? ' / ' + cap : ''}</em></h4>${slots(store, k => { R.move(store, k, amount); }, !R.room())}`
+    + `<h4>Dein Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h4>${slots(S.bag, k => { R.move(store, k, -amount, cap); })}<p class="hint">Antippen verschiebt ${amount > 99 ? 'den ganzen Stapel' : amount + ' Stück'}.</p>`;
 }
-function sleepNow() { close(); const f = $('fade'), [x, z] = here(); f.textContent = `Tag ${S.day + 1}`; f.classList.add('on'); setTimeout(() => { R.sleep(x, z); syncWorld(); refresh(); f.classList.remove('on'); }, 700); }
+function sleepNow() { close(); const f = $('fade'), [x, z] = here(); f.textContent = `Tag ${S.day + 1}`; f.classList.add('on'); setTimeout(() => { R.sleep(x, z); if (denId === null) syncWorld(); else rebuildDen(); refresh(); f.classList.remove('on'); }, 700); }
 const wearList = () => '<h4>Schutz tragen (nur eins)</h4>' + [[null, 'Ohne Schutz'], ...Object.entries(GEAR).filter(([g]) => S.gear[g]).map(([g, G]) => [g, `${G.icon} ${G.name} ${S.gear[g]}`])].map(([g, n]) => btn(`${S.wear === g ? '✅ ' : ''}${n}`, () => { S.wear = g; })).join('');
 let tab = 'mauer';
 function baseSheet() {
   sheet(() => {
-    const b = S.base, tabs = `<div class="row">${[['mauer', '🧱 Mauer'], ['lager', '📦 Vorrat'], ['bauen', '🔨 Bauen']].map(([k, n]) => btn(n, () => { tab = k; }, tab === k)).join('')}</div>`;
+    const b = S.base, tabs = `<div class="row">${[['mauer', 'Mauer'], ['lager', 'Vorrat'], ['bauen', 'Bauen']].map(([k, n]) => btn(n, () => { tab = k; }, tab === k)).join('')}</div>`;
     if (tab === 'mauer') {
       const reg = R.region(), ws = Object.values(b.walls), low = ws.length ? Math.min(...ws.map(w => w.l)) : 0, n = ws.filter(w => w.l === low).length;
-      return `<h3>🚩 Deine Basis</h3>${tabs}<p>${!reg.closed || !reg.level ? '<b>Mauer offen</b> – sie schützt erst, wenn sie die Fahne rundum einschließt.' : `<b>Geschlossen · ${R.wallName(reg.level)}</b> (schwächstes Stück: Stufe ${reg.level})`}</p><p>Umwelt Stärke ${R.threat()} ${reg.level >= R.threat() ? '✅' : '⚠️'} · alle 3 Tage Sturm · ${ws.length} Stücke</p>`
+      return `<h3>Deine Basis</h3>${tabs}<p>${!reg.closed || !reg.level ? '<b>Mauer offen</b> – sie schützt erst, wenn sie die Fahne rundum einschließt.' : `<b>Geschlossen · ${R.wallName(reg.level)}</b> (schwächstes Stück: Stufe ${reg.level})`}</p><p>Umwelt Stärke ${R.threat()} ${reg.level >= R.threat() ? '✅' : '⚠️'} · alle 3 Tage Sturm · ${ws.length} Stücke</p>`
         + btn(`✏️ Mauer ziehen<br><small>je Stück ${cost(R.segmentCost(1))}</small>`, () => wallMode('wall'))
         + (ws.length ? btn(`Schwächste ${n} Stücke → ${R.wallName(low + 1)}<br><small>je Stück ${cost(R.segmentCost(low + 1))} · so weit das Material reicht</small>`, () => { if (R.upgradeWeakest(...here())) changed(); }, !R.can(R.segmentCost(low + 1), ...here())) : '');
     }
-    if (tab === 'lager') return `<h3>📦 Vorratskiste</h3>${tabs}${packing(b.store)}`;
-    return `<h3>🔨 Bauen</h3>${tabs}<p>Wählen, dann auf den Boden in deiner Basis tippen.</p>` + Object.entries(BUILD).map(([k, o]) => btn(`${o.name}<br><small>${cost(o.cost)} – ${o.info}</small>`, () => { placing = k; close(); toast('Tippe auf den Bauplatz.'); }, !R.can(o.cost, ...here()))).join('');
+    if (tab === 'lager') return `<h3>Vorratskiste</h3>${tabs}${packing(b.store)}`;
+    return `<h3>Bauen</h3>${tabs}<p>Wählen, dann auf den Boden in deiner Basis tippen.</p>` + Object.entries(BUILD).map(([k, o]) => btn(`${o.name}<br><small>${cost(o.cost)} – ${o.info}</small>`, () => { placing = k; close(); toast('Tippe auf den Bauplatz.'); }, !R.can(o.cost, ...here()))).join('');
   });
 }
 // Zeichenmodus: mit dem Finger Stücke ziehen
@@ -278,50 +340,72 @@ function paint(x, y) {
   if (did) { syncWorld(); beep(tool === 'erase' ? 200 : 340, .06); }
   refresh();
 }
+function furnSheet(s) {
+  sheet(() => {
+    const b = bunker(), f = s.f; if (!b.furn.includes(f)) return null;
+    const change = fn => () => { fn(); rebuildDen(); close(); };
+    const move = btn('Woanders hinstellen', () => { moving = f; close(); toast('Tippe auf den neuen Platz.'); }) + btn('Drehen', () => { f.r = (f.r + 1) % 4; rebuildDen(); });
+    if (f.k === 'regal' || f.k === 'kiste') return `<h3>${R.FURN[f.k].name}</h3>${packing(b.store, R.bunkerCap(b))}<hr>${move}`;
+    let h = `<h3>${R.FURN[f.k].name}</h3>`;
+    if (f.k === 'bett') h += `<p>Zum Schlafen brauchst du 1 Wasser und 1 Essen.</p>` + btn('Hier schlafen', sleepNow);
+    if (f.k === 'spind') h += wearList() + '<h4>Bunker</h4>' + btn(`Ausbauen: mehr Lagerplatz<br><small>${cost(R.bunkerCost(b))}</small>`, () => { R.upgradeBunker(b); }, !R.can(R.bunkerCost(b), b.x, b.z)) + btn('Neue Möbel', () => furnShop());
+    return h + move + (R.FURN[f.k].cost ? btn('Wegräumen', change(() => b.furn.splice(b.furn.indexOf(f), 1))) : '');
+  });
+}
+function furnShop() {
+  sheet(() => `<h3>Neue Möbel</h3><p>Danach antippen und hinstellen, wo du willst.</p>` + Object.entries(R.FURN).filter(([, o]) => o.cost).map(([k, o]) => btn(`${o.name}<br><small>${cost(o.cost)}</small>`, () => { if (R.addFurniture(bunker(), k)) { moving = bunker().furn.at(-1); rebuildDen(); close(); toast('Tippe auf den Platz.'); } }, !R.can(o.cost, ...here()))).join(''));
+}
 function open(s) {
   if (s.type === 'flag') return baseSheet();
-  if (s.type === 'seg') return sheet(() => { const w = S.base.walls[s.key]; if (!w) return null; return `<h3>${w.g ? '🚪 Tor' : '🧱 Mauerstück'} · ${R.wallName(w.l)}</h3>` + btn(`Verstärken → ${R.wallName(w.l + 1)}<br><small>${cost(R.segmentCost(w.l + 1))}</small>`, () => { if (R.upgradeSegment(s.key, ...here())) changed(); }, !R.can(R.segmentCost(w.l + 1), ...here())) + (w.g ? '' : btn(`Zum Tor machen<br><small>${cost(R.GATE_COST)}</small>`, () => { const [i, j] = s.key.split(',').map(Number); R.placeWall(i, j, true, ...here()); changed(); }, !R.can(R.GATE_COST, ...here()))) + btn('✕ Abreißen', () => { R.removeWall(s.key); syncWorld(); close(); }); });
-  if (s.type === 'bunker') return sheet(() => { const b = s.b; return `<h3>🛡️ Bunker · Stufe ${b.lvl}</h3><p>Hier bist du vor der Umwelt sicher. Zum Schlafen brauchst du 1 Wasser und 1 Essen (hier oder dabei).</p>` + btn('🌙 Hier schlafen', sleepNow) + '<h4>Vorräte</h4>' + packing(b.store, R.bunkerCap(b)) + wearList() + btn(`Ausbauen<br><small>${cost(R.bunkerCost(b))}</small>`, () => { if (R.upgradeBunker(b)) changed(); }, !R.can(R.bunkerCost(b), ...here())); });
+  if (s.type === 'furn') return furnSheet(s);
+  if (s.type === 'seg') return sheet(() => { const w = S.base.walls[s.key]; if (!w) return null; return `<h3>${w.g ? 'Tor' : 'Mauerstück'} · ${R.wallName(w.l)}</h3>` + btn(`Verstärken → ${R.wallName(w.l + 1)}<br><small>${cost(R.segmentCost(w.l + 1))}</small>`, () => { if (R.upgradeSegment(s.key, ...here())) changed(); }, !R.can(R.segmentCost(w.l + 1), ...here())) + (w.g ? '' : btn(`Zum Tor machen<br><small>${cost(R.GATE_COST)}</small>`, () => { const [i, j] = s.key.split(',').map(Number); R.placeWall(i, j, true, ...here()); changed(); }, !R.can(R.GATE_COST, ...here()))) + btn('Abreißen', () => { R.removeWall(s.key); syncWorld(); close(); }); });
   const it = s.item;
   sheet(() => {
     if (!S.base.items.includes(it)) return null;
     const o = BUILD[it.k], at = here(); let h = `<h3>${o.name}</h3><p>${o.info}</p>`;
-    if (it.k === 'zelt') h += btn('🌙 Schlafen', sleepNow) + wearList();
+    if (it.k === 'zelt') h += btn('Schlafen', sleepNow) + wearList();
     if (it.k === 'filter') h += btn(`2 trüb → 2 sauber<br><small>trüb vorhanden: ${R.have('dreck', ...at)}</small>`, () => R.filter(...at), R.have('dreck', ...at) < 2);
-    if (it.k === 'beet') h += it.g === undefined ? btn('🌱 Einpflanzen (1 Saat, 1 Wasser)', () => { R.plant(it, ...at); changed(); }, !R.have('saat', ...at) || !(R.have('dreck', ...at) + R.have('wasser', ...at))) : R.ripe(it) ? btn('🧺 Ernten', () => { R.harvest(it); changed(); }) : `<p>Noch ${2 - it.g} Nächte.</p>`;
+    if (it.k === 'beet') h += it.g === undefined ? btn('Einpflanzen (1 Saat, 1 Wasser)', () => { R.plant(it, ...at); changed(); }, !R.have('saat', ...at) || !(R.have('dreck', ...at) + R.have('wasser', ...at))) : R.ripe(it) ? btn('Ernten', () => { R.harvest(it); changed(); }) : `<p>Noch ${2 - it.g} Nächte.</p>`;
     if (it.k === 'werkbank') h += [['tool', `🔧 ${R.toolName(S.tool + 1)}`, R.toolCost()], ['sack', '🎒 Größerer Rucksack', R.sackCost()], ...Object.entries(GEAR).map(([g, G]) => [g, `${G.icon} ${G.name} Stufe ${(S.gear[g] || 0) + 1}`, R.gearCost(g)])].map(([k, n, c]) => btn(`${n}<br><small>${cost(c)}</small>`, () => { if (R.craft(k, ...at)) beep(660, .25); }, !R.can(c, ...at))).join('') + wearList();
-    return h + btn('✕ Abreißen', () => { S.base.items.splice(S.base.items.indexOf(it), 1); syncWorld(); close(); });
+    return h + btn('Abreißen', () => { S.base.items.splice(S.base.items.indexOf(it), 1); syncWorld(); close(); });
   });
 }
+// Ringsum frei? Sonst käme man nicht an die Tür
+function roomFor(x, z) { for (let a = -3; a <= 3; a += .5) for (let b = -3; b <= 3.5; b += .5) if (!townGrid.free(x + a, z + b)) return false; return true; }
 function stock() {
-  sheet(() => { const g = R.goal(); return `<h3>🎒 Rucksack ${R.bagSize()}/${R.bagCap()}</h3><p>${list(S.bag)}</p><p>🔧 ${R.toolName(S.tool)}</p><h4>🎯 ${g.text}: ${g.have}/${g.need}</h4>` + (S.base ? '' : btn('🚩 Basis HIER gründen<br><small>Alles im Umkreis wird geräumt. Der Platz ist endgültig.</small>', () => { if (R.found(...here())) { syncWorld(); close(); } }))
-    + btn(`🛡️ Bunker hier bauen<br><small>${cost(R.BUNKER_COST)}</small>`, () => { if (R.buildBunker(...here())) { changed(); close(); } }, !R.can(R.BUNKER_COST, ...here()) || R.inBase(...here())) + wearList()
-    + `<h4>Deine Orte</h4><p>${S.base ? `Basis: ${list(S.base.store)}` : 'Noch keine Basis.'}</p>${S.bunkers.map((b, i) => `<p>Bunker ${i + 1}: ${list(b.store)}</p>`).join('')}` + btn('Neues Spiel', () => sheet(() => '<h3>Wirklich alles löschen?</h3>' + btn('Ja, neu anfangen', () => { R.reset(); R.save(); location.reload(); }))); });
+  sheet(() => { const g = R.goal(), indoors = denId !== null; return `<h3>Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h3>${slots(S.bag, () => {}, false, 12)}<p>Werkzeug: <b>${R.toolName(S.tool)}</b></p><div class="quest">${ICON.ziel}<span>${g.text}<br><small>${g.have} / ${g.need}</small></span></div>`
+    + (S.base || indoors ? '' : btn('Basis HIER gründen<br><small>Der Platz ist endgültig.</small>', () => { if (R.found(...here())) { syncWorld(); close(); toast('Jetzt an der Fahne die Mauer ziehen.'); } }))
+    + (indoors ? '' : btn(`Bunker hier bauen<br><small>${cost(R.BUNKER_COST)}</small>`, () => { if (!roomFor(...here())) return toast('Hier ist es zu eng für einen Bunker.'); if (R.buildBunker(...here())) { changed(); close(); } }, !R.can(R.BUNKER_COST, ...here()) || R.inBase(...here()))) + wearList()
+    + `<h4>Deine Orte</h4><p>Basis: ${S.base ? list(S.base.store) : 'noch keine'}</p>${S.bunkers.map((b, i) => `<p>Bunker ${i + 1}: ${list(b.store)}</p>`).join('')}` + btn('Neues Spiel', () => sheet(() => '<h3>Wirklich alles löschen?</h3>' + btn('Ja, neu anfangen', () => { R.reset(); R.save(); location.reload(); }))); });
 }
 $('drink').onclick = () => { if (R.consume('wasser', ...here())) beep(600, .1); refresh(); };
 $('eat').onclick = () => { if (R.consume('essen', ...here())) beep(360, .1); refresh(); };
 $('bag').onclick = () => { wallMode(null); placing = null; stock(); };
-$('travel').onclick = () => { wallMode(null); if (!S.base) return stock(); if (R.inBase(...here())) { tab = 'bauen'; return baseSheet(); } walkTo(S.base.x, S.base.z); };
+$('travel').onclick = () => { wallMode(null); if (denId !== null) return enter(null); if (!S.base) return stock(); if (R.inBase(...here())) { tab = 'bauen'; return baseSheet(); } walkTo(S.base.x, S.base.z); };
 
 // ---------- Anzeige ----------
 let audio;
 function beep(f, d) { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .7, t + d); g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d); } catch (e) { /* ohne Ton */ } }
-function toast(t) { const d = document.createElement('div'); d.textContent = t; $('toast').append(d); setTimeout(() => d.remove(), 2200); while ($('toast').children.length > 3) $('toast').firstChild.remove(); }
-const bar = (n, v, c) => `<div class="glass need">${n}<i><u style="width:${Math.max(0, v)}%;background:${c}"></u></i></div>`;
+const rich = t => Object.entries(MAT).reduce((s, [k, v]) => s.split(v.split(' ')[0]).join(ICON[k]), t).replace(/(\p{Extended_Pictographic}|\uFE0F)/gu, '');
+function toast(t) { const d = document.createElement('div'); d.innerHTML = rich(t); $('toast').append(d); setTimeout(() => d.remove(), 2200); while ($('toast').children.length > 3) $('toast').firstChild.remove(); }
+const bar = (k, v, c) => `<div class="need">${ICON[k]}<i><u style="width:${Math.max(0, v)}%;background:${c}"></u></i></div>`;
 let lastHud = '';
 function hud() {
-  const [x, z] = here(), zone = zoneAt(x, z), need = R.danger(zone, Math.hypot(x, z)), safe = R.sheltered(x, z);
-  const h = bar('💧 Durst', S.durst, '#46b7e8') + bar('🍲 Hunger', S.hunger, '#f29a3a') + bar('🛡️ Schutz', S.schutz, S.schutz < 35 ? '#ff5a4a' : '#a987f0');
-  const where = R.bunkerAt(x, z) ? '🛡️ Bunker' : R.inBase(x, z) ? '🚩 Basis' : `${ZONES[zone].icon} ${ZONES[zone].name}`;
-  const info = `<div class="glass">Tag ${S.day} · ${where}${need ? ` ${need}${safe || R.protect(zone) >= need ? ' ✅' : ' ⚠️'}` : ''}</div><div class="glass">🌪️ ${R.threat()} · 🎒 ${R.bagSize()}/${R.bagCap()}</div>`;
-  $('travel').textContent = !S.base ? '🚩 Basis' : R.inBase(x, z) ? '🔨 Bauen' : '🏠 Heim';
-  if (h + info === lastHud) return; lastHud = h + info; $('needs').innerHTML = h; $('info').innerHTML = info;
+  const [x, z] = here(), zone = zoneAt(x, z), need = R.danger(zone, Math.hypot(x, z)), safe = denId !== null || R.sheltered(x, z);
+  const h = bar('durst', S.durst, '#46b7e8') + bar('hunger', S.hunger, '#f29a3a') + bar('schutz', S.schutz, S.schutz < 35 ? '#ff5a4a' : '#a987f0');
+  const clock = R.evening() ? 'Abend' : S.time > 30 ? 'Mittag' : 'Morgen';
+  const where = denId !== null ? 'Im Bunker' : R.bunkerAt(x, z) ? 'Am Bunker' : R.inBase(x, z) ? 'Basis' : ZONES[zone].name;
+  const fogNeed = R.evening() ? Math.max(1, Math.floor((R.threat() + 1) / 2)) : 0;
+  const info = `<div class="chip"><b>Tag ${S.day} · ${clock}</b> ${where}</div><div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
+  const nav = denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
+  if (h + info + nav === lastHud) return; lastHud = h + info + nav; $('needs').innerHTML = h; $('info').innerHTML = info;
+  $('travel').innerHTML = ICON[nav[0]] + `<small>${nav[1]}</small>`;
 }
 function refresh() {
   for (const t of R.events.splice(0)) toast(t);
   const g = R.goal(); for (const t of R.events.splice(0)) toast(t);
-  $('goal').textContent = `🎯 ${g.text} ${g.have}/${g.need}`;
-  $('drink').textContent = `💧 ${R.have('wasser', ...here())}`; $('eat').textContent = `🥫 ${R.have('essen', ...here())}`;
+  $('goal').innerHTML = `${ICON.ziel}<span>${g.text} <b>${g.have}/${g.need}</b></span>`;
+  $('drink').innerHTML = `${ICON.wasser}<small>${R.have('wasser', ...here())} · Trinken</small>`; $('eat').innerHTML = `${ICON.essen}<small>${R.have('essen', ...here())} · Essen</small>`; $('bag').innerHTML = `${ICON.rucksack}<small>${R.bagSize()}/${R.bagCap()}</small>`;
   lastHud = ''; hud(); R.save();
 }
 $('goal').onclick = stock;
@@ -332,7 +416,7 @@ const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 
 function aim(x, y) { v2.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(v2, camera); }
 function pick(x, y) { // trifft der Finger ein Objekt? (auch hohe Häuser)
   aim(x, y); let best = null, bd = Infinity;
-  for (const t of [...spots, ...things]) {
+  for (const t of denId === null ? [...spots, ...things] : denSpots) {
     if (Math.abs(t.x - hero.position.x) > 30 || Math.abs(t.z - hero.position.z) > 30 || (t.g && !t.g.visible)) continue;
     bx3.min.set(t.x - t.w / 2 - .15, 0, t.z - t.d / 2 - .15); bx3.max.set(t.x + t.w / 2 + .15, t.h, t.z + t.d / 2 + .15);
     const p = ray.ray.intersectBox(bx3, hitp); if (p) { const d = p.distanceTo(ray.ray.origin); if (d < bd) { bd = d; best = t; } }
@@ -343,6 +427,10 @@ function ground(x, y) { aim(x, y); return ray.ray.intersectPlane(floor, hitp) ? 
 function tap(x, y) {
   if (tool) return; // beim Zeichnen übernimmt paint()
   close();
+  if (moving && denId !== null) {
+    const p = ground(x, y); if (!p || Math.abs(p.x) > 3.6 || Math.abs(p.z) > 3.6) return toast('Da ist kein Platz.');
+    moving.x = Math.round(p.x * 2) / 2; moving.z = Math.round(p.z * 2) / 2; moving = null; rebuildDen(); return refresh();
+  }
   if (placing) {
     const p = ground(x, y); if (p && R.build(placing, Math.round(p.x / 2) * 2, Math.round(p.z / 2) * 2, ...here())) { placing = null; changed(); }
     else if (!p || !R.inBase(p.x, p.z)) placing = null;
@@ -374,7 +462,7 @@ function step(dt) {
     let left = (R.weak() ? 2.8 : 7) * dt; const sx = hero.position.x, sz = hero.position.z;
     while (path.length && left > 0) { const dx = path[0][0] - hero.position.x, dz = path[0][1] - hero.position.z, d = Math.hypot(dx, dz); if (d <= left) { hero.position.x = path[0][0]; hero.position.z = path[0][1]; left -= d; path.shift(); } else { hero.position.x += dx / d * left; hero.position.z += dz / d * left; left = 0; } }
     const mx = hero.position.x - sx, mz = hero.position.z - sz;
-    if (mx || mz) { const want = Math.atan2(mx, mz); let diff = Math.atan2(Math.sin(want - hero.rotation.y), Math.cos(want - hero.rotation.y)); hero.rotation.y += diff * Math.min(1, dt * 14); if (!R.sheltered(...here())) R.spend(Math.hypot(mx, mz) * .045); }
+    if (mx || mz) { const want = Math.atan2(mx, mz); let diff = Math.atan2(Math.sin(want - hero.rotation.y), Math.cos(want - hero.rotation.y)); hero.rotation.y += diff * Math.min(1, dt * 14); if (denId === null && !R.sheltered(...here())) R.spend(Math.hypot(mx, mz) * .045); }
     play('run');
     if (!path.length && pending) { const f = pending; pending = null; f(); }
   } else if (pending) { const f = pending; pending = null; f(); }
@@ -385,9 +473,10 @@ function step(dt) {
   } else play('idle');
   ring.material.opacity = Math.max(0, ring.material.opacity - dt * (path.length ? 0 : 3));
   mixer.update(dt);
+  if (denId !== null) { S.schutz = Math.min(100, S.schutz + dt * 20); return; }
   const x = hero.position.x, z = hero.position.z, zone = zoneAt(x, z); S.x = x; S.z = z;
   if (R.exposure(zone, x, z, dt) && S.schutz <= 0) { R.faint(); path = []; work = pending = null; $('prog').hidden = true; hero.position.set(S.x, 0, S.z); syncWorld(); cam.copy(hero.position); refresh(); }
-  snow.visible = zone !== 'stadt' && !R.sheltered(x, z); if (snow.visible) { snow.position.set(x, 0, z); snow.material.color.set({ gift: '#c8ff4a', kalt: '#ffffff', strahlung: '#e2a8ff' }[zone]); const a = snow.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 2; if (y < 0) y = 8; a.setY(i, y); } a.needsUpdate = true; }
+  snow.visible = (zone !== 'stadt' || R.evening()) && !R.sheltered(x, z); if (snow.visible) { snow.position.set(x, 0, z); snow.material.color.set({ gift: '#c8ff4a', kalt: '#ffffff', strahlung: '#e2a8ff', stadt: '#cfd6de' }[zone]); const a = snow.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 2; if (y < 0) y = 8; a.setY(i, y); } a.needsUpdate = true; }
 }
 // Schilder: Raumnamen im Bunker, Gebäude in der Stadt
 const tags = [...Array(10)].map(() => $('tags').appendChild(document.createElement('span'))), tv = new THREE.Vector3();
@@ -395,19 +484,33 @@ function labels() {
   const near = (t) => Math.hypot(t.x - hero.position.x, t.z - hero.position.z);
   const list = [...(S.base ? [[S.base.x, 3.2, S.base.z, '🚩 Basis']] : []), ...S.bunkers.filter(b => near(b) < 25).map(b => [b.x, 3.4, b.z, `🛡️ 💧${b.store.wasser || 0} 🥫${b.store.essen || 0}`]),
     ...things.filter(t => t.w > 4 && LOOT[t.type] && t.g.visible && !S.looted[t.id] && near(t) < 18).sort((a, b) => near(a) - near(b)).slice(0, 4).map(t => [t.x, t.h + .8, t.z, `${S.tool < LOOT[t.type].tool ? '🔒 ' : '🔍 '}${LOOT[t.type].name}`])];
+  if (denId !== null) list.length = 0;
   camera.updateMatrixWorld();
   tags.forEach((el, i) => { const l = list[i]; el.hidden = !l || !$('sheet').hidden; if (el.hidden) return; tv.set(l[0], l[1], l[2]).project(camera); if (el.textContent !== l[3]) el.textContent = l[3]; el.style.transform = `translate(${(tv.x + 1) / 2 * innerWidth}px,${(1 - tv.y) / 2 * innerHeight}px) translate(-50%,-50%)`; });
 }
+// Tageslicht: mittags warm, abends rot, dann Nebel
+const DAY = new THREE.Color('#c9b79c'), DUSK = new THREE.Color('#b5754f'), NIGHT = new THREE.Color('#4d5560');
+const SUN = [new THREE.Color('#ffe9c4'), new THREE.Color('#ff9a55'), new THREE.Color('#8fa0c8')];
+let dayT = null;
+function daylight(dt) {
+  const goal = (S.time || 0) / 100; dayT = dayT === null || goal < dayT ? goal : dayT + (goal - dayT) * Math.min(1, dt * 1.5);
+  const e = R.EVENING / 100, a = THREE.MathUtils.smoothstep(dayT, .35, e), b = THREE.MathUtils.smoothstep(dayT, e, .95);
+  const sky = DAY.clone().lerp(DUSK, a).lerp(NIGHT, b); town.background.copy(sky); town.fog.color.copy(sky);
+  const away = camera.position.distanceTo(cam);
+  town.fog.near = away + THREE.MathUtils.lerp(9, -4, b); town.fog.far = away + THREE.MathUtils.lerp(48, 11, b);
+  town.userData.sun.color.copy(SUN[0]).lerp(SUN[1], a).lerp(SUN[2], b); town.userData.sun.intensity = THREE.MathUtils.lerp(3.3, 1.3, b);
+}
 function render(dt) {
   const w = innerWidth, h = innerHeight; if (size !== w + 'x' + h + 'x' + dpr) { size = w + 'x' + h + 'x' + dpr; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); }
-  const half = 8.5 / zoom * Math.max(1, w / h);
-  camera.left = -half; camera.right = half; camera.top = half * h / w; camera.bottom = -half * h / w;
+  const half = (denId === null ? 8 : 5) / zoom * Math.max(1, w / h);
+  camera.aspect = w / h; const away = half / (Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
   cam.lerp(hero.position, 1 - Math.exp(-dt * 7));
   const lift = $('sheet').hidden ? 0 : .2; camera.setViewOffset(w, h, 0, h * lift, w, h);
-  camera.position.set(cam.x + 40, 48, cam.z + 40); camera.lookAt(cam); camera.updateProjectionMatrix();
-  const sun = scene().userData.sun; sun.position.set(cam.x - 12, 26, cam.z + 9); sun.target.position.copy(cam);
+  camera.position.set(cam.x + away * .52, cam.y + away * .68, cam.z + away * .52); camera.lookAt(cam); camera.updateProjectionMatrix();
+  const sun = scene().userData.sun; sun.position.set(cam.x - 16, 19, cam.z + 7); sun.target.position.copy(cam);
+  daylight(dt);
   // Pfeil zur Luke
-  const far = S.base && Math.hypot(hero.position.x - S.base.x, hero.position.z - S.base.z) > 14, arrow = $('arrow'); arrow.hidden = !far;
+  const far = denId === null && S.base && Math.hypot(hero.position.x - S.base.x, hero.position.z - S.base.z) > 14, arrow = $('arrow'); arrow.hidden = !far;
   if (far) { camera.updateMatrixWorld(); const p = new THREE.Vector3(S.base.x, 0, S.base.z).project(camera), a = Math.atan2(-p.y * h, p.x * w); arrow.style.transform = `translate(-50%,-50%) translate(${Math.cos(a) * w * .42}px,${Math.sin(a) * h * .28}px) rotate(${a}rad)`; }
   renderer.render(scene(), camera); labels();
 }
@@ -422,8 +525,9 @@ addEventListener('pagehide', () => R.save());
 
 loadModels().then(() => {
   setupHero(); buildTown(); town.add(hero); hero.position.set(S.x, 0, S.z); syncWorld();
+  if (S.in != null && S.bunkers[S.in]) enter(S.in, true);
   cam.copy(hero.position); refresh(); $('load').hidden = true; requestAnimationFrame(loop);
   if (!hadSave) sheet(() => '<h3>Such dir deinen Platz</h3><p>Lauf herum und plündere. Wo es dir gefällt, tippst du unten auf <b>🚩 Basis</b> – dort baust du deine Mauer.</p><p>Draußen kannst du über <b>🎒 Vorrat</b> Bunker errichten. Sie sind leer, bis du sie füllst.</p>');
 }).catch(e => { console.error(e); $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
-window.game = { wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, zoneAt, step, render, grid: () => grid() }; // für Tests
+window.game = { roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, zoneAt, step, render, grid: () => grid() }; // für Tests

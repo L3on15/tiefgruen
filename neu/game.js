@@ -414,7 +414,7 @@ function packing(store, cap) {
     + `<h4>Hier gelagert <em>${used}${cap ? ' / ' + cap : ''}</em></h4>${slots(store, k => { R.move(store, k, amount); }, !R.room())}`
     + `<h4>Dein Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h4>${slots(S.bag, k => { R.move(store, k, -amount, cap); })}<p class="hint">Antippen verschiebt ${amount > 99 ? 'den ganzen Stapel' : amount + ' Stück'}.</p>`;
 }
-function sleepNow() { close(); const f = $('fade'), [x, z] = here(); f.textContent = `Tag ${S.day + 1}`; f.classList.add('on'); setTimeout(() => { R.sleep(x, z); if (denId === null) syncWorld(); else rebuildDen(); refresh(); f.classList.remove('on'); }, 700); }
+function sleepNow(home) { close(); const f = $('fade'), [x, z] = here(); f.textContent = `Tag ${S.day + 1}`; f.classList.add('on'); setTimeout(() => { R.sleep(x, z, home); if (denId === null) syncWorld(); else rebuildDen(); refresh(); f.classList.remove('on'); }, 700); }
 const wearList = () => '<h4>Schutz tragen (nur eins)</h4>' + [[null, 'Ohne Schutz'], ...Object.entries(GEAR).filter(([g]) => S.gear[g]).map(([g, G]) => [g, `${G.name} ${S.gear[g]} (gegen ${{ gift: 'Sporen', kalt: 'Kälte', strahlung: 'Strahlung' }[G.zone]})`])].map(([g, n]) => btn(`${S.wear === g ? '✅ ' : ''}${n}`, () => { S.wear = g; })).join('');
 let tab = 'mauer';
 function baseSheet() {
@@ -495,7 +495,7 @@ function planBase(on) {
   const fill = new THREE.Mesh(CUBE, new THREE.MeshBasicMaterial({ color: '#ffd23a', transparent: true, opacity: .16, depthWrite: false })); fill.scale.set(10, .02, 10); fill.position.y = .06; plan.add(fill);
   zoom = .8; toast('Gelb wird geräumt. Bis Weiß darfst du mauern. Lauf herum und wähle.');
 }
-$('plan').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) { if (R.found(...here())) { planBase(false); syncWorld(); toast('Jetzt an der Fahne die Mauer ziehen.'); refresh(); } } else planBase(false); };
+$('plan').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) { if (R.found(...here())) { if (S.cstore) { for (const [k, v] of Object.entries(S.cstore)) S.base.store[k] = (S.base.store[k] || 0) + v; delete S.cstore; } planBase(false); syncWorld(); toast('Jetzt an der Fahne die Mauer ziehen.'); refresh(); } } else planBase(false); };
 function stock() {
   sheet(() => { const g = R.goal(), indoors = denId !== null; return `<h3>Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h3>${slots(S.bag, () => {}, false, 12)}<p>Werkzeug: <b>${R.toolName(S.tool)}</b></p><div class="quest">${ICON.ziel}<span>${g.text}<br><small>${g.have} / ${g.need}</small></span></div>`
     + (S.base || indoors ? '' : btn('Basis planen<br><small>Erst Umrisse ansehen, dann gründen.</small>', () => planBase(true)))
@@ -520,8 +520,8 @@ function hud() {
   const clock = R.evening() ? 'Abend' : S.time > 30 ? 'Mittag' : 'Morgen';
   const where = denId !== null ? 'Im Bunker' : R.bunkerAt(x, z) ? 'Am Bunker' : R.inBase(x, z) ? 'Basis' : ZONES[zone].name;
   const fogNeed = R.evening() ? Math.max(1, Math.floor((R.threat() + 1) / 2)) : 0;
-  const info = `<div class="chip"><b>${clock} ${S.day}</b> ${where}</div><div class="chip map">Karte</div>${S.base && denId === null && R.inBase(...here()) ? '<div class="chip map cellar">Keller</div>' : ''}<div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
-  const nav = keller?.open ? ['heim', 'Hoch'] : !S.base && denId === null ? ['heim', plan ? 'Abbrechen' : 'Basis'] : denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
+  const info = `<div class="chip"><b>${clock} ${S.day}</b> ${where}</div><div class="chip map">Karte</div>${denId === null && (!S.base || R.inBase(...here())) ? '<div class="chip map cellar">Keller</div>' : ''}<div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
+  const nav = keller?.open ? ['heim', 'Raus'] : !S.base && denId === null ? ['heim', plan ? 'Abbrechen' : 'Basis'] : denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
   if (h + info + nav === lastHud) return; lastHud = h + info + nav; $('needs').innerHTML = h; $('info').innerHTML = info;
   $('travel').innerHTML = ICON[nav[0]] + `<small>${nav[1]}</small>`;
 }
@@ -653,9 +653,11 @@ addEventListener('pagehide', () => R.save());
 loadModels().then(() => {
   setupHero(); buildTown(); town.add(hero); hero.position.set(S.x, 0, S.z); syncWorld();
   if (S.in != null && S.bunkers[S.in]) enter(S.in, true);
-  cam.copy(hero.position); refresh(); $('load').hidden = true; requestAnimationFrame(loop);
+  cam.copy(hero.position); refresh(); home(); $('load').hidden = true; requestAnimationFrame(loop);
   if (!hadSave) sheet(() => '<h3>Such dir deinen Platz</h3><p>Lauf herum und plündere. Wo es dir gefällt, tippst du unten auf <b>🚩 Basis</b> – dort baust du deine Mauer.</p><p>Draußen kannst du über <b>🎒 Vorrat</b> Bunker errichten. Sie sind leer, bis du sie füllst.</p>');
 }).catch(e => { console.error(e); $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
 keller = initCellar({ THREE, R, $, renderer, put, box, mat, lib, clone: THREE.clone, sheet, close, btn, cost, here, sleepNow, refresh, toast, beep });
+// Start im Basisschnitt (wenn du zu Hause bist oder noch keinen Platz gewählt hast)
+const home = () => { if (denId === null && (!S.base || R.inBase(...here()))) keller.show(); };
 window.game = { keller, planBase, mapSheet, zoneAt, cull, chunks: () => chunks, roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, step, render, grid: () => grid() }; // für Tests

@@ -14,7 +14,7 @@ export function initCellar({ THREE, R, $, renderer, put, box, mat, sheet, close,
   let world = new THREE.Group(), hits = [], open = false, focus = null, scroll = 0, down = null;
   scene.add(world);
 
-  const MODEL = { herd: ['stove', 1.2], bett: ['bed_single_A', 1.1], sofa: ['couch_pillows', 1.3], sessel: ['armchair_pillows', .95], tisch: ['table_medium', 1.2], regal: ['shelf_A_big', 1.2], schrank: ['cabinet_medium_decorated', 1.1], lampe: ['lamp_standing', .5], pflanze: ['cactus_medium_A', .55] };
+  const MODEL = { herd: ['stove', 1.2], bett: ['bed_single_A', 1.6], sofa: ['couch_pillows', 1.3], sessel: ['armchair_pillows', .95], tisch: ['table_medium', 1.2], regal: ['shelf_A_big', 1.2], schrank: ['cabinet_medium_decorated', 1.1], lampe: ['lamp_standing', .5], pflanze: ['cactus_medium_A', .55] };
   function item(g, k, x, y, z) {
     if (MODEL[k]) {
       put(g, MODEL[k][0], MODEL[k][1], x, z, 0, y);
@@ -85,12 +85,14 @@ export function initCellar({ THREE, R, $, renderer, put, box, mat, sheet, close,
   });
   function slotSheet({ f, r, slot }) {
     const k = R.floors()[f][r].items[slot];
-    if (k) return sheet(() => R.floors()[f][r].items[slot] ? `<h3>${R.CELLAR[k].name}</h3><p>${R.CELLAR[k].info}</p>${k === 'bett' ? btn('Schlafen', () => { sleepNow(); setTimeout(build, 750); }) : ''}${btn('Abbauen<br><small>halbes Material zurück</small>', () => { R.removeCellar(f, r, slot); close(); build(); })}` : null);
+    if (k) return sheet(() => R.floors()[f][r].items[slot] ? `<h3>${R.CELLAR[k].name}</h3><p>${R.CELLAR[k].info}</p>${k === 'bett' ? btn('Schlafen', () => { sleepNow(true); setTimeout(() => { build(); banner(); }, 750); }) : ''}${btn('Abbauen<br><small>halbes Material zurück</small>', () => { R.removeCellar(f, r, slot); close(); build(); })}` : null);
     sheet(() => R.floors()[f][r].items[slot] ? null : `<h3>Was kommt hierhin?</h3>${Object.entries(R.CELLAR).map(([id, c]) => btn(`${c.name}<br><small>${cost(c.cost)} · ${c.info}</small>`, () => { if (R.placeCellar(f, r, slot, id, ...here())) { R.save(); beep(620, .2); close(); build(); } })).join('')}`);
   }
 
   const el = document.createElement('div'); el.id = 'cellar'; el.hidden = true; renderer.domElement.after(el);
   const back = document.createElement('button'); back.id = 'cellarBack'; back.textContent = 'Alle Stockwerke'; el.append(back);
+  const day = document.createElement('div'); day.id = 'day'; el.append(day);
+  const banner = () => { day.innerHTML = `TAG <b>${R.S.day}</b>`; };
   back.onclick = e => { e.stopPropagation(); focus = null; close(); build(); };
   el.addEventListener('pointerdown', e => { if (e.target === el) down = { x: e.clientX, y: e.clientY, s: scroll, moved: 0 }; });
   el.addEventListener('pointermove', e => { if (!down) return; down.moved = Math.max(down.moved, Math.hypot(e.clientX - down.x, e.clientY - down.y)); if (!focus && down.moved > 10) scroll = Math.max(FY(Math.max(0, R.floors().length - 1)), Math.min(TOP, down.s + (e.clientY - down.y) * 18 / innerHeight)); });
@@ -107,7 +109,7 @@ export function initCellar({ THREE, R, $, renderer, put, box, mat, sheet, close,
 
   const api = {
     get open() { return open; },
-    show() { open = true; focus = null; scroll = R.floors().length ? 1.2 : 1.8; el.hidden = false; $('tags').hidden = $('goal').hidden = $('arrow').hidden = true; build(); if (!R.floors().length) panel(); refresh(); },
+    show() { open = true; focus = null; scroll = R.floors().length ? 1.2 : 1.8; el.hidden = false; banner(); $('tags').hidden = $('goal').hidden = $('arrow').hidden = true; build(); if (!R.floors().length) panel(); refresh(); },
     close() { open = false; el.hidden = true; $('tags').hidden = $('goal').hidden = false; close(); refresh(); },
     dig: panel,
     render(dt) {

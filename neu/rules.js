@@ -182,16 +182,18 @@ export const bunkerCost = b => ({ metall: 10 * b.lvl, holz: 8 * b.lvl });
 export function upgradeBunker(b) { const c = bunkerCost(b); if (!can(c, b.x, b.z)) return false; pay(c, b.x, b.z); b.lvl++; say(`🛡️ Bunker Stufe ${b.lvl}: mehr Platz`); return true; }
 
 // ---------- Nacht ----------
-export function sleep(x, z) {
-  const b = bunkerAt(x, z); if (!b && !inBase(x, z)) return false;
+export function sleep(x, z, home) {
+  if (home && S.base) { x = S.base.x; z = S.base.z; }
+  const b = bunkerAt(x, z); if (!home && !b && !inBase(x, z)) return false;
   // Abendessen: erst aus dem Vorrat hier, sonst aus dem Rucksack
-  const st = storeAt(x, z), meal = k => { if (st[k] > 0) st[k]--; else if (S.bag[k] > 0) S.bag[k]--; else return false; return true; };
+  const st = storeAt(x, z) || (S.cstore ||= {}), meal = k => { if (st[k] > 0) st[k]--; else if (S.bag[k] > 0) S.bag[k]--; else return false; return true; };
   const w = meal('wasser'), e = meal('essen');
   S.durst = w ? Math.min(100, S.durst + 20) : Math.max(8, S.durst - 30); S.hunger = e ? Math.min(100, S.hunger + 15) : Math.max(8, S.hunger - 25);
   if (!w || !e) say('Du gehst hungrig schlafen.');
   const force = threat(); S.day++; S.time = 0; S.schutz = 100;
+  cellarDay();
   if (S.base) {
-    const base = S.base; cellarDay();
+    const base = S.base;
     for (const i of base.items) { if (i.k === 'regen') base.store.dreck = (base.store.dreck || 0) + 2; if (i.k === 'beet' && i.g !== undefined) i.g++; }
     if (S.day % 3 === 0) {
       if (wallLevel() >= force) say('🌪️ Sturm in der Nacht. Deine Mauer hat gehalten!');
@@ -231,11 +233,12 @@ export const CELLAR = {
   lampe: { name: 'Stehlampe', cost: { metall: 3 }, info: 'Gemütlichkeit 1', comfort: 1 },
   pflanze: { name: 'Zimmerpflanze', cost: { saat: 2 }, info: 'Gemütlichkeit 1', comfort: 1 },
 };
-export const floors = () => S.base ? (S.base.floors ||= []) : [];
-export const digCost = () => { const n = floors().length + 1; return { holz: 12 * n, metall: 6 * n }; };
-export const digTool = () => Math.min(TOOLS.length, 1 + Math.floor(floors().length / 2));
+// Der Keller ist von Anfang an da; sein Eingang liegt dort, wo du später die Basis gründest
+const starter = () => [[{ items: { 0: 'regal', 1: 'regal', 3: 'lampe', 4: 'bett', 6: 'pflanze' } }, { items: { 0: 'schrank', 1: 'beet', 2: 'tank', 5: 'tisch' } }], [{ items: {} }, { items: {} }]];
+export const floors = () => { if (!S.floors) S.floors = S.base?.floors?.length ? S.base.floors : starter(); return S.floors; };
+export const digCost = () => { const n = Math.max(1, floors().length - 1); return { holz: 12 * n, metall: 6 * n }; };
+export const digTool = () => Math.min(TOOLS.length, 1 + Math.max(0, Math.floor((floors().length - 2) / 2)));
 export function dig(x, z) {
-  if (!S.base) return false;
   if (S.tool < digTool()) return say('Der Fels hier unten braucht ein besseres Werkzeug.'), false;
   const c = digCost(); if (!can(c, x, z)) return say('Dafür fehlt dir Material.'), false;
   pay(c, x, z); floors().push([{ items: {} }, { items: {} }]); say('Neues Stockwerk ausgehoben.'); return true;
@@ -254,7 +257,7 @@ const placed = () => floors().flatMap(f => f.flatMap(r => Object.values(r.items)
 export const comfort = () => placed().reduce((n, k) => n + (CELLAR[k].comfort || 0), 0);
 export const output = () => placed().reduce((o, k) => { for (const [m, v] of Object.entries(CELLAR[k].give || {})) o[m] = (o[m] || 0) + v; return o; }, {});
 function cellarDay() {
-  const st = S.base.store, got = Object.entries(output());
+  const st = S.base ? S.base.store : (S.cstore ||= {}), got = Object.entries(output());
   for (const [m, v] of got) st[m] = (st[m] || 0) + v;
   if (got.length) say('Dein Keller hat geliefert. Es liegt in der Vorratskiste.');
   const c = Math.min(30, comfort()); S.durst = Math.min(100, S.durst + c / 2); S.hunger = Math.min(100, S.hunger + c / 2);

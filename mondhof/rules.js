@@ -34,7 +34,7 @@ export const PASSIVES = {
   panzer: { name: 'Panzer', info: 'jeder Treffer −2', evolves: 'geist' },
 };
 export const REGIONS = [
-  { name: 'Wiesenwald', type: 'natur', floor: [0, 12], alt: [[1, 12], [2, 12]], props: [[0, 0], [2, 0], [0, 0]], deco: [[0, 10], [1, 10], [1, 11], [6, 11]], foes: ['Slime', 'Butterfly', 'Snake', 'Mushroom'], boss: 'frog', bossName: 'Krötenkönig', music: 'hunt', hard: 1 },
+  { name: 'Wiesenwald', type: 'natur', floor: [0, 12], alt: [[1, 12], [2, 12]], props: [[0, 0], [2, 0], [0, 0]], deco: [[0, 11], [1, 11], [3, 10], [6, 11]], foes: ['Slime', 'Butterfly', 'Snake', 'Mushroom'], boss: 'frog', bossName: 'Krötenkönig', music: 'hunt', hard: 1 },
   { name: 'Dürrland', floor: [0, 5], alt: [[1, 5], [2, 5]], props: [[4, 0], [0, 8], [4, 0]], deco: [[12, 10], [13, 11], [4, 13]], foes: ['Mouse', 'Mole', 'Lizard', 'Skull'], boss: 'racoon', bossName: 'Alter Grimm', music: 'hunt', hard: 2.8 },
   { name: 'Frostfeld', floor: [0, 19], alt: [[1, 19], [2, 19]], props: [[8, 0], [10, 0], [8, 0]], deco: [[5, 12], [10, 12], [10, 13]], foes: ['Spirit', 'Owl', 'Reptile', 'Eye'], boss: 'spirit', bossName: 'Frostgeist', music: 'dark', hard: 4.2 },
   { name: 'Aschenschlucht', floor: [11, 19], alt: [[12, 19], [13, 19]], props: [[4, 0], [4, 0], [0, 8]], deco: [[7, 13], [12, 12], [4, 13]], foes: ['Flam', 'SpiderRed', 'Cyclope', 'Beast'], boss: 'flam', bossName: 'Glutherz', music: 'dark', hard: 6.5 },

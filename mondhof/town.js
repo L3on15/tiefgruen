@@ -42,16 +42,16 @@ export function finishShift(S, hits) {
 
 // ---------- Dörfer: jedes hat eine Bitte in drei Schritten und danach ein dauerhaftes Meisterwerk ----------
 export const TOWNS = {
-  silberhafen: { name: 'Silberhafen', level: 3, boss: 0, floor: [0, 5], alt: [[1, 5], [2, 5]], deco: [[12, 10], [13, 11], [1, 10], [6, 11]], water: true, elder: 'n_OldMan', who: 'Bürgermeister Alwin',
+  silberhafen: { name: 'Silberhafen', level: 3, boss: 0, floor: [0, 5], alt: [[1, 5], [2, 5]], deco: [[12, 11], [13, 11], [13, 12]], water: true, path: [0, 0], elder: 'n_OldMan', who: 'Bürgermeister Alwin',
     upgrade: { id: 'meisterbrief', name: 'Meisterbrief', info: '+50 % Lohn bei jeder Schicht' },
     steps: [['Der Kai ist morsch.', { holz: 30 }], ['Die Stadt hat Hunger.', { sonne: 20, fisch: 8 }], ['Der Leuchtturm braucht neue Beschläge.', { kupfer: 15, gold: 500 }]] },
-  moorbach: { name: 'Moorbach', level: 5, boss: 1, floor: [0, 12], alt: [[1, 12], [2, 12]], deco: [[0, 10], [1, 10], [1, 11], [6, 11]], water: true, elder: 'n_OldWoman', who: 'Kräuterfrau Mirla',
+  moorbach: { name: 'Moorbach', level: 5, boss: 1, floor: [0, 12], alt: [[1, 12], [2, 12]], deco: [[0, 11], [1, 11], [3, 10], [6, 11]], water: true, path: [0, 7], elder: 'n_OldWoman', who: 'Kräuterfrau Mirla',
     upgrade: { id: 'laterne', name: 'Moorlaterne', info: 'In Höhlen nie wieder Fallen und ein Heiltrank mehr' },
     steps: [['Mein Kessel ist leer.', { kraut: 30 }], ['Das Fieber geht um.', { mohn: 12, fisch: 10 }], ['Für die Laterne fehlt das Licht.', { kupfer: 25, mond: 6 }]] },
-  felsenruh: { name: 'Felsenruh', level: 8, boss: 2, floor: [0, 19], alt: [[1, 19], [2, 19]], deco: [[5, 12], [10, 12], [10, 13]], elder: 'n_Hunter', who: 'Runenschmied Kord',
+  felsenruh: { name: 'Felsenruh', level: 8, boss: 2, floor: [0, 19], alt: [[1, 19], [2, 19]], deco: [[4, 12], [9, 12]], path: [0, 14], elder: 'n_Hunter', who: 'Runenschmied Kord',
     upgrade: { id: 'runenklinge', name: 'Runenklinge', info: '+20 % Schaden auf der Jagd' },
     steps: [['Die Esse ist kalt.', { holz: 60, stein: 30 }], ['Ohne Erz keine Klinge.', { kupfer: 30, silber: 15 }], ['Die Runen brauchen ewiges Eis.', { eis: 30, gold: 2000 }]] },
-  sternwacht: { name: 'Sternwacht', level: 12, boss: 3, floor: [11, 19], alt: [[12, 19], [13, 19]], deco: [[7, 13], [12, 12], [4, 13]], elder: 'n_Villager', who: 'Sterndeuterin Nara',
+  sternwacht: { name: 'Sternwacht', level: 12, boss: 3, floor: [11, 19], alt: [[12, 19], [13, 19]], deco: [[1, 14], [2, 14], [6, 12]], path: [11, 14], elder: 'n_Villager', who: 'Sterndeuterin Nara',
     upgrade: { id: 'kompass', name: 'Sternenkompass', info: 'Legenden doppelt so oft, +15 % Fangchance' },
     steps: [['Die Kuppel ist eingestürzt.', { stein: 80, silber: 25 }], ['Die Linse muss geschliffen werden.', { eis: 40, mond: 15 }], ['Nur Sternenglut weckt den Kompass.', { obsidian: 30, glut: 20, kristall: 8 }]] },
 };

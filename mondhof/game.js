@@ -8,6 +8,7 @@ import { openBattle } from './battle.js';
 import * as X from './more.js';
 import { initMore } from './more-ui.js';
 import * as T from './town.js';
+import { cells, drawPath } from './paths.js';
 import { initTown } from './town-ui.js';
 import { encode, decode } from './backup.js';
 import { drawFurn, FLOORS, WALLS } from './furniture.js';
@@ -21,7 +22,7 @@ let scene; // Welten und Haus
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 // ---------- Bilder ----------
-const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
+const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'Water', 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
 const img = {}, white = {};
 const load = () => Promise.all(NAMES.map(n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(img[n] = i); i.onerror = () => no(n); i.src = `a/${n}.png`; })));
 const flashImg = n => white[n] ||= (() => { const c = document.createElement('canvas'), i = img[n]; c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c; })();
@@ -74,18 +75,21 @@ const shadow = (x, y, r) => { g.fillStyle = '#0003'; g.beginPath(); g.ellipse(x,
 const text = (s, x, y, c = '#fff', size = 7) => { g.font = `700 ${size}px N, system-ui`; g.textAlign = 'center'; g.lineWidth = 2; g.strokeStyle = '#1a1018'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
 
 // ---------- Der Hof ----------
-const FW = 12 * 16, FH = 44 * 16;
-const PLOT = i => ({ x: 48 + (i % 4) * 26, y: 168 + (i / 4 | 0) * 24 });
+const FW = 12 * 16, FH = 46 * 16;
+// Zwei Felder, links und rechts der Straße
+const PLOT = i => ({ x: [38, 64, 128, 154][i % 4], y: 180 + (i / 4 | 0) * 24 });
+// Die Straße in der Mitte (Spalte 5 und 6), Abzweige zu jeder Tür – kein Gebäude steht darauf
+const ROADS = cells([[5, 5, 2, 41], [2, 5, 3, 1], [7, 5, 3, 1], [1, 9, 4, 1], [7, 9, 4, 1], [2, 20, 3, 1], [7, 20, 3, 1], [2, 25, 3, 1], [7, 25, 3, 1], [2, 30, 3, 1], [2, 34, 3, 1], [7, 34, 3, 1], [2, 38, 3, 1], [7, 38, 3, 1], [2, 42, 3, 1]]);
 const PLACES = [
-  { id: 'bett', name: 'Dein Haus', x: 12, y: 34, w: 64, h: 48, sheet: ['House', 0, 0, 4, 3], at: [44, 90] },
-  { id: 'kueche', name: 'Küche', x: 8, y: 100, w: 48, h: 48, sheet: ['House', 16, 0, 3, 3], at: [32, 156] },
-  { id: 'schmiede', name: 'Schmiede', x: 136, y: 100, w: 48, h: 48, sheet: ['House', 19, 0, 3, 3], at: [160, 156] },
+  { id: 'bett', name: 'Dein Haus', x: 12, y: 32, w: 64, h: 48, sheet: ['House', 0, 0, 4, 3], at: [44, 88] },
+  { id: 'kueche', name: 'Küche', x: 16, y: 96, w: 48, h: 48, sheet: ['House', 16, 0, 3, 3], at: [40, 154] },
+  { id: 'schmiede', name: 'Schmiede', x: 128, y: 96, w: 48, h: 48, sheet: ['House', 19, 0, 3, 3], at: [152, 154] },
   { id: 'tor', name: 'Tor zur Wildnis', x: 120, y: 32, w: 48, h: 48, sheet: ['House', 29, 20, 3, 3], at: [144, 88] },
-  { id: 'stall', name: 'Mondlingstall', x: 8, y: 262, w: 64, h: 48, sheet: ['House', 29, 0, 4, 3], at: [44, 316] },
-  { id: 'arena', name: 'Arena', x: 64, y: 332, w: 64, h: 48, sheet: ['House', 12, 0, 4, 3], at: [96, 388] },
-  { id: 'brett', name: 'Aufträge', x: 82, y: 278, w: 28, h: 26, at: [96, 312] },
-  { id: 'hoehle', name: 'Höhle', x: 14, y: 408, w: 48, h: 48, at: [38, 462] },
-  { id: 'laden', name: 'Samenhändler', x: 140, y: 272, w: 16, h: 24, at: [132, 292] },
+  { id: 'stall', name: 'Mondlingstall', x: 16, y: 272, w: 48, h: 48, sheet: ['House', 23, 0, 3, 3], at: [40, 328] },
+  { id: 'arena', name: 'Arena', x: 118, y: 352, w: 64, h: 48, sheet: ['House', 12, 0, 4, 3], at: [150, 408] },
+  { id: 'brett', name: 'Aufträge', x: 16, y: 366, w: 48, h: 32, at: [40, 408] },
+  { id: 'hoehle', name: 'Höhle', x: 12, y: 432, w: 64, h: 48, at: [42, 488] },
+  { id: 'laden', name: 'Samenhändler', x: 144, y: 288, w: 16, h: 24, at: [130, 328] },
 ];
 const hero = { x: 96, y: 132, face: 0, t: 0, to: null, then: null };
 const particles = [];
@@ -97,7 +101,9 @@ const DECOR = (() => { let s = 7; const r = () => (s = s * 16807 % 2147483647) /
   for (let i = out.length - 1; i >= 0; i--) if (out[i][3] > FH - 40 && out[i][2] > 56 && out[i][2] < 108) out.splice(i, 1);
   for (let y = 0; y < FH - 20; y += 24) { out.push([(r() * 2 | 0) * 2, 0, -26 + r() * 6, y]); out.push([(r() * 2 | 0) * 2, 0, FW - 6 + r() * 6, y]); if (r() < .7) { out.push([0, 0, -54, y + 10]); out.push([2, 0, FW + 24, y + 6]); } }
   return out.sort((a, b) => a[3] - b[3]); })();
-const TUFTS = (() => { let s = 99; const r = () => (s = s * 16807 % 2147483647) / 2147483647; return Array.from({ length: 70 }, () => [[[0, 10], [1, 10], [3, 10], [0, 11], [1, 11], [2, 12]][r() * 5 | 0], r() * FW, 20 + r() * (FH - 40)]); })();
+const TUFTS = (() => { let s = 99; const r = () => (s = s * 16807 % 2147483647) / 2147483647, kinds = [[0, 11], [1, 11], [3, 11], [6, 11], [3, 10], [4, 10]];
+  const busy = (x, y) => (x > 62 && x < 114) || (y > 160 && y < 264 && x > 14 && x < 170) || PLACES.some(p => x > p.x - 20 && x < p.x + p.w + 6 && y > p.y - 20 && y < p.y + p.h + 18) || (y > 470 && x > 0 && x < 180) || (x > 104 && x < 184 && y > 262 && y < 344);
+  return Array.from({ length: 260 }, () => [kinds[r() * kinds.length | 0], r() * (FW - 16), 20 + r() * (FH - 40)]).filter(([, x, y]) => !busy(x, y)).slice(0, 34); })();
 
 function farmCam(FW_ = FW, FH_ = FH) {
   const top = 74 / K * Math.min(devicePixelRatio || 1, 3), bottom = 96 / K * Math.min(devicePixelRatio || 1, 3);
@@ -125,12 +131,10 @@ function drawFarm(dt, now) {
   const [cx, cy] = farmCam();
   g.setTransform(K, 0, 0, K, -cx * K, -cy * K); g.imageSmoothingEnabled = false;
   ground(cx, cy, [0, 12], [[1, 12], [2, 12], [3, 12]]);
-  // Wege
-  const path = (x, y, w, h) => { g.fillStyle = '#d9a066'; g.fillRect(x, y, w, h); g.fillStyle = '#c98c58'; for (let i = 0; i < w * h / 60; i++) g.fillRect(x + (i * 37 % w), y + (i * 23 % h), 2, 1); };
-  path(90, 384, 14, FH - 384); path(30, 462, 150, 10); path(36, 528, 122, 8); path(34, 594, 126, 8); path(40, 660, 56, 8);
-  // Dorfplatz mit Brunnen
-  g.fillStyle = '#c9b18a'; g.fillRect(74, 556, 46, 34); g.fillStyle = '#b39a74'; for (let i = 0; i < 24; i++) g.fillRect(76 + i * 17 % 42, 558 + i * 11 % 30, 3, 2); path(34, 84, 124, 14); path(88, 84, 16, 76); path(26, 150, 140, 12); path(152, 162, 12, 154); path(40, 312, 124, 12); path(90, 322, 12, 66);
-  for (const [t, x, y] of TUFTS) if (!(x > 30 && x < 170 && y > 80 && y < 690)) tile('Nature', t[0], t[1], x, y);
+  drawPath(g, img.Floor, ROADS, [0, 7]);
+  for (const [t, x, y] of TUFTS) tile('Nature', t[0], t[1], x, y);
+  // Teich rechts neben der Höhle
+  g.drawImage(img.Water, 0, 6 * 16, 48, 48, 128, 432, 48, 48);
   // Feld: Zaunpfosten und Beete
   for (let i = 0; i < R.PLOTS; i++) {
     const p = PLOT(i), open = i < S.open, v = S.plots[i];
@@ -151,12 +155,19 @@ function drawFarm(dt, now) {
   for (const h of homes()) things.push([h.y + 44, () => {
     const [tx, ty, tw, th] = h.house;
     if (h.built) return g.drawImage(img.House, tx * 16, ty * 16, tw * 16, th * 16, h.x, h.y, tw * 14, th * 14);
-    g.fillStyle = '#8a9a2e55'; g.fillRect(h.x, h.y + 10, h.w, 32);
-    g.fillStyle = '#6a4428'; for (let i = 0; i <= h.w; i += 10) { g.fillRect(h.x + i - 1, h.y + 6, 3, 9); g.fillRect(h.x + i - 1, h.y + 37, 3, 9); }
-    g.fillRect(h.x, h.y + 9, h.w, 2); g.fillRect(h.x, h.y + 40, h.w, 2); text('+', h.x + h.w / 2, h.y + 30, '#fff', 14);
+    const cx = Math.round(h.x + h.w / 2);
+    drawPath(g, img.Floor, cells([[Math.round(cx / 16) - 2, Math.round(h.y / 16) + 1, 3, 2]]), [0, 7]);
+    g.drawImage(img.House, 31 * 16, 18 * 16, 32, 16, cx - 24, h.y + 12, 32, 16);
+    g.drawImage(img.House, 31 * 16, 19 * 16, 32, 16, cx - 14, h.y + 26, 32, 16);
+    text('+', cx + 14, h.y + 26, '#fff', 14);
   }]);
-  things.push([588, () => { g.fillStyle = '#5a6068'; g.beginPath(); g.ellipse(96, 578, 11, 7, 0, 0, 7); g.fill(); g.fillStyle = '#4a9ad8'; g.beginPath(); g.ellipse(96, 576, 8, 4, 0, 0, 7); g.fill(); g.fillStyle = '#6a4428'; g.fillRect(85, 558, 3, 18); g.fillRect(104, 558, 3, 18); g.fillStyle = '#a83248'; g.fillRect(82, 554, 28, 7); }]);
-  for (const p of PLACES) things.push([p.y + p.h, () => { if (p.id === 'hoehle') { tile('Nature', 16, 5, p.x, p.y, 3, 3); g.fillStyle = '#1a1018'; g.beginPath(); g.ellipse(p.x + 24, p.y + 40, 9, 11, 0, Math.PI, 0); g.fill(); g.fillRect(p.x + 15, p.y + 40, 18, 7); } else if (p.id === 'brett' || p.id === 'dorf' || p.id === 'reise') { g.fillStyle = '#3a2218'; g.fillRect(p.x + 3, p.y + 4, 3, 22); g.fillRect(p.x + 22, p.y + 4, 3, 22); g.fillRect(p.x, p.y, 28, 18); g.fillStyle = '#b07848'; g.fillRect(p.x + 1, p.y + 1, 26, 16); g.fillStyle = '#fff3d6'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 3 + i * 8, p.y + 3 + (i % 2) * 2, 6, 9); g.fillStyle = '#c0392b'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 5 + i * 8, p.y + 3 + (i % 2) * 2, 2, 2); } else if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
+  for (const p of PLACES) things.push([p.y + p.h, () => { if (p.id === 'hoehle') {
+    g.drawImage(img.Nature, 17 * 16, 14 * 16, 64, 48, p.x, p.y, 64, 48);
+    g.fillStyle = '#141b1b'; for (const [w, y] of [[10, 24], [16, 27], [20, 31], [22, 36]]) g.fillRect(p.x + 30 - w / 2, p.y + y, w, 46 - y);
+  } else if (p.id === 'brett') {
+    g.drawImage(img.House, 22 * 16, 12 * 16, 48, 32, p.x, p.y, 48, 32);
+    for (const [x, y] of [[7, 9], [20, 12], [33, 8]]) { g.fillStyle = '#3a2218'; g.fillRect(p.x + x - 1, p.y + y - 1, 10, 13); g.fillStyle = '#fff3d8'; g.fillRect(p.x + x, p.y + y, 8, 11); g.fillStyle = '#a83248'; g.fillRect(p.x + x + 3, p.y + y + 1, 2, 2); g.fillStyle = '#c8b088'; g.fillRect(p.x + x + 1, p.y + y + 5, 6, 1); g.fillRect(p.x + x + 1, p.y + y + 7, 5, 1); }
+  } else if (false) { g.fillStyle = '#3a2218'; g.fillRect(p.x + 3, p.y + 4, 3, 22); g.fillRect(p.x + 22, p.y + 4, 3, 22); g.fillRect(p.x, p.y, 28, 18); g.fillStyle = '#b07848'; g.fillRect(p.x + 1, p.y + 1, 26, 16); g.fillStyle = '#fff3d6'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 3 + i * 8, p.y + 3 + (i % 2) * 2, 6, 9); g.fillStyle = '#c0392b'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 5 + i * 8, p.y + 3 + (i % 2) * 2, 2, 2); } else if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
   S.team.forEach((id, i) => {
     const a = now * .25 + i * 2.1, x = 96 + Math.cos(a) * (46 + i * 14) * (i % 2 ? -1 : 1), y = 130 + Math.sin(a * 1.4) * 22 + i * 6;
     things.push([y + 8, () => { shadow(x, y + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), (Math.sin(a) > 0 ? 2 : 3) * 16, (now * 4 + i | 0) % 4 * 16, 16, 16, x, y); }]);
@@ -164,7 +175,8 @@ function drawFarm(dt, now) {
   things.push([hero.y + 8, () => drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t)]);
   things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   // Tor leuchtet
-  g.globalAlpha = .55 + Math.sin(now * 3) * .2; g.fillStyle = '#8a5cff'; g.beginPath(); g.ellipse(144, 66, 9, 13, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+  for (const [w, c] of [[[8, 14, 18, 18, 18, 18, 16], '#4a2a9a'], [[0, 8, 12, 14, 14, 12, 10], '#8a5cff'], [[0, 0, 4, 8, 8, 6, 4], '#c8a8ff']]) { g.fillStyle = c; w.forEach((n, i) => g.fillRect(144 - n / 2, 52 + i * 4, n, 4)); }
+  g.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { const a = now * 2 + i * 1.6; g.fillRect(Math.round(144 + Math.cos(a) * 6), Math.round(66 + Math.sin(a) * 10), 1, 1); }
   text(T.townLocked(S, T.ORDER[0]) ? '⛔ Silberhafen' : '↓ Silberhafen', 96, FH - 22, '#ffe27a', 8);
   for (const h of homes()) text(h.name, h.x + h.w / 2, h.y - 1, '#fff', 7);
   for (const p of PLACES) text(p.name, p.x + p.w / 2 + (p.id === 'laden' ? -2 : 0), p.y + (p.id === 'laden' ? -6 : -1), '#fff', 7);
@@ -193,7 +205,7 @@ function tendPlot(i) {
   save(); hud();
 }
 // Der Dorfplatz: fünf Bauplätze links und rechts vom Pfad
-const HOMES = { heiler: [14, 482], haendler: [128, 482], gaertnerin: [12, 548], schmied: [122, 548], forscher: [14, 614] };
+const HOMES = { heiler: [18, 500], haendler: [128, 500], gaertnerin: [14, 564], schmied: [122, 564], forscher: [18, 628] };
 const homes = () => Object.entries(HOMES).map(([k, [x, y]]) => { const f = X.FOLK[k], built = !!S.village[k], w = f.house[2] * 14; return { id: built ? 'folk' : 'lot', k, built, name: built ? f.name.split(' ')[1] : 'Bauplatz', x, y, w, h: 42, house: f.house, at: [x + w / 2, y + 50] }; });
 // Der Pfad hinaus: nach Silberhafen wandern
 function hike() {

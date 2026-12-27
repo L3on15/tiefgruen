@@ -2,19 +2,23 @@
 import * as R from './rules.js';
 import * as M from './pets.js';
 import * as T from './town.js';
+import { cells, drawPath } from './paths.js';
 
 export const TOWN_W = 12 * 16, TOWN_H = 26 * 16;
 export function initTown(c) {
   const { S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, need, $, g, img, tile, sprite, shadow, text, drawHero, ground, hero, walk, camera, setMode, goFarm, farmBottom, sky } = c;
   let id = null;
   // Jeder Ort liegt am Pfad: Häuser links und rechts, oben geht es zurück, unten weiter
+  // Jeder Ort liegt an der Straße: Häuser links und rechts, ihre Unterkante auf dem Kachelraster
   const HOUSES = {
-    silberhafen: [['elder', 'Rathaus', 10, 70, [12, 0, 4, 3]], ['job', 'Arbeitsamt', 130, 76, [16, 0, 3, 3]], ['work', 'Werkplatz', 130, 192, [19, 0, 3, 3]], ['deco', '', 8, 196, [0, 0, 4, 3]], ['deco', '', 120, 304, [29, 0, 4, 3]]],
-    moorbach: [['elder', 'Kräuterhaus', 20, 80, [16, 0, 3, 3]], ['deco', '', 120, 140, [0, 0, 4, 3]], ['deco', '', 10, 248, [29, 0, 4, 3]]],
-    felsenruh: [['elder', 'Schmiede', 128, 80, [19, 0, 3, 3]], ['deco', '', 10, 140, [29, 0, 4, 3]], ['deco', '', 120, 250, [0, 0, 4, 3]]],
-    sternwacht: [['elder', 'Sternwarte', 10, 70, [12, 0, 4, 3]], ['deco', '', 128, 150, [16, 0, 3, 3]], ['deco', '', 14, 264, [19, 0, 3, 3]]],
+    silberhafen: [['elder', 'Rathaus', 10, 64, [12, 0, 4, 3]], ['job', 'Arbeitsamt', 128, 64, [16, 0, 3, 3]], ['work', 'Werkplatz', 128, 176, [19, 0, 3, 3]], ['deco', '', 8, 192, [0, 0, 4, 3]], ['deco', '', 128, 304, [26, 0, 3, 3]]],
+    moorbach: [['elder', 'Kräuterhaus', 16, 80, [16, 0, 3, 3]], ['deco', '', 120, 128, [8, 0, 4, 3]], ['deco', '', 10, 240, [23, 0, 3, 3]]],
+    felsenruh: [['elder', 'Schmiede', 128, 80, [19, 0, 3, 3]], ['deco', '', 16, 128, [0, 11, 3, 3]], ['deco', '', 128, 240, [0, 11, 3, 3]]],
+    sternwacht: [['elder', 'Sternwarte', 10, 64, [12, 0, 4, 3]], ['deco', '', 128, 144, [26, 0, 3, 3]], ['deco', '', 16, 256, [23, 0, 3, 3]]],
   };
-  const ELDER = { silberhafen: [52, 146], moorbach: [46, 154], felsenruh: [144, 154], sternwacht: [52, 146] };
+  const ELDER = { silberhafen: [66, 142], moorbach: [66, 158], felsenruh: [126, 158], sternwacht: [66, 142] };
+  const roads = {};
+  const road = town => roads[town] ||= cells([[5, -3, 2, 32], ...HOUSES[town].map(h => { const row = (h[3] + h[4][3] * 16) / 16, col = Math.floor((h[2] + h[4][2] * 8) / 16); return col < 5 ? [col, row, 5 - col, 1] : [7, row, col - 6, 1]; })]);
   // Bewohner, die umherlaufen und etwas zu sagen haben
   const PEOPLE = {
     silberhafen: [['n_Villager', 'Die Fischer zahlen gut – wenn man das Netz trifft.'], ['n_OldWoman', 'Ein Beruf ist fürs Leben. Wähl mit Bedacht.']],
@@ -47,15 +51,11 @@ export function initTown(c) {
     const t = T.TOWNS[id], [cx, cy, K] = camera(TOWN_W, TOWN_H);
     g.setTransform(K, 0, 0, K, -cx * K, -cy * K); g.imageSmoothingEnabled = false;
     ground(cx, cy, t.floor, t.alt);
-    const [ex, ey] = ELDER[id], road = (x, y, w, h) => { g.fillStyle = '#d9a066'; g.fillRect(x, y, w, h); g.fillStyle = '#c98c58'; for (let i = 0; i < w * h / 60; i++) g.fillRect(x + (i * 37 % w), y + (i * 23 % h), 2, 1); };
+    const [ex, ey] = ELDER[id];
     let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < 90; i++) { const x = 8 + rnd() * 168, y = 30 + rnd() * 372, d = t.deco[rnd() * t.deco.length | 0]; if (!(x > 70 && x < 108) && !HOUSES[id].some(h => x > h[2] - 16 && x < h[2] + h[4][2] * 16 && y > h[3] - 16 && y < h[3] + h[4][3] * 16 + 16)) tile('Nature', d[0], d[1], x, y); }
-    if (t.water) { g.fillStyle = '#4a7ac8'; g.beginPath(); g.ellipse(34, 374, 30, 17, 0, 0, 7); g.fill(); g.fillStyle = '#6aa0e8'; g.beginPath(); g.ellipse(34, 372, 24, 12, 0, 0, 7); g.fill(); g.fillStyle = '#ffffff88'; for (let i = 0; i < 4; i++) g.fillRect(18 + i * 9 + Math.sin(now * 2 + i) * 3, 366 + (i % 2) * 9, 5, 1); }
-    // Pfad von oben nach unten, mit Abzweigen zu den Türen
-    road(88, -40, 16, TOWN_H + 80);
-    for (const h of HOUSES[id].map(house)) { const y = h.y + h.h + 2, a = h.x + h.w / 2; road(Math.min(a, 96), y, Math.abs(96 - a) + 8, 9); road(a - 5, h.y + h.h - 4, 10, 8); }
-    road(Math.min(ex, 96), ey - 2, Math.abs(96 - ex) + 8, 9);
-    g.fillStyle = '#c9b18a'; g.beginPath(); g.ellipse(96, 180, 22, 14, 0, 0, 7); g.fill();
+    for (let i = 0; i < 90; i++) { const x = 8 + rnd() * 168, y = 30 + rnd() * 372, d = t.deco[rnd() * t.deco.length | 0]; if (!(x > 62 && x < 114) && !(t.water && x < 70 && y > 326) && !HOUSES[id].some(h => x > h[2] - 16 && x < h[2] + h[4][2] * 16 && y > h[3] - 16 && y < h[3] + h[4][3] * 16 + 16)) tile('Nature', d[0], d[1], x, y); }
+    if (t.water) g.drawImage(img.Water, 0, 6 * 16, 48, 48, 16, 344, 48, 48);
+    drawPath(g, img.Floor, road(id), t.path);
     const blocked = next() && T.townLocked(S, next());
     const things = [];
     if (blocked) things.push([TOWN_H - 14, () => { g.fillStyle = '#6a4428'; g.fillRect(82, TOWN_H - 30, 28, 3); g.fillRect(82, TOWN_H - 22, 28, 3); for (const x of [82, 94, 107]) g.fillRect(x, TOWN_H - 36, 4, 22); }]);

@@ -123,9 +123,9 @@ export function duelWin(S, d) {
 export const FOLK = {
   heiler: { name: 'Heilerin Ida', house: [16, 0, 3, 3], cost: { holz: 30, kraut: 20 }, perk: 'In Höhlen hast du 2 Heiltränke.', say: 'Pass in den Höhlen auf dich auf.' },
   haendler: { name: 'Händler Tom', house: [19, 0, 3, 3], cost: { holz: 40, stein: 10 }, perk: 'Verkauft und kauft Rohstoffe.', say: 'Alles hat seinen Preis!' },
-  gaertnerin: { name: 'Gärtnerin Lene', house: [0, 0, 4, 3], cost: { holz: 35, sonne: 15 }, perk: 'Bringt nach jedem Ausflug Saat mit.', say: 'Deine Beete sehen gut aus.' },
+  gaertnerin: { name: 'Gärtnerin Lene', house: [8, 0, 4, 3], cost: { holz: 35, sonne: 15 }, perk: 'Bringt nach jedem Ausflug Saat mit.', say: 'Deine Beete sehen gut aus.' },
   schmied: { name: 'Schmied Borin', house: [12, 0, 4, 3], cost: { stein: 40, kupfer: 20 }, perk: '+10 % Schaden auf der Jagd.', say: 'Guter Stahl, gute Jagd.' },
-  forscher: { name: 'Forscher Falk', house: [29, 0, 4, 3], cost: { silber: 15, eis: 15 }, perk: 'Eier schlüpfen schneller.', say: 'Faszinierend, diese Mondlinge!' },
+  forscher: { name: 'Forscher Falk', house: [26, 0, 3, 3], cost: { silber: 15, eis: 15 }, perk: 'Eier schlüpfen schneller.', say: 'Faszinierend, diese Mondlinge!' },
 };
 export function invite(S, k) { if (S.village[k] || !W.pay(S, FOLK[k].cost)) return false; S.village[k] = { hearts: 0, day: 0 }; return true; }
 export function gift(S, k, crop) {

@@ -28,7 +28,7 @@ export function initScenes(x) {
     E = { region, area: areaId, A, places, nodes, wild, deco, pond, work: null, got: {} };
     Object.assign(hero, { x: SIZE / 2, y: SIZE - 40, to: null, then: null, face: 1 });
   }
-  const give = (k, n, at) => { n += Town.extra(S, 'bergmann'); S.mats[k] += n; E.got[k] = (E.got[k] || 0) + n; S.stats.gathered += n; float(`+${n} ${W.MATS[k].name}`, at.x, at.y - 14, '#ffe27a'); };
+  const give = (k, n, at) => { n += Town.extra(S, 'bergmann'); S.mats[k] += n; E.got[k] = (E.got[k] || 0) + n; S.stats.gathered += n; float(`+${n} ${W.MATS[k].name}`, at.x, at.y - 14, '#ffe27a'); const gold = Town.tip(S, 'bergmann', E.region); if (gold) float(`+${gold} Gold`, at.x, at.y - 24, '#ffd23a'); };
   function use(n) {
     if (n.need > S.tool) return toast(`Dafür brauchst du ${W.TOOLS[n.need]}. Bau es an der Werkbank in deinem Haus.`);
     E.work = { n, t: 0 };

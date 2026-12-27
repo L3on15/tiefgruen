@@ -13,9 +13,9 @@ export const levelBonus = S => ({ hp: 3 * (level(S) - 1), dmg: .01 * (level(S) -
 
 // ---------- Berufe: nur einmal wählbar ----------
 export const JOBS = {
-  gaertner: { name: 'Gärtner', icon: '🌱', work: 'Setzlinge ziehen', perk: 'pro Ernte mehr Pflanzen', helpers: ['sprossi', 'falter', 'pilzling'] },
-  bergmann: { name: 'Bergmann', icon: '⛏️', work: 'Erz schlagen', perk: 'pro Abbau mehr Rohstoffe', helpers: ['wuehli', 'knochi', 'zyklo'] },
-  fischer: { name: 'Fischer', icon: '🎣', work: 'Netze einholen', perk: 'pro Fang mehr Fisch', helpers: ['blubbi', 'okto', 'flossi'] },
+  gaertner: { name: 'Gärtner', icon: '🌱', work: 'Setzlinge ziehen', perk: 'pro Ernte mehr Pflanzen und Gold', helpers: ['sprossi', 'falter', 'pilzling'] },
+  bergmann: { name: 'Bergmann', icon: '⛏️', work: 'Erz schlagen', perk: 'pro Abbau mehr Rohstoffe und Gold', helpers: ['wuehli', 'knochi', 'zyklo'] },
+  fischer: { name: 'Fischer', icon: '🎣', work: 'Netze einholen', perk: 'pro Fang mehr Fisch und Gold', helpers: ['blubbi', 'okto', 'flossi'] },
   jaeger: { name: 'Jäger', icon: '🏹', work: 'Fährten lesen', perk: 'mehr Schaden und Gold auf der Jagd', helpers: ['zuendel', 'geistel', 'drako'] },
 };
 export const rank = S => Math.min(10, 1 + Math.floor(S.shifts.n / 5));
@@ -26,6 +26,11 @@ export function setPartner(S, pet) { if (!S.job || !JOBS[S.job.id].helpers.inclu
 // Stärke des Buffs: 1, mit Partner 2, ab Rang 5 eins mehr
 export const power = S => S.job ? 1 + (partner(S) ? 1 : 0) + (rank(S) >= 5 ? 1 : 0) : 0;
 export const extra = (S, id) => S.job?.id === id ? power(S) : 0;
+
+// Jeder Beruf verdient bei seiner eigenen Arbeit: Gold pro Ernte, Abbau oder Fang
+const TIP = { gaertner: price => price * .3, bergmann: region => 1 + region * .5, fischer: region => 2 + region };
+export function tip(S, id, value) { if (S.job?.id !== id) return 0; const gold = Math.round(power(S) * TIP[id](value)); S.gold += gold; return gold; }
+export const HUNT_GOLD = .06; // Jäger: Anteil zusätzliches Gold je Buff-Stufe
 
 // ---------- Schichten ----------
 export const SHIFTS_PER_DAY = 3;

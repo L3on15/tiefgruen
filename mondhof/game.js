@@ -200,7 +200,7 @@ function tendPlot(i) {
   if (!r) return toast('Keine Saat mehr. Beim Samenhändler oder auf der Jagd gibt es neue.');
   if (r.what === 'plant') { sound('plant'); burst(p.x, p.y, '#c88a5a'); }
   if (r.what === 'water') { sound('water'); burst(p.x, p.y, '#6ad0ff', 12); }
-  if (r.what === 'harvest') { const more_ = T.extra(S, 'gaertner'); r.n += more_; S.crops[r.k] += more_; sound('chest'); burst(p.x, p.y, '#ffe27a', 16); float(`+${r.n} ${R.CROPS[r.k].name}`, p.x, p.y - 10, '#ffe27a'); }
+  if (r.what === 'harvest') { const more_ = T.extra(S, 'gaertner'); r.n += more_; S.crops[r.k] += more_; const g_ = T.tip(S, 'gaertner', R.CROPS[r.k].price); if (g_) float(`+${g_} Gold`, p.x, p.y - 20, '#ffd23a'); sound('chest'); burst(p.x, p.y, '#ffe27a', 16); float(`+${r.n} ${R.CROPS[r.k].name}`, p.x, p.y - 10, '#ffe27a'); }
   if (r.what === 'wait') float('wächst nach der nächsten Jagd', p.x, p.y - 10, '#bfe8ff');
   save(); hud();
 }
@@ -500,7 +500,7 @@ function fish(region) {
   open(() => `<h2>Angeln</h2><p>Tippe auf „Anbeißen!“, wenn der Zeiger im grünen Feld ist.</p><div class="fishbar"><i style="left:${at * 100}%;width:${zone * 100}%"></i><b id="needle"></b></div>${btn('Anbeißen!', () => {
     const p = Math.abs((fishing.t * fishing.speed) % 2 - 1), ok = p >= fishing.at && p <= fishing.at + fishing.zone, big = ok && Math.abs(p - fishing.at - fishing.zone / 2) < fishing.zone * .18;
     fishing = null; close();
-    if (ok) { const n = (big ? 3 : 1) + (X.weather(S) === 'regen' ? 1 : 0) + T.extra(S, 'fischer'); S.mats.fisch += n; scene.exploring.got.fisch = (scene.exploring.got.fisch || 0) + n; S.stats.gathered += n; sound('chest'); float(big ? `Prachtfang! +${n}` : `+${n} Fisch`, hero.x, hero.y - 14, '#9ef0ff'); save(); exploreBar(); }
+    if (ok) { const n = (big ? 3 : 1) + (X.weather(S) === 'regen' ? 1 : 0) + T.extra(S, 'fischer'); S.mats.fisch += n; scene.exploring.got.fisch = (scene.exploring.got.fisch || 0) + n; S.stats.gathered += n; const g_ = T.tip(S, 'fischer', region); if (g_) float(`+${g_} Gold`, hero.x, hero.y - 24, '#ffd23a'); sound('chest'); float(big ? `Prachtfang! +${n}` : `+${n} Fisch`, hero.x, hero.y - 14, '#9ef0ff'); save(); exploreBar(); }
     else { sound('hurt', .3); float('Entwischt!', hero.x, hero.y - 14, '#ffb0a0'); }
   }, 'wide go')}`);
 }
@@ -512,7 +512,7 @@ function meet(w, E) {
 function endWild(w) {
   const res = W.finishWild(S, battle), name = M.SPECIES[res.id].names[M.stage(res.lvl)]; battle = null;
   if (res.over === 'won' || res.over === 'caught') scene.removeWild(w);
-  else Object.assign(hero, { y: Math.min(hero.y + 26, 400), to: null, then: null });
+  else Object.assign(hero, { y: Math.min(hero.y + 26, 46 * 16 - 12), to: null, then: null });
   save(); hud();
   if (res.over === 'fled') return;
   const head = { caught: res.dupe ? `Noch ein ${name}!` : `${name} gefangen!`, won: `${name} besiegt`, lost: 'Niederlage' }[res.over];

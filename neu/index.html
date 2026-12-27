@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Nebelland</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nebelland">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#bfe3f2">
+<style>
+@font-face{font-family:Nunito;src:url(../nunito-bold.woff2);font-weight:700}
+*{box-sizing:border-box;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;overflow:hidden;height:100dvh;font:700 14px Nunito,system-ui,sans-serif;color:#4a3524;background:#bfe3f2}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:8px;right:8px;pointer-events:none}
+.row{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.pill,#goal,#sheet{background:#fff8e9;border:2px solid #fff;border-radius:16px;box-shadow:0 3px 0 #0002,0 6px 16px #0002}
+.pill{padding:3px 10px;margin:0;color:#4a3524;font:700 13px Nunito,sans-serif}
+#res{gap:4px}
+#res button{pointer-events:auto;background:#fff8e9;box-shadow:0 3px 0 #0002}
+.need{flex:1;padding:5px 10px}
+.need i{display:block;height:8px;border-radius:4px;background:#0001;overflow:hidden;margin-top:3px}
+.need u{display:block;height:100%;border-radius:4px;transition:width .3s}
+#goal{display:inline-block;padding:6px 12px;font-size:13px}
+button{font:700 15px Nunito,system-ui,sans-serif;color:#3b2a10;background:linear-gradient(#ffe27a,#ffb931);border:2px solid #fff;border-radius:14px;box-shadow:0 4px 0 #c47d17;padding:10px 14px;margin:4px}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #c47d17}
+button:disabled{filter:grayscale(1);opacity:.55}
+.grid button:disabled{filter:none;opacity:1;background:#eee7d8;box-shadow:0 4px 0 #cdc4b0}
+#bar{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex}
+#bar button{flex:1;margin:0 4px}
+#sheet{position:fixed;left:8px;right:8px;max-width:500px;margin:auto;bottom:calc(env(safe-area-inset-bottom) + 72px);max-height:48vh;overflow:auto;padding:14px}
+#sheet h3{margin:0 0 6px;font-size:19px}
+#sheet p{margin:6px 0}
+#sheet button{display:block;width:calc(100% - 8px)}
+.x{float:right;width:auto!important;padding:2px 11px!important;margin:0!important}
+small{font-weight:400}
+#toast{position:fixed;top:25%;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
+#toast div{background:#fff;border-radius:20px;padding:5px 14px;box-shadow:0 4px 12px #0003;animation:up .3s}
+@keyframes up{from{transform:translateY(20px);opacity:0}}
+#fade{position:fixed;inset:0;background:#1c2b4a;color:#fff;display:grid;place-items:center;font-size:34px;opacity:0;pointer-events:none;transition:opacity .7s}
+#fade.on{opacity:1;pointer-events:auto}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#bfe3f2;font-size:22px}
+#bar button{display:flex;flex-direction:column;align-items:center;margin:0 3px;padding:6px 2px;font-size:19px}
+#bar small{font:700 11px Nunito,sans-serif}
+#mode{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 84px);display:flex;justify-content:space-between;align-items:center;background:#fff8e9;border-radius:16px;padding:6px 14px}
+#goal{pointer-events:auto}
+#sheet{bottom:calc(env(safe-area-inset-bottom) + 84px)}
+#sheet h4{margin:12px 0 4px}
+#sheet button.on{background:linear-gradient(#c6f08a,#8fd04a);box-shadow:0 4px 0 #5a9a28}
+.tabs,.row3{display:flex;gap:2px}.tabs button,.row3 button{flex:1;padding:8px 4px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#sheet .grid button{width:100%;margin:0;padding:6px 2px;display:flex;flex-direction:column;align-items:center;font-size:13px}
+.grid img{width:64px;height:64px}.grid small{font-size:10.5px}
+.gear{display:flex;gap:2px}.gear button{flex:1}
+.no{color:#c0271a}
+.haz{display:inline-block;border-radius:20px;padding:2px 10px}.haz.ok{background:#c6f08a}.haz.bad{background:#ffc2b8}
+#toast div.big{background:#ffe27a;font-size:17px;border:3px solid #fff}
+.bag{background:#ffe27a}
+.pulse{animation:pulse .8s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.goal{margin:3px 0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header><div class="row" id="needs"></div><div class="row" id="res"></div><div id="goal"></div></header>
+<div id="sheet" hidden></div>
+<div id="mode" hidden></div>
+<div id="bar"><button id="drink">💧<small>Trinken</small></button><button id="eat">🥔<small>Essen</small></button><button id="home">🏠<small>Heim</small></button><button id="book">📓<small>Buch</small></button><button id="sleep">🌙<small>Schlafen</small></button></div>
+<div id="toast"></div>
+<div id="fade"></div>
+<div id="load">Lädt …</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

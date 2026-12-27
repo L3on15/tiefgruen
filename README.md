@@ -13,3 +13,7 @@ Postapokalyptisches Bunkerspiel in 3D für eine Person: graben, bauen, anbauen, 
 | models.json | 3D-Modelle von KayKit (CC0, siehe models.LICENSE.txt), als GLB verpackt |
 
 Fremdcode/Schriften: three.js (MIT, siehe three.LICENSE.txt), Fraunces und Nunito (OFL).
+
+## Nebelland (Ordner `neu/`)
+Neues Spiel: Überleben und Basisbau unter freiem Himmel. Adresse: `…/tiefgruen/neu/`
+- `rules.js` Spielregeln ohne Grafik, `game.js` 3D und Bedienung, `models.json` KayKit-Modelle (siehe Lizenzdatei)

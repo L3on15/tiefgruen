@@ -137,8 +137,14 @@ export function craftFurn(S, k) { if (!FURN[k].cost || !pay(S, FURN[k].cost)) re
 export function grow(S) { const n = ROOMS[S.room.size + 1]; if (!n || !pay(S, n.cost)) return false; S.room.size++; clearDoor(S); return true; }
 export const door = S => ({ x: (ROOMS[S.room.size].w - 3) >> 1, y: ROOMS[S.room.size].h - 1 });
 // Wie viele Stellungen ein Stück hat und wie groß es gerade ist
-export const turns = k => k === 'bett' || k === 'teppich' || k === 'sofa' ? 4 : k === 'rund' ? 1 : 2;
-export const dim = it => { const f = FURN[it.k]; return it.r % 2 && (it.k === 'sofa' || it.k === 'tisch' || it.k === 'teppich') ? { ...f, w: f.h, h: f.w } : f; };
+const QUARTER = ['bett', 'teppich', 'sofa', 'regal', 'kommode', 'kamin', 'aquarium', 'staender', 'monsterbett'];
+const ROUND = ['rund', 'fass', 'korb', 'blume', 'palme', 'glutlampe', 'saeule', 'statue', 'wache', 'pokal_silber', 'pokal_gold', 'pokal_blau', 'sternstatue'];
+// Grundfläche, wenn das Stück quer (90 Grad) steht
+const SIDEWAYS = { sofa: [2, 3], tisch: [2, 3], teppich: [2, 3], regal: [1, 2], kommode: [1, 2], kamin: [1, 3], aquarium: [1, 2], staender: [1, 2], monsterbett: [1, 2] };
+export const turns = k => QUARTER.includes(k) ? 4 : ROUND.includes(k) ? 1 : 2;
+const TALL = ['regal', 'kommode', 'kamin', 'staender', 'aquarium', 'saeule', 'statue', 'wache', 'palme', 'pokal_silber', 'pokal_gold', 'pokal_blau', 'sternstatue'];
+export const lift = it => it.y !== 0 || (it.r % 2 && SIDEWAYS[it.k]) || FURN[it.k].wall || FURN[it.k].flat ? 0 : TALL.includes(it.k) ? Math.max(8, FURN[it.k].h * 16 - 16) : 7;
+export const dim = it => { const f = FURN[it.k], side = it.r % 2 && SIDEWAYS[it.k]; if (side) return { ...f, w: side[0], h: side[1] }; return it.y === 0 && TALL.includes(it.k) ? { ...f, h: 1 } : f; };
 const layer = k => FURN[k].wall ? 'wall' : FURN[k].flat ? 'flat' : 'floor';
 export const onDoor = (S, it) => { const d = door(S), f = dim(it); return layer(it.k) === 'floor' && it.x < d.x + 3 && d.x < it.x + f.w && it.y + f.h > d.y; };
 const overlap = (a, b) => a.x < b.x + dim(b).w && b.x < a.x + dim(a).w && a.y < b.y + dim(b).h && b.y < a.y + dim(a).h;

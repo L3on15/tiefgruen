@@ -157,11 +157,13 @@ export function initScenes(x) {
   const hsize = () => [size().w * T + 16, size().h * T + OY + 8];
   let edit = false, sel = -1, held = null;
   function enter() { house = true; edit = false; sel = -1; held = null; const [w, h] = hsize(); Object.assign(hero, { x: w / 2, y: h - 16, to: null, then: null, face: 1 }); }
-  const pos = it => [8 + it.x * T, W.FURN[it.k].wall ? 8 : OY + it.y * T];
+  const pos = it => [8 + it.x * T, W.FURN[it.k].wall ? 8 : OY + it.y * T - W.lift(it)];
+  // Größe, wie das Stück zu sehen ist (zum Antippen und Markieren)
+  const look = it => { const d = W.dim({ ...it, y: 1 }); return { ...W.FURN[it.k], w: d.w, h: d.h }; };
   const cell = (px, py) => [Math.floor((px - 8) / T), Math.floor((py - OY) / T)];
   // oberstes Stück an der Stelle: stehende Möbel und Wandschmuck vor Teppichen
   function pick(px, py) {
-    return S.room.items.map((it, i) => ({ it, i, f: W.dim(it) })).filter(o => { const [x, y] = pos(o.it); return px >= x && px < x + o.f.w * T && py >= y && py < y + o.f.h * T; })
+    return S.room.items.map((it, i) => ({ it, i, f: look(it) })).filter(o => { const [x, y] = pos(o.it); return px >= x && px < x + o.f.w * T && py >= y && py < y + o.f.h * T; })
       .sort((a, b) => (a.f.flat ? 1 : 0) - (b.f.flat ? 1 : 0) || (b.it.y + b.f.h) - (a.it.y + a.f.h))[0];
   }
   function bench() {
@@ -170,7 +172,7 @@ export function initScenes(x) {
     at('t_hammer', 11, OY - 11); at('t_pickaxe', 20, OY - 11); at('t_axe', 31, OY - 11);
     g.drawImage(img.House, 29 * T, 8 * T, 32, 32, 9, OY + 4, 32, 32);
   }
-  function outline(it, ok) { const f = W.dim(it), [x, y] = pos(it); g.fillStyle = ok ? '#ffe27a40' : '#ff404060'; g.fillRect(x, y, f.w * T, f.h * T); g.strokeStyle = ok ? '#ffe27a' : '#ff5a4a'; g.lineWidth = 1.5; g.strokeRect(x, y, f.w * T, f.h * T); }
+  function outline(it, ok) { const f = look(it), [x, y] = pos(it); g.fillStyle = ok ? '#ffe27a40' : '#ff404060'; g.fillRect(x, y, f.w * T, f.h * T); g.strokeStyle = ok ? '#ffe27a' : '#ff5a4a'; g.lineWidth = 1.5; g.strokeRect(x, y, f.w * T, f.h * T); }
   function drawHouse(dt, now) {
     const [w, h] = hsize(), R = size(); view.room(w, h);
     drawRoom(g, w, R, S.room.floor, S.room.wall);
@@ -180,7 +182,7 @@ export function initScenes(x) {
     if (edit) { g.fillStyle = '#ffffff22'; for (let x = 0; x <= R.w; x++) g.fillRect(8 + x * T, OY, .5, R.h * T); for (let y = 0; y <= R.h; y++) g.fillRect(8, OY + y * T, R.w * T, .5); }
     else text('Raus', w / 2, h - 14, '#ffe27a', 6);
     const shown = (it, i) => held && held.i === i ? held.it : it, list = [[OY + 26, bench]];
-    S.room.items.forEach((item, i) => { const it = shown(item, i), f = W.dim(it), [x, y] = pos(it); list.push([f.wall ? -2 : f.flat ? -1 : OY + (it.y + f.h) * T - 4, () => drawFurn(g, img, it.k, x, y, now, it.r)]); });
+    S.room.items.forEach((item, i) => { const it = shown(item, i), f = W.dim(it), [x, y] = pos(it); list.push([f.wall ? -2 : f.flat ? -1 : OY + (it.y + f.h) * T - (W.lift(it) ? 12 : 4), () => drawFurn(g, img, it.k, x, y, now, it.r)]); });
     if (!edit) {
       S.team.forEach((id, i) => { const a = now * .3 + i * 2.1, bed = S.room.items.find(o => o.k === 'monsterbett'), nap = bed && !i, px = nap ? pos(bed)[0] + 16 : w / 2 + Math.cos(a) * (w * .28), py = nap ? pos(bed)[1] + 6 : OY + R.h * T * .62 + Math.sin(a * 1.3) * 22; list.push([nap ? pos(bed)[1] + 16 : py + 7, () => { if (!nap) shadow(px, py + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), nap ? 0 : (Math.sin(a) > 0 ? 2 : 3) * 16, nap ? 0 : (now * 4 + i | 0) % 4 * 16, 16, 16, px, py); if (nap) text('z', px + 9, py - 6 - (now % 1) * 4, '#cfe8ff', 7); }]); });
       list.push([hero.y + 8, () => drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t)]);
@@ -200,7 +202,7 @@ export function initScenes(x) {
   // Einrichten: anfassen, ziehen, loslassen
   function grab(px, py) {
     const hit = pick(px, py);
-    if (hit) { sel = hit.i; const [x0, y0] = pos(hit.it); held = { i: hit.i, it: { ...hit.it }, ox: px - x0, oy: py - y0, moved: false }; }
+    if (hit) { sel = hit.i; const [x0, y0] = pos(hit.it); held = { i: hit.i, it: { ...hit.it }, ox: px - x0, oy: py - y0 - W.lift(hit.it), moved: false }; }
     else if (sel >= 0 && S.room.items[sel]) { const it = S.room.items[sel], f = W.dim(it), [tx, ty] = cell(px, py); held = { i: sel, it: { ...it }, ox: f.w * T / 2, oy: f.h * T / 2, moved: true }; held.it = W.snap(S, it.k, tx - ((f.w - 1) >> 1), ty - ((f.h - 1) >> 1), it.r); }
     x.houseBar();
   }
@@ -220,7 +222,7 @@ export function initScenes(x) {
     if (W.place(S, k, ...spot)) { sel = S.room.items.length - 1; sound('plant'); save(); }
     x.houseBar();
   }
-  function turn() { if (sel < 0) return; if (W.rotate(S, sel)) { sound('click'); save(); } else toast('Zum Drehen ist hier zu wenig Platz.'); x.houseBar(); }
+  function turn() { if (sel < 0) return; if (W.turns(S.room.items[sel].k) < 2) toast('Das sieht von allen Seiten gleich aus.'); else if (W.rotate(S, sel)) { sound('click'); save(); } else toast('Zum Drehen ist hier zu wenig Platz.'); x.houseBar(); }
   function stash() { if (sel < 0) return; W.pickUp(S, sel); sel = -1; held = null; sound('click'); save(); x.houseBar(); }
 
   return {

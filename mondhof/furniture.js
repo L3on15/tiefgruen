@@ -14,13 +14,29 @@ export function drawFurn(g, img, k, px, py, now = 0, turn = 0) {
   if (k === 'tisch') { // längs gestellt
     r(O, 4, 40, 4, 8); r(O, 24, 40, 4, 8); box('#c98c58', 3, 1, 26, 41); r('#8a5a34', 4, 39, 24, 3); r('#f6f0e0', 8, 14, 16, 16); r('#d0485a', 14, 14, 4, 16); for (const b of [4, 32]) { box('#e8e0d0', 11, b, 10, 8); r('#e07a30', 14, b + 2, 4, 4); } box('#58b8e0', 13, 17, 6, 10); return;
   }
-  const spin = k === 'bett' || k === 'teppich', W0 = k === 'teppich' ? 48 : 32, H0 = 32;
+  if (SIDE[k]) {
+    g.save();
+    if (turn === 3) { g.translate(2 * px + T, 0); g.scale(-1, 1); }
+    if (turn === 2) { paint(g, img, k, px, py, now); const w = FWIDTH[k] || 2; r('#8a5a34', 3, 3, w * T - 6, SIDE[k][1] - 6); for (let a = 9; a < w * T - 4; a += 8) r('#6a4428', a, 4, 1, SIDE[k][1] - 8); }
+    else SIDE[k][0](r, box, now);
+    return g.restore();
+  }
+  const spin = k === 'bett' || k === 'teppich' || k === 'monsterbett', W0 = k === 'teppich' ? 48 : 32, H0 = 32;
   g.save();
-  if (spin) { const [w, h] = turn % 2 ? [H0, W0] : [W0, H0]; g.translate(px + w / 2, py + h / 2); g.rotate(turn * Math.PI / 2); paint(g, img, k, -W0 / 2, -H0 / 2, now); }
+  if (spin) { const h0 = k === 'monsterbett' ? 16 : H0, [w, h] = turn % 2 ? [h0, W0] : [W0, h0]; g.translate(px + w / 2, py + h / 2); g.rotate(turn * Math.PI / 2); paint(g, img, k, -W0 / 2, -h0 / 2, now); }
   else { const w = (FWIDTH[k] || 2) * T; g.translate(2 * px + w, 0); g.scale(-1, 1); paint(g, img, k, px, py, now); }
   g.restore();
 }
-const FWIDTH = { tisch: 3, sofa: 3, kamin: 3, teppich: 3, palme: 1, blume: 1, fass: 1, korb: 1, glutlampe: 1, saeule: 1, banner: 1, uhr: 1, pokal_silber: 1, pokal_gold: 1, pokal_blau: 1, nest: 1, wappen: 1, dorffahne: 1 };
+// [Zeichnung, Höhe der Vorderansicht]: an der linken Wand stehend, 1 Feld breit
+const BOOK = ['#d0485a', '#3a7a8a', '#e8b860', '#5aa02c', '#8a5ae0'];
+const SIDE = {
+  regal: [(r, box) => { box('#8a5a34', 0, -16, 11, 48); box('#6a4428', 9, -16, 6, 48); for (let y = -13, i = 0; y < 29; y += 3, i++) if (i % 4 !== 3) r(BOOK[(i * 3) % 5], 10, y, 4, 2); r('#c98c58', 1, -15, 9, 3); }, 32],
+  kommode: [(r, box) => { box('#a86a40', 0, 0, 13, 32); box('#c98c58', 9, 3, 6, 12); box('#c98c58', 9, 17, 6, 12); r('#e8b860', 12, 8, 2, 2); r('#e8b860', 12, 22, 2, 2); }, 16],
+  kamin: [(r, box, now) => { box('#8a8a90', 0, -6, 13, 54); r('#6a6a72', 1, 10, 11, 1); r('#6a6a72', 1, 28, 11, 1); box('#a86a40', 0, -8, 15, 6); box('#1a1018', 7, 10, 9, 24); for (let i = 0; i < 4; i++) { const w = 3 + Math.round(Math.sin(now * 9 + i * 2) * 2); r('#ff8a2a', 9, 13 + i * 5, w, 4); r('#ffe27a', 9, 14 + i * 5, Math.max(1, w - 2), 2); } }, 32],
+  aquarium: [(r, box, now) => { box('#6a4428', 0, -4, 13, 36); r('#58b8e0', 2, -2, 9, 29); r('#e8c87a', 9, -2, 2, 29); r('#4a9a3a', 7, 4, 2, 5); for (let i = 0; i < 3; i++) { const a = (now * .3 + i * .37) % 1; r(['#ff8a3a', '#ffe27a', '#e85a8a'][i], 3 + i * 2, Math.abs(a * 2 - 1) * 22, 2, 4); } r('#ffffff90', 3, -1, 1, 8); }, 16],
+  staender: [(r, box) => { box('#8a5a34', 2, -8, 5, 40); for (const y of [-2, 8, 18]) { r('#3a2218', 4, y, 12, 4); r('#c8d0d8', 7, y + 1, 8, 2); r('#e8b860', 6, y, 2, 4); } }, 32],
+};
+const FWIDTH = { kommode: 2, aquarium: 2, monsterbett: 2, tisch: 3, sofa: 3, kamin: 3, teppich: 3, palme: 1, blume: 1, fass: 1, korb: 1, glutlampe: 1, saeule: 1, banner: 1, uhr: 1, pokal_silber: 1, pokal_gold: 1, pokal_blau: 1, nest: 1, wappen: 1, dorffahne: 1 };
 
 function paint(g, img, k, px, py, now) {
   const r = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(px + a, py + b, w, h); };

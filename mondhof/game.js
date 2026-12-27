@@ -13,6 +13,7 @@ import * as WL from './wildlands.js';
 import * as DP from './depth.js';
 import { initDepth } from './depth-ui.js';
 import * as BO from './bounty.js';
+import { explain } from './help.js';
 import * as XT from './extras.js';
 import { initExtras } from './extras-ui.js';
 import { initAdventure } from './adventure.js';
@@ -387,7 +388,7 @@ let current = null;
 function open(render, locked = false) {
   if (!current) $('toast').replaceChildren();
   drag.on = false; current = { render, locked }; const s = $('sheet'), keep = s.querySelector('.panel')?.scrollTop || 0, was = !s.hidden;
-  acts = []; s.innerHTML = `<div class="panel">${locked ? '' : btn('✕', close, 'x')}${render()}</div>`; s.hidden = false;
+  acts = []; s.innerHTML = `<div class="panel">${locked ? '' : btn('✕', close, 'x')}${render()}</div>`; s.hidden = false; explain(s.firstChild);
   if (was) s.querySelector('.panel').scrollTop = keep;
 }
 const refresh = () => { if (current) open(current.render, current.locked); hud(); };
@@ -636,8 +637,8 @@ const SHEETS = {
     return `<h2>${M.petName(id, p.lvl, p.master)}</h2><p>${mpic(id, p.lvl, 64)}</p><p>Stärke ${M.power(id, p)} · diese Ausrüstung gehört nur ihm.</p>${Object.entries(W.PGEAR).map(([k, part]) => {
       const lvl = W.gearLvl(p, k), cost = W.pgearCost(p, k), el = p.gear?.kern?.el;
       const make = e => () => { if (W.upgradeGear(S, id, k, e)) { save(); hud(); sound('chest'); } refresh(); };
-      const buttons = !cost ? '' : k === 'kern' && !el ? W.ELEMENTS.map(e => btn(W.ORB[e].icon, make(e), 'buy', !W.can(S, cost))).join('') : btn(lvl ? 'Stärken' : 'Bauen', make(), 'buy', !W.can(S, cost));
-      return `<div class="row ${lvl ? 'on' : ''}"><span class="orb-ic">${part.icon}</span><div><b>${part.name} ${lvl}/5${k === 'kern' && el ? ' ' + W.ORB[el].icon : ''}</b><small>${part.info(lvl || 1)}${lvl ? '' : ' (Stufe 1)'}</small>${cost ? need(cost) : '<small>Höchste Stufe</small>'}</div><span class="stack">${buttons}</span></div>`;
+      const buttons = !cost ? '' : k === 'kern' && !el ? '' : btn(lvl ? 'Stärken' : 'Bauen', make(), 'buy', !W.can(S, cost));
+      return `<div class="row ${lvl ? 'on' : ''}"><span class="orb-ic">${part.icon}</span><div><b>${part.name} ${lvl}/5${k === 'kern' && el ? ' ' + W.ORB[el].icon : ''}</b><small>${part.info(lvl || 1)}${lvl ? '' : ' (Stufe 1)'}</small>${k === 'kern' && !el && cost ? `<small class="lbl">Element wählen (bleibt dann so):</small><div class="elpick">${W.ELEMENTS.map(e => btn(`${W.ORB[e].icon}<small>${M.TYPES[e].name}</small>`, make(e), e === M.SPECIES[id].type ? 'go' : 'buy', !W.can(S, cost))).join('')}</div>` : ''}${cost ? need(cost) : '<small>Höchste Stufe</small>'}</div><span class="stack">${buttons}</span></div>`;
     }).join('')}${p.gear?.kern ? `<h3>Kern umfärben</h3><p class="cost center">${need(W.SWAP_COST)}</p><div class="doors">${W.ELEMENTS.filter(e => e !== p.gear.kern.el).map(e => btn(W.ORB[e].icon, () => { if (W.swapKern(S, id, e)) { save(); hud(); sound('water'); } refresh(); }, '', !W.can(S, W.SWAP_COST))).join('')}</div>` : ''}${btn('Zurück zum Stall', SHEETS.stall, 'wide')}`;
   }),
   stall: () => open(() => {
@@ -649,10 +650,10 @@ const SHEETS = {
     if (stallPick) {
       const id = stallPick, p = S.pets[id], inTeam = S.team.includes(id), sp = M.SPECIES[id];
       detail = `<div class="detail"><div class="head">${mpic(id, p.lvl, 72)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${'★'.repeat(p.stars || 0)}</b><span>${badge(id)} ${M.STYLES[sp.style]}</span><small>${p.lvl < M.EVOLVE ? `entwickelt sich bei Stufe ${M.EVOLVE}` : p.master ? 'Meister' : `Meister ab Stufe ${M.MASTER} mit Kristall`}</small></div></div>
-        <div class="stats"><span>Stufe<b>${p.lvl}</b></span><span>Stärke<b>${M.power(id, p)}</b></span>${Object.entries(W.PGEAR).map(([k, g_]) => `<span>${g_.icon}<b>${W.gearLvl(p, k)}</b></span>`).join('')}</div>
+        <div class="stats"><span>Stufe<b>${p.lvl}</b></span><span>Stärke<b>${M.power(id, p)}</b></span>${Object.entries(W.PGEAR).map(([k, g_]) => `<span>${g_.name.replace('Elementkern', 'Kern')}<b>${W.gearLvl(p, k)}/5</b></span>`).join('')}</div>
         <span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span>
         <div class="acts">${btn(inTeam ? '✓ Im Team' : (S.posts || []).some(a => a.id === id) ? 'Holen & ins Team' : 'Ins Team', () => { DP.recall(S, id); M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${btn('Ausrüsten', () => SHEETS.ausruestung(id), 'buy')}${btn(deep.talentLabel(id), () => deep.talents(id), 'buy violet')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern ◆${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</div>
-        <div class="acts">${crops.length ? crops.map(k => btn(`${cropPic(k, 20)} füttern (${S.crops[k]})`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('') : '<small>Zum Füttern brauchst du Ernte vom Feld.</small>'}</div></div>`;
+        <small class="lbl">Füttern (gibt Erfahrung):</small><div class="acts">${crops.length ? crops.map(k => btn(`${cropPic(k, 22)}<br>+${{ sonne: 6, mohn: 9, mond: 16, kristall: 28 }[k]} XP · ${S.crops[k]}×`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('') : '<small>Zum Füttern brauchst du Ernte vom Feld.</small>'}</div></div>`;
     }
     return `<h2>Mondlingstall</h2>${btn(deep.waiting() ? '🧭 Aufgaben: etwas liegt bereit' : '🧭 Aufgaben für Mondlinge', () => deep.posts(), `wide ${deep.waiting() ? 'go' : 'violet'}`)}${tabs}${detail}<p class="hint">Team ${S.team.length}/${M.slots(S)} </p>
       <div class="dex">${sorted.map(id => { const p = S.pets[id]; return `<div class="${id === stallPick ? 'on' : S.team.includes(id) ? 'team' : ''}">${btn(`${mpic(id, p.lvl, 44)}<small>${S.team.includes(id) ? '✓ ' : ''}Stufe ${p.lvl}</small>`, () => { stallPick = id; sound('click', .3); refresh(); }, 'pick')}</div>`; }).join('')}</div>`;

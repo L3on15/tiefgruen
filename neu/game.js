@@ -684,7 +684,7 @@ loadModels().then(() => pixelIcons(ICON)).then(() => {
   setupHero(); buildTown(); town.add(hero); hero.position.set(S.x, 0, S.z); syncWorld();
   if (S.in != null && S.bunkers[S.in]) enter(S.in, true);
   cam.copy(hero.position); refresh(); home(); $('load').hidden = true; requestAnimationFrame(loop);
-  if (!hadSave) sheet(() => '<h3>Such dir deinen Platz</h3><p>Lauf herum und plündere. Wo es dir gefällt, tippst du unten auf <b>🚩 Basis</b> – dort baust du deine Mauer.</p><p>Draußen kannst du über <b>🎒 Vorrat</b> Bunker errichten. Sie sind leer, bis du sie füllst.</p>');
+  if (!hadSave) sheet(() => '<h3>Dein Zuhause</h3><p>Die Fahne in der Mitte ist deine Basis. Dort ziehst du deine Mauer, darunter liegt der Keller.</p><p>Draußen kannst du über <b>🎒 Vorrat</b> Bunker errichten. Sie sind leer, bis du sie füllst.</p>');
 }).catch(e => { console.error(e); $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
 pixel = initPixel({ R, ZONES, $, layout: { zoneAt, lakeD, CITY: R.CITY } });

@@ -39,11 +39,26 @@ export let S; export const events = [];
 const say = t => events.push(t);
 export function reset(seed = 1 + Math.floor(Math.random() * 1e6)) {
   S = { v: 1, seed, day: 1, hunger: 85, durst: 85, schutz: 100, hp: 100, tool: 1, sack: 0, gear: {}, wear: null, bag: { holz: 6, wasser: 2, essen: 3 }, map: 2, base: null, bunkers: [], looted: {}, done: {}, x: 0, z: 2 };
+  settle();
 }
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ohne Speichern weiter */ } };
 export function load() { cache = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; } if (S?.v !== 1) { reset(); return false; } migrate(); return true; }
+// Die Hauptbasis legt das Spiel fest: in der Mitte der Karte. Eine früher anderswo gebaute zieht samt Mauer um
+function settle() {
+  const b = S.base;
+  if (!b) S.base = { x: 0, z: 0, walls: {}, items: [], store: S.cstore || {} };
+  else if (b.x || b.z) {
+    b.walls = Object.fromEntries(Object.entries(b.walls || {}).map(([k, w]) => { const [i, j] = k.split(',').map(Number); return [(i - b.x / 2) + ',' + (j - b.z / 2), w]; }));
+    for (const it of b.items) { it.x -= b.x; it.z -= b.z; }
+    b.x = b.z = 0;
+  }
+  delete S.cstore; S.done.found ||= 1; cache = null;
+}
 // Alte quadratische Mauer in einzelne Stücke umwandeln, damit nichts verloren geht
 function migrate() {
+  migrateOld(); settle();
+}
+function migrateOld() {
   S.hp ??= 100;
   if (S.map !== 2) { S.map = 2; S.looted = {}; }
   for (const b of S.bunkers) b.furn = b.furn || furniture();

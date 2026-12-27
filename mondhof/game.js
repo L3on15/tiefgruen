@@ -549,8 +549,12 @@ function endWild(w) {
 
 // ---------- Arena ----------
 let battle = null;
+function elementSheet() {
+  const tag = e => `<u style="background:${M.TYPES[e].color};color:#1a1018">${M.TYPES[e].name}</u>`;
+  open(() => `<h2>Elemente</h2><p class="hint">Stark heißt mehr Schaden. In die Gegenrichtung ist es schwächer.</p><div class="chart">${W.ELEMENTS.map(e => row(`<span class="orb">${W.ORB[e].icon}</span>`, `${tag(e)} stark gegen ${M.TYPES[e].strong.map(tag).join(' ')}`, `Kugel: ${W.ORB[e].side}`, '')).join('')}</div>${btn('Zurück zur Arena', arenaSheet, 'wide')}`);
+}
 function arenaSheet() {
-  open(() => `<h2>Arena</h2><p>Mondling-Duelle im Elementfeld: Ihr schnappt euch abwechselnd Kugeln aus demselben Feld. Drei gleiche in Folge lösen eine Entfesselung aus. Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</p><p>Jeder Sieg öffnet die nächste Stufe, alle 5 Stufen gibt es einen Meisterkristall.</p><p class="big">Stufe ${S.arena + 1}</p>
+  open(() => `<h2>Arena</h2><p>Mondling-Duelle im Elementfeld: Ihr schnappt euch abwechselnd Kugeln aus demselben Feld. Drei gleiche in Folge lösen eine Entfesselung aus. Jedes der acht Elemente ist gegen zwei andere stark.</p>${btn('Elemente ansehen', elementSheet, 'wide violet')}<p>Jeder Sieg öffnet die nächste Stufe, alle 5 Stufen gibt es einen Meisterkristall.</p><p class="big">Stufe ${S.arena + 1}</p>
     <p class="cost center">${S.team.map(id => `<i>${mpic(id, S.pets[id].lvl, 44)} ${S.pets[id].lvl}</i>`).join('')}</p>
     ${btn('Kämpfen', () => { battle = W.startBattle(S); close(); fightSheet(); }, 'wide go', !S.team.length)}${btn('🏅 Liga', () => ui.league(), 'wide violet', !S.team.length)}${btn('Duell mit Freunden', () => more.duel(), 'wide')}`);
 }

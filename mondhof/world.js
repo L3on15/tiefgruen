@@ -212,21 +212,33 @@ export function skip(S, i) { if (S.gold < 10) return false; S.gold -= 10; S.orde
 
 // ---------- Arena: rundenweise Kämpfe, endlose Leiter ----------
 export const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1) * (1 + .05 * (p.stars || 0)) * (1 + .12 * (p.gear?.panzer || 0))); return { id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p), kern: p.gear?.kern || null, chain: null, shield: false }; };
-export const ELEMENTS = ['feuer', 'wasser', 'natur'];
-export const ORB = { feuer: { icon: '🔥', name: 'Glut', side: 'kräftig' }, wasser: { icon: '💧', name: 'Flut', side: 'Schild' }, natur: { icon: '🌿', name: 'Ranke', side: 'heilt' } };
-const orb = rnd => ELEMENTS[rnd() * 3 | 0];
+export const ELEMENTS = ['feuer', 'wasser', 'natur', 'eis', 'blitz', 'stein', 'licht', 'schatten'];
+export const ORB = {
+  feuer: { icon: '🔥', name: 'Glut', side: 'kräftig' }, wasser: { icon: '💧', name: 'Flut', side: 'Schild' }, natur: { icon: '🌿', name: 'Ranke', side: 'heilt' }, eis: { icon: '❄️', name: 'Frost', side: 'stoppt Kette' },
+  blitz: { icon: '⚡', name: 'Funke', side: '2 Treffer' }, stein: { icon: '🪨', name: 'Fels', side: 'bricht Schild' }, licht: { icon: '✨', name: 'Strahl', side: 'blendet' }, schatten: { icon: '🌑', name: 'Schatten', side: 'saugt Leben' },
+};
+// Im Feld liegen die Elemente der Kämpfer, deine am häufigsten
+const orb = (rnd, B) => B.pool[rnd() * B.pool.length | 0];
+function pool(B) {
+  const of = list => [...new Set(list.map(f => M.SPECIES[f.id].type))], p = [...of(B.mine), ...of(B.mine), ...of(B.mine), ...of(B.foes), ...of(B.foes)];
+  for (const e of ELEMENTS) if (new Set(p).size < 3 && !p.includes(e)) p.push(e);
+  return p;
+}
 // Fünf Kugeln offen, zwei als Vorschau: beide Seiten bedienen sich daraus
-export const field = (B, rnd = Math.random) => { B.field ||= Array.from({ length: 5 }, () => orb(rnd)); B.next ||= [orb(rnd), orb(rnd)]; return B; };
-const take = (B, i, rnd) => { const el = B.field[i]; B.field[i] = B.next.shift(); B.next.push(orb(rnd)); return el; };
+export const field = (B, rnd = Math.random) => { B.pool ||= pool(B); B.field ||= Array.from({ length: 5 }, () => orb(rnd, B)); B.next ||= [orb(rnd, B), orb(rnd, B)]; return B; };
+const take = (B, i, rnd) => { const el = B.field[i]; B.field[i] = B.next.shift(); B.next.push(orb(rnd, B)); return el; };
 export const CHAIN = [1, 1.3, 1.6];
-export const BURST = { feuer: 'Feuersturm', wasser: 'Eisfessel', natur: 'Lebensblüte' };
+export const BURST = { feuer: 'Feuersturm', wasser: 'Flutwelle', natur: 'Lebensblüte', eis: 'Eisfessel', blitz: 'Gewitter', stein: 'Bergsturz', licht: 'Sonnenblitz', schatten: 'Finsternis' };
 // Was eine Kugel bewirken würde (ohne Zufall), für Anzeige und Gegner
 export function preview(me, foe, el) {
   const sp = M.SPECIES[me.id], n = me.chain?.el === el ? me.chain.n + 1 : 1, burst = n >= 3, own = el === sp.type, eff = M.effect(el, M.SPECIES[foe.id].type);
   const special = burst && own ? sp.legend?.power : null;
   let mult = .85 * eff * (own ? 1.35 : 1) * CHAIN[Math.min(n, 3) - 1] * (el === 'feuer' ? 1.25 : 1) * (me.kern?.el === el ? 1 + .15 * me.kern.lvl : 1);
-  if (burst) mult *= ({ brand: 2.4, bann: 1.6, doppel: 1.2 }[special] || (el === 'feuer' ? 2 : 1.4));
-  const hits = special === 'doppel' ? 2 : 1, dmg = Math.max(1, Math.round(me.atk * mult * (foe.shield && special !== 'brand' ? .55 : 1)));
+  if (burst) mult *= ({ brand: 2.4, bann: 1.6, doppel: 1.2 }[special] || (el === 'feuer' || el === 'stein' ? 2 : 1.4));
+  if (el === 'blitz') mult *= .55;
+  if (el === 'eis') mult *= 1.12;
+  if (me.blind) mult *= .75;
+  const hits = (special === 'doppel' ? 2 : 1) * (el === 'blitz' ? 2 : 1), dmg = Math.max(1, Math.round(me.atk * mult * (foe.shield && special !== 'brand' && el !== 'stein' ? .55 : 1)));
   return { el, n, burst, own, eff, special, hits, dmg, name: burst ? special ? '★ ' + sp.legend.move : BURST[el] : ORB[el].name };
 }
 export function startBattle(S, rnd = Math.random) {
@@ -255,7 +267,7 @@ const title = (f, foe) => (foe ? 'Gegner-' : '') + M.SPECIES[f.id].names[M.stage
 // Eine Kugel verbrauchen; jeder Schritt hinterlässt Ereignisse für den Kampfbildschirm
 function act(B, side, me, foe, el, rnd) {
   const nm = title(me, side === 'foe' && !B.wild), p = preview(me, foe, el), other = side === 'mine' ? 'foe' : 'mine';
-  me.chain = p.burst ? null : { el, n: p.n };
+  me.chain = p.burst ? null : { el, n: p.n }; me.blind = false;
   B.events.push({ text: `${nm} greift sich ${ORB[el].icon} ${p.burst ? '– ' + p.name + '!' : p.n === 2 ? '– Kette ×2!' : ''}`, chains: true });
   for (let i = 0; i < p.hits && foe.hp > 0; i++) {
     const dmg = Math.max(1, Math.round(p.dmg * (.9 + rnd() * .2)));
@@ -263,10 +275,14 @@ function act(B, side, me, foe, el, rnd) {
     B.events.push({ kind: 'move', side, move: p.burst ? 'element' : 'hit', type: el, hp: foe.hp, max: foe.max, text: `${dmg} Schaden${p.eff > 1 ? ' – sehr wirksam!' : p.eff < 1 ? ' – schwach …' : '!'}` });
   }
   const heal = q => { me.hp = Math.min(me.max, me.hp + Math.round(q)); B.events.push({ kind: 'move', side, move: 'heal', hp: me.hp, max: me.max, text: `${nm} heilt sich.` }); };
-  if (el === 'natur' && me.hp < me.max) heal(me.max * (p.burst ? .25 : .08));
+  if (el === 'natur' && me.hp < me.max) heal(me.max * (p.burst ? .3 : .13));
   if (el === 'wasser') { me.shield = true; B.events.push({ kind: 'move', side, move: 'guard', text: `${nm} hüllt sich in einen Schild.` }); }
   if (p.special === 'sog' && me.hp < me.max) heal(p.dmg / 2);
-  if (p.burst && el === 'wasser' && foe.hp > 0) { foe.stun = true; foe.chain = null; B.events.push({ text: `${title(foe, other === 'foe' && !B.wild)} erstarrt im Eis!`, chains: true }); }
+  if (el === 'wasser' && p.burst && me.hp < me.max) heal(me.max * .15);
+  if (el === 'licht') { if (foe.hp > 0) { foe.blind = true; B.events.push({ text: `${title(foe, other === 'foe' && !B.wild)} ist geblendet.`, chains: true }); } }
+  if (el === 'schatten' && me.hp < me.max) heal(p.dmg * (p.burst ? .5 : .22));
+  if (el === 'eis' && foe.chain && foe.hp > 0) { foe.chain = null; B.events.push({ text: 'Die Kette des Gegners ist eingefroren!', chains: true }); }
+  if (p.burst && (el === 'eis' || p.special === 'bann') && foe.hp > 0) { foe.stun = true; foe.chain = null; B.events.push({ text: `${title(foe, other === 'foe' && !B.wild)} erstarrt im Eis!`, chains: true }); }
 }
 // Der Gegner wählt: viel Schaden, heilen wenn nötig, und dir die Kette wegschnappen
 function pick(B, foe, mine, rnd) {
@@ -274,7 +290,7 @@ function pick(B, foe, mine, rnd) {
   let best = 0, top = -1;
   B.field.forEach((el, i) => {
     const p = preview(foe, mine, el);
-    let v = p.dmg * p.hits + (el === 'natur' ? Math.min(foe.max - foe.hp, foe.max * .08) : 0) + (el === 'wasser' ? mine.atk * .3 : 0) + (p.n === 2 ? foe.atk * .4 : 0);
+    let v = p.dmg * p.hits + (el === 'natur' ? Math.min(foe.max - foe.hp, foe.max * .08) : 0) + (el === 'wasser' || el === 'licht' ? mine.atk * .3 : 0) + (el === 'schatten' && foe.hp < foe.max ? p.dmg * .3 : 0) + (el === 'eis' && mine.chain ? mine.atk * .4 : 0) + (p.n === 2 ? foe.atk * .4 : 0);
     if (mine.chain?.el === el && mine.chain.n === 2) v += mine.atk;
     if (v > top) { top = v; best = i; }
   });

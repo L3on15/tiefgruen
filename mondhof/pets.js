@@ -1,6 +1,16 @@
 // Eigene Monster: fangen, mitkämpfen lassen, leveln, entwickeln, sammeln
-export const TYPES = { feuer: { name: 'Feuer', color: '#ff7a3a', strong: 'natur' }, wasser: { name: 'Wasser', color: '#4ac0ff', strong: 'feuer' }, natur: { name: 'Natur', color: '#7ad84a', strong: 'wasser' } };
-export const effect = (a, b) => TYPES[a].strong === b ? 1.6 : TYPES[b].strong === a ? .65 : 1;
+// Jedes Element ist gegen zwei andere stark
+export const TYPES = {
+  feuer: { name: 'Feuer', color: '#ff7a3a', strong: ['natur', 'eis'] },
+  wasser: { name: 'Wasser', color: '#4ac0ff', strong: ['feuer', 'stein'] },
+  natur: { name: 'Natur', color: '#7ad84a', strong: ['wasser', 'stein'] },
+  eis: { name: 'Eis', color: '#b8ecff', strong: ['natur', 'blitz'] },
+  blitz: { name: 'Blitz', color: '#ffe23a', strong: ['wasser', 'licht'] },
+  stein: { name: 'Stein', color: '#c8a070', strong: ['feuer', 'blitz'] },
+  licht: { name: 'Licht', color: '#fff2b0', strong: ['schatten', 'eis'] },
+  schatten: { name: 'Schatten', color: '#b48aff', strong: ['licht', 'natur'] },
+};
+export const effect = (a, b) => TYPES[a].strong.includes(b) ? 1.6 : TYPES[b].strong.includes(a) ? .65 : 1;
 export const STYLES = { shot: 'schießt', dash: 'stürmt los', pulse: 'trifft im Umkreis' };
 const f = (id, a, b, sa, sb, type, style, region, rare = false) => ({ id, names: [a, b], sprites: [sa, sb], type, style, region, rare });
 export const SPECIES = Object.fromEntries([
@@ -50,6 +60,10 @@ for (const id of ['zuendel', 'blubbi', 'sprossi', 'glibber', 'falter', 'zischel'
   const s = SPECIES[id];
   SPECIES['k_' + id] = { ...s, id: 'k_' + id, names: s.names.map(n => 'Sternen-' + n), sprites: ['K' + s.sprites[0], 'K' + s.sprites[0]], type: { feuer: 'wasser', wasser: 'natur', natur: 'feuer' }[s.type], region: Math.max(0, s.region), rare: true, area: true, zone: true, star: true };
 }
+// Element passend zum Aussehen
+for (const [type, ids] of Object.entries({ eis: 'knochi schuppi frostflamme sturmfuerst', blitz: 'eulin mauzi kiki', stein: 'wuehli larvi zyklo echsi hauer muhli', licht: 'falter drako herzel laterni goldpranke kueki wuffel blinki', schatten: 'pieps geistel glubsch nachtnatter tapsi fohli schatti' })) for (const id of ids.split(' ')) SPECIES[id] = { ...SPECIES[id], type };
+// Sternen-Mondlinge tragen reihum andere Elemente
+Object.values(SPECIES).filter(s => s.star).forEach((s, i) => { s.type = ['licht', 'blitz', 'eis', 'schatten', 'stein'][i % 5]; });
 export const STARTERS = ['zuendel', 'blubbi', 'sprossi'];
 export const EVOLVE = 6, MASTER = 15;
 export const stage = l => l >= EVOLVE ? 1 : 0;

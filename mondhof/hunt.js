@@ -4,7 +4,7 @@ import * as M from './pets.js';
 import { bonus } from './world.js';
 
 // Welche Art die gewöhnlichen Gegner je Gebiet haben (für Vor- und Nachteile)
-const FOE_TYPE = ['natur', 'feuer', 'wasser', 'feuer', 'natur', 'wasser', 'feuer'];
+const FOE_TYPE = ['natur', 'stein', 'eis', 'feuer', 'schatten', 'blitz', 'schatten'];
 
 export const BOSS_AT = 150;
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

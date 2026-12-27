@@ -436,7 +436,7 @@ function houseBar() {
     bar.innerHTML = `<div class="wood info">${sel ? `<b>${W.FURN[sel.k].name}</b> – mit dem Finger ziehen` : 'Tippe unten ein Stück an oder zieh eins im Raum.'} · Gemütlichkeit ${W.comfort(S)}</div>
       <div class="tabs">${[['moebel', 'Möbel'], ['stil', 'Wand & Boden']].map(([k, n]) => `<button data-tab="${k}" class="${houseTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="items">${cards}</div>
-      <div class="actions"><button data-mode="stash" ${sel ? '' : 'disabled'}>Ins Lager</button><button data-mode="done" class="go">Fertig</button></div>`;
+      <div class="actions"><button data-mode="turn" class="violet" ${sel ? '' : 'disabled'}>↻ Drehen</button><button data-mode="stash" ${sel ? '' : 'disabled'}>Ins Lager</button><button data-mode="done" class="go">Fertig</button></div>`;
     bar.querySelector('.items').scrollLeft = scroll;
   }
 }
@@ -466,6 +466,7 @@ $('modebar').addEventListener('click', e => {
   if (tab) { houseTab = tab; houseBar(); }
   if (m === 'leave') { sound('click'); leave(); }
   if (m === 'edit' || m === 'done') { sound('click'); scene.editing = m === 'edit'; houseBar(); }
+  if (m === 'turn') scene.turn();
   if (m === 'stash') scene.stash();
   if (m === 'bench') workbench();
   if (m === 'info') SHEETS.info();

@@ -136,13 +136,16 @@ export const ROOMS = [{ w: 9, h: 8 }, { w: 11, h: 10, cost: { holz: 30, stein: 2
 export function craftFurn(S, k) { if (!FURN[k].cost || !pay(S, FURN[k].cost)) return false; S.furn[k] = (S.furn[k] || 0) + 1; S.stats.crafted++; return true; }
 export function grow(S) { const n = ROOMS[S.room.size + 1]; if (!n || !pay(S, n.cost)) return false; S.room.size++; clearDoor(S); return true; }
 export const door = S => ({ x: (ROOMS[S.room.size].w - 3) >> 1, y: ROOMS[S.room.size].h - 1 });
+// Wie viele Stellungen ein Stück hat und wie groß es gerade ist
+export const turns = k => k === 'bett' || k === 'teppich' || k === 'sofa' ? 4 : k === 'rund' ? 1 : 2;
+export const dim = it => { const f = FURN[it.k]; return it.r % 2 && (it.k === 'sofa' || it.k === 'tisch' || it.k === 'teppich') ? { ...f, w: f.h, h: f.w } : f; };
 const layer = k => FURN[k].wall ? 'wall' : FURN[k].flat ? 'flat' : 'floor';
-export const onDoor = (S, it) => { const d = door(S), f = FURN[it.k]; return layer(it.k) === 'floor' && it.x < d.x + 3 && d.x < it.x + f.w && it.y + f.h > d.y; };
-const overlap = (a, b) => a.x < b.x + FURN[b.k].w && b.x < a.x + FURN[a.k].w && a.y < b.y + FURN[b.k].h && b.y < a.y + FURN[a.k].h;
+export const onDoor = (S, it) => { const d = door(S), f = dim(it); return layer(it.k) === 'floor' && it.x < d.x + 3 && d.x < it.x + f.w && it.y + f.h > d.y; };
+const overlap = (a, b) => a.x < b.x + dim(b).w && b.x < a.x + dim(a).w && a.y < b.y + dim(b).h && b.y < a.y + dim(a).h;
 // Wunschstelle auf den Raum begrenzen; Wandschmuck bleibt an der Wand
-export function snap(S, k, x, y) {
-  const R = ROOMS[S.room.size], f = FURN[k];
-  return { k, x: Math.max(0, Math.min(R.w - f.w, x)), y: f.wall ? 0 : Math.max(0, Math.min(R.h - f.h, y)) };
+export function snap(S, k, x, y, r = 0) {
+  const R = ROOMS[S.room.size], f = dim({ k, r });
+  return { k, ...(r && { r }), x: Math.max(0, Math.min(R.w - f.w, x)), y: f.wall ? 0 : Math.max(0, Math.min(R.h - f.h, y)) };
 }
 // Werkbank (oben links) und Tür bleiben frei, Gleiches darf sich nicht überschneiden
 export function fits(S, it, skip = -1) {
@@ -154,12 +157,18 @@ export function place(S, k, x, y) {
   const it = snap(S, k, x, y); if (!S.furn[k] || !fits(S, it)) return false;
   S.furn[k]--; S.room.items.push(it); return true;
 }
-export function move(S, i, x, y) { const it = snap(S, S.room.items[i].k, x, y); if (!fits(S, it, i)) return false; S.room.items[i] = it; return true; }
+export function move(S, i, x, y) { const it = snap(S, S.room.items[i].k, x, y, S.room.items[i].r); if (!fits(S, it, i)) return false; S.room.items[i] = it; return true; }
 // Freier Platz möglichst in der Raummitte
 export function findSpot(S, k) {
   const R = ROOMS[S.room.size], f = FURN[k], mx = (R.w - f.w) / 2, my = f.wall ? 0 : (R.h - f.h) / 2, all = [];
   for (let y = 0; y <= (f.wall ? 0 : R.h - f.h); y++) for (let x = 0; x <= R.w - f.w; x++) all.push([x, y]);
   return all.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my)).find(([x, y]) => fits(S, { k, x, y })) || null;
+}
+// Weiterdrehen; passt es nicht an die Stelle, rückt es ein wenig
+export function rotate(S, i) {
+  const old = S.room.items[i], r = ((old.r || 0) + 1) % turns(old.k);
+  for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [1, 0], [0, 1], [-1, -1], [-2, 0], [0, -2]]) { const it = snap(S, old.k, old.x + dx, old.y + dy, r); if (fits(S, it, i)) { S.room.items[i] = it; return true; } }
+  return false;
 }
 export function pickUp(S, i) { const it = S.room.items.splice(i, 1)[0]; if (it) S.furn[it.k] = (S.furn[it.k] || 0) + 1; return it; }
 // Böden und Wände: einmal bezahlen, danach beliebig wechseln
@@ -171,7 +180,7 @@ export function setStyle(S, kind, id, def) {
 // Beim Umbau des Hauses: was nicht mehr passt, wandert ins Lager
 function clearDoor(S) {
   const keep = []; const old = S.room.items; S.room.items = keep;
-  for (const it of old) { const n = snap(S, it.k, it.x, it.y); if (n.x === it.x && n.y === it.y && fits(S, n)) keep.push(it); else S.furn[it.k] = (S.furn[it.k] || 0) + 1; }
+  for (const it of old) { const n = snap(S, it.k, it.x, it.y, it.r); if (n.x === it.x && n.y === it.y && fits(S, n)) keep.push(it); else S.furn[it.k] = (S.furn[it.k] || 0) + 1; }
 }
 export const comfort = S => S.room.items.reduce((a, i) => a + FURN[i.k].comfort, 0);
 const base_ = S => ({ hp: 4 * stages(S) + Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0) + T.levelBonus(S).hp, dmg: .08 * (S.gear.amulett || 0) + (S.village?.schmied ? .1 : 0) + T.levelBonus(S).dmg + .1 * T.extra(S, 'jaeger') + (S.upgrades?.runenklinge ? .2 : 0), speed: .06 * (S.gear.schuhe || 0), gold: T.HUNT_GOLD * T.extra(S, 'jaeger') + Math.floor(comfort(S) / 5) * .03 });

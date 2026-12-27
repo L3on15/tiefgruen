@@ -1,7 +1,28 @@
 // Alle Möbel, Böden und Wände in einem Stil gezeichnet (für den Raum und für die Vorschaubilder)
 const T = 16, O = '#3a2218';
 
-export function drawFurn(g, img, k, px, py, now = 0) {
+// Gedrehte Ansicht: Bett und Teppich von oben gedreht, Sofa und Tisch eigens gezeichnet, der Rest gespiegelt
+export function drawFurn(g, img, k, px, py, now = 0, turn = 0) {
+  if (!turn) return paint(g, img, k, px, py, now);
+  const r = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(px + a, py + b, w, h); }, box = (c, a, b, w, h) => { r(O, a, b, w, h); r(c, a + 1, b + 1, w - 2, h - 2); };
+  if (k === 'sofa' && turn !== 2) { // Seitenansicht: Lehne links (schaut nach rechts) oder gespiegelt
+    g.save(); if (turn === 3) { g.translate(2 * px + 32, 0); g.scale(-1, 1); }
+    box('#3a7a8a', 2, 2, 13, 43); box('#4a94a4', 12, 6, 17, 18); box('#4a94a4', 12, 23, 17, 18); box('#2a5a68', 4, 0, 24, 8); box('#2a5a68', 4, 39, 24, 8); box('#e8b860', 12, 10, 7, 10); r(O, 6, 46, 4, 2); r(O, 23, 46, 4, 2);
+    return g.restore();
+  }
+  if (k === 'sofa') { box('#3a7a8a', 2, 8, 44, 20); r('#4a94a4', 5, 11, 18, 13); r('#4a94a4', 25, 11, 18, 13); box('#2a5a68', 0, 6, 7, 24); box('#2a5a68', 41, 6, 7, 24); r(O, 4, 29, 3, 3); r(O, 41, 29, 3, 3); return; }
+  if (k === 'tisch') { // längs gestellt
+    r(O, 4, 40, 4, 8); r(O, 24, 40, 4, 8); box('#c98c58', 3, 1, 26, 41); r('#8a5a34', 4, 39, 24, 3); r('#f6f0e0', 8, 14, 16, 16); r('#d0485a', 14, 14, 4, 16); for (const b of [4, 32]) { box('#e8e0d0', 11, b, 10, 8); r('#e07a30', 14, b + 2, 4, 4); } box('#58b8e0', 13, 17, 6, 10); return;
+  }
+  const spin = k === 'bett' || k === 'teppich', W0 = k === 'teppich' ? 48 : 32, H0 = 32;
+  g.save();
+  if (spin) { const [w, h] = turn % 2 ? [H0, W0] : [W0, H0]; g.translate(px + w / 2, py + h / 2); g.rotate(turn * Math.PI / 2); paint(g, img, k, -W0 / 2, -H0 / 2, now); }
+  else { const w = (FWIDTH[k] || 2) * T; g.translate(2 * px + w, 0); g.scale(-1, 1); paint(g, img, k, px, py, now); }
+  g.restore();
+}
+const FWIDTH = { tisch: 3, sofa: 3, kamin: 3, teppich: 3, palme: 1, blume: 1, fass: 1, korb: 1, glutlampe: 1, saeule: 1, banner: 1, uhr: 1, pokal_silber: 1, pokal_gold: 1, pokal_blau: 1, nest: 1, wappen: 1, dorffahne: 1 };
+
+function paint(g, img, k, px, py, now) {
   const r = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(px + a, py + b, w, h); };
   const box = (c, a, b, w, h) => { r(O, a, b, w, h); r(c, a + 1, b + 1, w - 2, h - 2); }; // mit Umriss
   const nature = (tx, ty, a, b) => g.drawImage(img.Nature, tx * T, ty * T, T, T, px + a, py + b, T, T);
@@ -47,7 +68,7 @@ export const FLOORS = {
   marmor: { name: 'Marmor', c: ['#e8e4f0', '#c8b8d8'], line: '#a898b8', tiles: true, cost: { silber: 10, stein: 10 } },
 };
 export const WALLS = {
-  holz: { name: 'Holzwand', c: '#c98c58', d: '#a86a40' },
+  holz: { name: 'Holzwand', c: '#7e4f3a', d: '#683e2e' },
   gruen: { name: 'Waldgrün', c: '#6a9a6a', d: '#588658', cost: { kraut: 15 } },
   rose: { name: 'Abendrot', c: '#c8787a', d: '#b4666a', cost: { kraut: 10, holz: 10 } },
   blau: { name: 'Nachtblau', c: '#4a5a8a', d: '#3e4c78', cost: { eis: 10 } },
@@ -62,11 +83,11 @@ export function drawRoom(g, w, R, floor, wall) {
   r(O, 2, 0, w - 4, OY + fh + 4); r(V.c, 4, 2, w - 8, OY - 2);
   if (V.brick) for (let y = 2, n = 0; y < OY - 4; y += 7, n++) { r(V.d, 4, y + 6, w - 8, 1); for (let x = 10 + (n % 2) * 7; x < w - 6; x += 14) r(V.d, x, y, 1, 6); }
   else for (let x = 10; x < w - 6; x += 12) r(V.d, x, 2, 1, OY - 6);
-  r('#00000050', 4, OY - 4, w - 8, 4);
+  r(O, 4, OY - 8, w - 8, 1); r('#f2ddb0', 4, OY - 7, w - 8, 4); r('#c8a870', 4, OY - 4, w - 8, 1); r(O, 4, OY - 3, w - 8, 3); // helle Fußleiste
   if (F.tiles) for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) { r(F.c[(x + y) % F.c.length], 8 + x * T, OY + y * T, T, T); r(F.line, 8 + x * T, OY + y * T + T - 1, T, 1); r(F.line, 8 + x * T + T - 1, OY + y * T, 1, T); }
   else for (let row = 0; row < R.h * 2; row++) for (let a = -((row * 19) % 40), n = row; a < fw; a += 40, n++) {
     const from = Math.max(0, a), len = Math.min(a + 40, fw) - from; if (len <= 0) continue;
     const y = OY + row * 8; r(F.c[n % F.c.length], 8 + from, y, len, 8); r(F.line, 8 + from, y + 7, len, 1); r(F.line, 8 + from + len - 1, y, 1, 8);
   }
-  r('#00000030', 8, OY, fw, 3);
+  r('#00000055', 8, OY, fw, 4); r('#00000028', 8, OY + 4, fw, 3);
 }

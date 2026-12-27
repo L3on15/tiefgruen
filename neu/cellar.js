@@ -1,4 +1,27 @@
 // Der Schnitt durch deine Basis in Pixel Art: oben das Gelände, darunter ein Raum pro Zeile, ohne Zoomen
+// ---------- Möbel: jedes Bild wird einmal gemalt und bekommt eine dunkle Kontur ----------
+const BOOKS = ['#c8503f', '#4a7fb8', '#e0ad3f', '#6a9a50', '#e8dcc0', '#8a62a8'];
+const wood = (p, x, y, w, h) => { p('#8a5530', x, y, w, h); p('#b4773f', x, y, w, 1); p('#6a3e22', x, y + h - 1, w, 1); };
+const rand = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
+export const ART = {
+  kiste(p) { wood(p, 2, 18, 24, 16); wood(p, 1, 15, 26, 4); p('#6a3e22', 13, 19, 2, 15); p('#e8c46a', 12, 22, 4, 3); },
+  stuhl(p) { wood(p, 6, 4, 3, 26); wood(p, 6, 4, 14, 4); wood(p, 6, 17, 17, 4); wood(p, 20, 21, 3, 9); },
+  teppich(p) { p('#8e3f2e', 0, 0, 52, 30); p('#d9a05a', 3, 3, 46, 24); p('#8e3f2e', 6, 6, 40, 18); p('#4a7f7a', 12, 10, 28, 10); for (let x = 2; x < 52; x += 4) { p('#e8dcc0', x, -2, 2, 2); p('#e8dcc0', x, 30, 2, 2); } },
+  bett(p) { wood(p, 0, 8, 4, 24); wood(p, 40, 16, 3, 16); wood(p, 3, 24, 38, 5); p('#e8e2d2', 4, 18, 36, 6); p('#ffffff', 5, 15, 10, 5); p('#c9d2e0', 5, 19, 10, 1); p('#3f7a8c', 15, 18, 26, 8); p('#5aa0ae', 15, 18, 26, 2); for (let x = 20; x < 40; x += 6) p('#336576', x, 20, 1, 6); },
+  sofa(p) { p('#a84f38', 2, 10, 38, 12); p('#c4664a', 3, 11, 17, 10); p('#c4664a', 22, 11, 17, 10); p('#8e3f2e', 0, 17, 6, 13); p('#8e3f2e', 36, 17, 6, 13); p('#b5573e', 6, 22, 30, 6); p('#d47a58', 6, 22, 30, 2); p('#e8c46a', 8, 15, 8, 7); p('#6a9a8a', 27, 15, 8, 7); wood(p, 2, 30, 3, 2); wood(p, 37, 30, 3, 2); },
+  sessel(p) { p('#4f7f5c', 5, 8, 20, 16); p('#63996f', 7, 10, 16, 12); p('#3d6648', 2, 17, 6, 13); p('#3d6648', 22, 17, 6, 13); p('#5c8f69', 8, 22, 14, 6); wood(p, 4, 30, 3, 2); wood(p, 23, 30, 3, 2); },
+  tisch(p) { wood(p, 1, 14, 36, 4); wood(p, 4, 18, 3, 14); wood(p, 31, 18, 3, 14); p('#d8d2c4', 8, 12, 9, 2); p('#c8503f', 10, 10, 4, 2); p('#5fa8c8', 22, 7, 4, 7); p('#e8f4f8', 23, 8, 1, 4); p('#e0ad3f', 28, 10, 4, 4); },
+  herd(p) { p('#5a6068', 3, 12, 30, 20); p('#848c96', 3, 12, 30, 3); p('#22252a', 7, 19, 22, 10); p('#ff9a3a', 9, 24, 18, 4); p('#ffd25a', 13, 25, 4, 3); for (let i = 0; i < 4; i++) p('#c8ced6', 7 + i * 6, 16, 3, 2); p('#3a4048', 10, 6, 14, 6); p('#8a929c', 9, 5, 16, 2); p('#e8e4dc', 14, 0, 2, 3); p('#e8e4dc', 18, 1, 2, 3); },
+  buecher(p) { wood(p, 0, 0, 30, 44); p('#4a2c1a', 2, 2, 26, 40); const r = rand(5); for (let y = 3; y < 40; y += 10) { for (let x = 3; x < 27;) { const w = 2 + (r() * 2 | 0), h = 6 + (r() * 3 | 0); p(BOOKS[r() * 6 | 0], x, y + 8 - h, Math.min(w, 27 - x), h); x += w; } wood(p, 2, y + 8, 26, 2); } },
+  regal(p) { for (const x of [0, 30]) wood(p, x, 2, 3, 40); const r = rand(9); for (const y of [12, 25, 38]) { wood(p, 0, y, 33, 3); for (let x = 4; x < 27; x += 8) { const k = r() * 3 | 0; if (k === 0) { p('#d9642f', x, y - 7, 5, 7); p('#f2d8a0', x, y - 5, 5, 2); } else if (k === 1) { p('#5fb8e0', x + 1, y - 8, 4, 8); p('#dff4ff', x + 2, y - 7, 1, 5); p('#2a5a78', x + 2, y - 10, 2, 2); } else { p('#c89a5c', x, y - 6, 7, 6); p('#e8cf9a', x + 3, y - 6, 1, 6); } } } },
+  schrank(p) { wood(p, 1, 4, 28, 36); wood(p, 0, 2, 30, 3); p('#6a3e22', 15, 6, 1, 32); p('#e8c46a', 12, 20, 2, 3); p('#e8c46a', 17, 20, 2, 3); p('#a86c3a', 4, 8, 9, 10); p('#a86c3a', 18, 8, 9, 10); wood(p, 3, 40, 3, 2); wood(p, 24, 40, 3, 2); },
+  lampe(p) { p('#3a3a40', 8, 40, 10, 2); p('#5a5a62', 12, 12, 2, 28); p('#e8b45a', 5, 2, 16, 10); p('#ffd98a', 7, 3, 12, 8); p('#fff2c4', 10, 10, 6, 2); },
+  pflanze(p) { p('#a85a38', 6, 22, 14, 10); p('#c8744a', 5, 20, 16, 3); for (const [x, y, w, h] of [[11, 4, 4, 18], [4, 9, 6, 5], [7, 13, 5, 7], [16, 7, 6, 5], [14, 12, 5, 8], [9, 2, 5, 5]]) { p('#4e8a3a', x, y, w, h); p('#7cbc52', x, y, w - 1, 2); } },
+  beet(p) { for (const x of [0, 38]) p('#aab4bc', x, 2, 2, 40); for (const y of [12, 26, 40]) { p('#d8a0ff', 2, y - 11, 36, 1); p('#e8ecee', 1, y, 38, 4); p('#b8c0c6', 1, y + 3, 38, 1); p('#5a3a24', 3, y - 1, 34, 1); for (let x = 4; x < 36; x += 6) { p('#3f8a34', x, y - 5, 4, 4); p('#6cc04a', x + 1, y - 7, 3, 3); p('#a8e870', x + 2, y - 7, 1, 1); if ((x + y) % 4 === 0) p('#e8503f', x + 1, y - 3, 2, 2); } } },
+  tank(p) { p('#3f86b4', 3, 4, 26, 36); p('#64aad4', 6, 4, 7, 36); p('#2c6288', 23, 4, 6, 36); for (const y of [2, 14, 30, 39]) { p('#c4ccd4', 2, y, 28, 3); p('#8a949e', 2, y + 2, 28, 1); } p('#dff4ff', 8, 8, 2, 5); p('#8a949e', 28, 22, 6, 3); p('#c8503f', 32, 19, 3, 3); p('#5fb8e0', 33, 27, 1, 2); },
+  werk(p) { p('#4a3a30', 2, 0, 34, 16); for (const [x, h, c] of [[5, 10, '#c4ccd4'], [11, 7, '#e0ad3f'], [17, 12, '#c4ccd4'], [24, 8, '#c8503f'], [30, 11, '#c4ccd4']]) { p(c, x, 3, 2, h); p(c, x - 1, 2, 4, 3); } wood(p, 0, 22, 40, 4); wood(p, 3, 26, 4, 16); wood(p, 33, 26, 4, 16); wood(p, 7, 32, 26, 3); p('#c8503f', 6, 17, 11, 5); p('#e8e2d2', 10, 16, 3, 1); p('#848c96', 24, 19, 10, 3); },
+};
+
 export function initCellar({ R, $, renderer, sheet, close, btn, cost, here, sleepNow, refresh, beep }) {
   const W = 195, TOP = 150, RH = 84, FLOOR = 70; // Pixel: Breite, Gelände, Raumhöhe, Bodenkante im Raum
   // Plätze je Raum: hinten vier an der Wand, vorne drei
@@ -8,26 +31,7 @@ export function initCellar({ R, $, renderer, sheet, close, btn, cost, here, slee
   let open = false, scroll = 0, down = null, t = 0, H = 420, s = 3;
 
   const px = (c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
-  const rand = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
 
-  // ---------- Möbel: jedes Bild wird einmal gemalt und bekommt eine dunkle Kontur ----------
-  const BOOKS = ['#c8503f', '#4a7fb8', '#e0ad3f', '#6a9a50', '#e8dcc0', '#8a62a8'];
-  const wood = (p, x, y, w, h) => { p('#8a5530', x, y, w, h); p('#b4773f', x, y, w, 1); p('#6a3e22', x, y + h - 1, w, 1); };
-  const ART = {
-    bett(p) { wood(p, 0, 8, 4, 24); wood(p, 40, 16, 3, 16); wood(p, 3, 24, 38, 5); p('#e8e2d2', 4, 18, 36, 6); p('#ffffff', 5, 15, 10, 5); p('#c9d2e0', 5, 19, 10, 1); p('#3f7a8c', 15, 18, 26, 8); p('#5aa0ae', 15, 18, 26, 2); for (let x = 20; x < 40; x += 6) p('#336576', x, 20, 1, 6); },
-    sofa(p) { p('#a84f38', 2, 10, 38, 12); p('#c4664a', 3, 11, 17, 10); p('#c4664a', 22, 11, 17, 10); p('#8e3f2e', 0, 17, 6, 13); p('#8e3f2e', 36, 17, 6, 13); p('#b5573e', 6, 22, 30, 6); p('#d47a58', 6, 22, 30, 2); p('#e8c46a', 8, 15, 8, 7); p('#6a9a8a', 27, 15, 8, 7); wood(p, 2, 30, 3, 2); wood(p, 37, 30, 3, 2); },
-    sessel(p) { p('#4f7f5c', 5, 8, 20, 16); p('#63996f', 7, 10, 16, 12); p('#3d6648', 2, 17, 6, 13); p('#3d6648', 22, 17, 6, 13); p('#5c8f69', 8, 22, 14, 6); wood(p, 4, 30, 3, 2); wood(p, 23, 30, 3, 2); },
-    tisch(p) { wood(p, 1, 14, 36, 4); wood(p, 4, 18, 3, 14); wood(p, 31, 18, 3, 14); p('#d8d2c4', 8, 12, 9, 2); p('#c8503f', 10, 10, 4, 2); p('#5fa8c8', 22, 7, 4, 7); p('#e8f4f8', 23, 8, 1, 4); p('#e0ad3f', 28, 10, 4, 4); },
-    herd(p) { p('#5a6068', 3, 12, 30, 20); p('#848c96', 3, 12, 30, 3); p('#22252a', 7, 19, 22, 10); p('#ff9a3a', 9, 24, 18, 4); p('#ffd25a', 13, 25, 4, 3); for (let i = 0; i < 4; i++) p('#c8ced6', 7 + i * 6, 16, 3, 2); p('#3a4048', 10, 6, 14, 6); p('#8a929c', 9, 5, 16, 2); p('#e8e4dc', 14, 0, 2, 3); p('#e8e4dc', 18, 1, 2, 3); },
-    buecher(p) { wood(p, 0, 0, 30, 44); p('#4a2c1a', 2, 2, 26, 40); const r = rand(5); for (let y = 3; y < 40; y += 10) { for (let x = 3; x < 27;) { const w = 2 + (r() * 2 | 0), h = 6 + (r() * 3 | 0); p(BOOKS[r() * 6 | 0], x, y + 8 - h, Math.min(w, 27 - x), h); x += w; } wood(p, 2, y + 8, 26, 2); } },
-    regal(p) { for (const x of [0, 30]) wood(p, x, 2, 3, 40); const r = rand(9); for (const y of [12, 25, 38]) { wood(p, 0, y, 33, 3); for (let x = 4; x < 27; x += 8) { const k = r() * 3 | 0; if (k === 0) { p('#d9642f', x, y - 7, 5, 7); p('#f2d8a0', x, y - 5, 5, 2); } else if (k === 1) { p('#5fb8e0', x + 1, y - 8, 4, 8); p('#dff4ff', x + 2, y - 7, 1, 5); p('#2a5a78', x + 2, y - 10, 2, 2); } else { p('#c89a5c', x, y - 6, 7, 6); p('#e8cf9a', x + 3, y - 6, 1, 6); } } } },
-    schrank(p) { wood(p, 1, 4, 28, 36); wood(p, 0, 2, 30, 3); p('#6a3e22', 15, 6, 1, 32); p('#e8c46a', 12, 20, 2, 3); p('#e8c46a', 17, 20, 2, 3); p('#a86c3a', 4, 8, 9, 10); p('#a86c3a', 18, 8, 9, 10); wood(p, 3, 40, 3, 2); wood(p, 24, 40, 3, 2); },
-    lampe(p) { p('#3a3a40', 8, 40, 10, 2); p('#5a5a62', 12, 12, 2, 28); p('#e8b45a', 5, 2, 16, 10); p('#ffd98a', 7, 3, 12, 8); p('#fff2c4', 10, 10, 6, 2); },
-    pflanze(p) { p('#a85a38', 6, 22, 14, 10); p('#c8744a', 5, 20, 16, 3); for (const [x, y, w, h] of [[11, 4, 4, 18], [4, 9, 6, 5], [7, 13, 5, 7], [16, 7, 6, 5], [14, 12, 5, 8], [9, 2, 5, 5]]) { p('#4e8a3a', x, y, w, h); p('#7cbc52', x, y, w - 1, 2); } },
-    beet(p) { for (const x of [0, 38]) p('#aab4bc', x, 2, 2, 40); for (const y of [12, 26, 40]) { p('#d8a0ff', 2, y - 11, 36, 1); p('#e8ecee', 1, y, 38, 4); p('#b8c0c6', 1, y + 3, 38, 1); p('#5a3a24', 3, y - 1, 34, 1); for (let x = 4; x < 36; x += 6) { p('#3f8a34', x, y - 5, 4, 4); p('#6cc04a', x + 1, y - 7, 3, 3); p('#a8e870', x + 2, y - 7, 1, 1); if ((x + y) % 4 === 0) p('#e8503f', x + 1, y - 3, 2, 2); } } },
-    tank(p) { p('#3f86b4', 3, 4, 26, 36); p('#64aad4', 6, 4, 7, 36); p('#2c6288', 23, 4, 6, 36); for (const y of [2, 14, 30, 39]) { p('#c4ccd4', 2, y, 28, 3); p('#8a949e', 2, y + 2, 28, 1); } p('#dff4ff', 8, 8, 2, 5); p('#8a949e', 28, 22, 6, 3); p('#c8503f', 32, 19, 3, 3); p('#5fb8e0', 33, 27, 1, 2); },
-    werk(p) { p('#4a3a30', 2, 0, 34, 16); for (const [x, h, c] of [[5, 10, '#c4ccd4'], [11, 7, '#e0ad3f'], [17, 12, '#c4ccd4'], [24, 8, '#c8503f'], [30, 11, '#c4ccd4']]) { p(c, x, 3, 2, h); p(c, x - 1, 2, 4, 3); } wood(p, 0, 22, 40, 4); wood(p, 3, 26, 4, 16); wood(p, 33, 26, 4, 16); wood(p, 7, 32, 26, 3); p('#c8503f', 6, 17, 11, 5); p('#e8e2d2', 10, 16, 3, 1); p('#848c96', 24, 19, 10, 3); },
-  };
   const cache = {};
   function sprite(k) {
     if (cache[k]) return cache[k];

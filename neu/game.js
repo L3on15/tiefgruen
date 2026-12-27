@@ -1,3 +1,4 @@
+import { initPixel, pixelIcons } from './pixel.js';
 import { initCellar } from './cellar.js';
 // Darstellung und Steuerung: Antippen = hinlaufen, gedrückt halten = folgen. Die Welten werden nur einmal gebaut.
 import * as THREE from '../three.js';
@@ -5,7 +6,8 @@ import * as R from './rules.js';
 import { ICON } from './icons.js';
 const { MAT, GEAR, ZONES, LOOT, BUILD } = R;
 const $ = id => document.getElementById(id);
-let keller = null;
+let keller = null, pixel = null;
+const props = []; // Kulisse ohne Funktion, für die Pixel-Darstellung
 const hadSave = R.load();
 let S = R.S;
 
@@ -170,6 +172,7 @@ function buildTown() {
     let g; const own = type && OWN[type];
     if (own) { g = type === 'bush' ? makeBush() : solidMesh(own[0], own[1]); g.position.set(x, 0, z); g.rotation.y = rot; chunk(x, z).add(g); }
     else g = put(chunk(x, z), key, size, x, z, rot);
+    if (!type) props.push({ key: { streetlight: 'streetlight', bench: 'bench', mill: 'mill' }[key] || 'box', x, z });
     const d = g.userData.size, turned = Math.abs(Math.sin(rot)) > .7, slim = type === 'tree' || type === 'kiefer';
     const w = slim ? .7 : turned ? d.z : d.x, dp = slim ? .7 : turned ? d.x : d.z;
     townGrid.fill(x, z, w, dp); take(x, z, Math.max(w, dp) / 2);
@@ -202,10 +205,10 @@ function buildTown() {
   for (const [type, n, r] of [['fracht', 40, 2.5], ['fass', 80], ['solar', 18, 2], ['dumpster', 30], ['car', 25]]) loot('industrie', type, n, r);
   // Kulisse je Gebiet
   const scenery = (zone, count, shape, lo, hi, r = .9, block) => { const spots = new Map(); scatter(zone, count, (x, z) => { const c = chunk(x, z); if (!spots.has(c)) spots.set(c, []); spots.get(c).push([x, z, lo + rnd() * (hi - lo), rnd() * 6.28]); take(x, z, r * .7); if (block) townGrid.fill(x, z, block, block); }, r);
-    for (const [c, list] of spots) { const m = new THREE.InstancedMesh(SHAPE[shape], PAINT, list.length), o = new THREE.Object3D(); list.forEach(([x, z, s, a], i) => { o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.y = a; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; c.add(m); decor.push({ mesh: m, list }); } };
+    for (const [c, list] of spots) { const m = new THREE.InstancedMesh(SHAPE[shape], PAINT, list.length), o = new THREE.Object3D(); list.forEach(([x, z, s, a], i) => { o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.y = a; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; c.add(m); decor.push({ mesh: m, list, shape }); } };
   scenery('wald', 1500, 'pine', .8, 1.7, 1.1, .5); scenery('wald', 250, 'oak', .8, 1.4, 1.2, .5); scenery('see', 180, 'oak', .7, 1.3, 1.2, .5); scenery('see', 120, 'pine', .8, 1.4, 1.2, .5); scenery('felder', 90, 'oak', .8, 1.4, 1.5, .5);
   scenery('industrie', 14, 'tank', .9, 1.4, 3, 3.6); scenery('industrie', 10, 'chimney', .9, 1.3, 2.5, 2.6); scenery('see', 90, 'reed', .8, 1.3, .6);
-  for (let i = 0; i < 420; i++) { const a = rnd() * 6.28, rr = 8 + rnd() * 185, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (room(x, z, .4)) put(chunk(x, z), 'rock', .4 + rnd() * .7, x, z, a); }
+  for (let i = 0; i < 420; i++) { const a = rnd() * 6.28, rr = 8 + rnd() * 185, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (room(x, z, .4)) { put(chunk(x, z), 'rock', .4 + rnd() * .7, x, z, a); props.push({ key: 'rock', x, z }); } }
   for (let i = 0; i < 90; i++) { const x = (rnd() * 2 - 1) * 56, z = pick([-48, -16, 16, 48]) + pick([-3.6, 3.6]); if (room(x, z, .4)) thing(null, i % 3 ? 'streetlight' : 'bench', i % 3 ? 3.2 : 1.6, x, z, 0); }
   staticBlock = townGrid.block.slice();
   { // Grasbüschel, Blumen und Kiesel in allen Gebieten
@@ -233,7 +236,7 @@ function emptied(t) { if (t.w > 4) glow(dyn, '#5ee08a', t.x, t.h + 1.5, t.z, .6)
 // Karte: antippen, um hinzulaufen
 function mapSheet() {
   sheet(() => `<h3>Karte</h3><canvas id="map" width="700" height="700"></canvas><p class="hint">Antippen, um dorthin zu laufen. Gelb du · Rot Basis · Weiß Bunker</p><p>Stadt: Häuser und Autos · Acker: Essen und Saat · Wald (Atemschutz): Holz und Pilze · See (Mantel): Fisch und Wasser · Industrie (Bleiweste): Metall und Teile</p>`);
-  const c = $('map'), g = c.getContext('2d'), px = v => (v + HALF) / (HALF * 2) * 700; g.drawImage(mapImage, 0, 0);
+  const c = $('map'), g = c.getContext('2d'), px = v => (v + HALF) / (HALF * 2) * 700; const small = document.createElement('canvas'); small.width = small.height = 140; small.getContext('2d').drawImage(mapImage, 0, 0, 140, 140); g.imageSmoothingEnabled = false; g.drawImage(small, 0, 0, 700, 700);
   const dot = (x, z, col, r) => { g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 3; g.beginPath(); g.arc(px(x), px(z), r, 0, 7); g.fill(); g.stroke(); };
   g.font = '700 26px Nunito,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#000a'; g.fillStyle = '#fff';
   for (const [n, x, z] of [['Altstadt', 0, -40], ['Ackerland', 0, -140], ['Sporenwald', -135, 0], ['Seenland', 135, -75], ['Industrie', 0, 140]]) { g.strokeText(n, px(x), px(z)); g.fillText(n, px(x), px(z)); }
@@ -296,7 +299,7 @@ function syncWorld() {
     if (house && empty && !gone) glow(dyn, '#5ee08a', t.x, t.h + 1.5, t.z, .6);
   }
   // Kulisse (Bäume, Schilf) weicht Basis, Mauer und Bunkern
-  { const o = new THREE.Object3D(); for (const d of decor) { let dirty = false; d.list.forEach(([x, z, sc, a], i) => { const k = R.cell(x, z), gone = !!S.base && (Math.hypot(x - S.base.x, z - S.base.z) < 8 || R.region().inside.has(k) || !!S.base.walls[k]) || S.bunkers.some(b => Math.hypot(x - b.x, z - b.z) < 4); o.position.set(x, 0, z); o.scale.setScalar(gone ? 0 : sc); o.rotation.y = a; o.updateMatrix(); d.mesh.setMatrixAt(i, o.matrix); if (gone) townGrid.fill(x, z, 1, 1, 0); dirty = true; }); if (dirty) d.mesh.instanceMatrix.needsUpdate = true; } }
+  { const o = new THREE.Object3D(); for (const d of decor) { let dirty = false; d.list.forEach(([x, z, sc, a], i) => { const k = R.cell(x, z), gone = !!S.base && (Math.hypot(x - S.base.x, z - S.base.z) < 8 || R.region().inside.has(k) || !!S.base.walls[k]) || S.bunkers.some(b => Math.hypot(x - b.x, z - b.z) < 4); (d.gone ||= [])[i] = gone; o.position.set(x, 0, z); o.scale.setScalar(gone ? 0 : sc); o.rotation.y = a; o.updateMatrix(); d.mesh.setMatrixAt(i, o.matrix); if (gone) townGrid.fill(x, z, 1, 1, 0); dirty = true; }); if (dirty) d.mesh.instanceMatrix.needsUpdate = true; } }
   if (S.base) { wall(dyn); for (const it of S.base.items) station(dyn, it); }
   for (const b of S.bunkers) {
     cyl(dyn, '#8a8f86', 2, .9, b.x, .45, b.z); cyl(dyn, '#6f756c', 1.4, .5, b.x, 1.1, b.z); box(dyn, '#e59a24', 1.1, .9, .3, b.x, .55, b.z + 1.95); box(dyn, '#333', .12, 1.6, .12, b.x - .8, 2.1, b.z); glow(dyn, '#ff5a3a', b.x - .8, 2.95, b.z, .22);
@@ -539,15 +542,7 @@ $('info').onclick = e => { if (e.target.closest('.cellar')) { wallMode(null); pl
 const fingers = new Map(); let downAt = 0, moved = 0, holding = false, zoom = 1, repath = 0;
 const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v2 = new THREE.Vector2(), hitp = new THREE.Vector3(), bx3 = new THREE.Box3();
 function aim(x, y) { v2.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(v2, camera); }
-function pick(x, y) { // trifft der Finger ein Objekt? (auch hohe Häuser)
-  aim(x, y); let best = null, bd = Infinity;
-  for (const t of denId === null ? [...spots, ...things] : denSpots) {
-    if (Math.abs(t.x - hero.position.x) > 30 || Math.abs(t.z - hero.position.z) > 30 || (t.g && !t.g.visible)) continue;
-    bx3.min.set(t.x - t.w / 2 - .15, 0, t.z - t.d / 2 - .15); bx3.max.set(t.x + t.w / 2 + .15, t.h, t.z + t.d / 2 + .15);
-    const p = ray.ray.intersectBox(bx3, hitp); if (p) { const d = p.distanceTo(ray.ray.origin); if (d < bd) { bd = d; best = t; } }
-  }
-  return best;
-}
+const pick = (x, y) => pixel.pick(x, y);
 function ground(x, y) { aim(x, y); return ray.ray.intersectPlane(floor, hitp) ? hitp : null; }
 function tap(x, y) {
   if (tool) return; // beim Zeichnen übernimmt paint()
@@ -611,7 +606,7 @@ function labels() {
     ...things.filter(t => t.w > 4 && LOOT[t.type] && t.g.visible && !S.looted[t.id] && near(t) < 18).sort((a, b) => near(a) - near(b)).slice(0, 4).map(t => [t.x, t.h + .8, t.z, `${S.tool < LOOT[t.type].tool ? '🔒 ' : '🔍 '}${LOOT[t.type].name}`])];
   if (denId !== null) list.length = 0;
   camera.updateMatrixWorld();
-  tags.forEach((el, i) => { const l = list[i]; el.hidden = !l || !$('sheet').hidden; if (el.hidden) return; tv.set(l[0], l[1], l[2]).project(camera); if (el.textContent !== l[3]) el.textContent = l[3]; el.style.transform = `translate(${(tv.x + 1) / 2 * innerWidth}px,${(1 - tv.y) / 2 * innerHeight}px) translate(-50%,-50%)`; });
+  tags.forEach((el, i) => { const l = list[i]; el.hidden = !l || !$('sheet').hidden; if (el.hidden) return; tv.set(l[0], 0, l[2] - l[1]).project(camera); if (el.textContent !== l[3]) el.textContent = l[3]; el.style.transform = `translate(${(tv.x + 1) / 2 * innerWidth}px,${(1 - tv.y) / 2 * innerHeight}px) translate(-50%,-50%)`; });
 }
 // Tageslicht: mittags warm, abends rot, dann Nebel
 const DAY = new THREE.Color('#c9b79c'), DUSK = new THREE.Color('#b5754f'), NIGHT = new THREE.Color('#4d5560');
@@ -626,20 +621,16 @@ function daylight(dt) {
   town.userData.sun.color.copy(SUN[0]).lerp(SUN[1], a).lerp(SUN[2], b); town.userData.sun.intensity = THREE.MathUtils.lerp(3.3, 1.3, b);
 }
 function render(dt) {
-  const w = innerWidth, h = innerHeight; if (size !== w + 'x' + h + 'x' + dpr) { size = w + 'x' + h + 'x' + dpr; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); }
-  const half = (denId === null ? 8 : 5) / zoom * Math.max(1, w / h);
-  camera.aspect = w / h; const away = half / (Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
-  cam.lerp(hero.position, 1 - Math.exp(-dt * 7));
-  const lift = $('sheet').hidden ? 0 : .2; camera.setViewOffset(w, h, 0, h * lift, w, h);
-  camera.position.set(cam.x + away * .52, cam.y + away * .68, cam.z + away * .52); camera.lookAt(cam); camera.updateProjectionMatrix();
-  const sun = scene().userData.sun; sun.position.set(cam.x - 16, 19, cam.z + 7); sun.target.position.copy(cam);
-  if (plan) { plan.position.set(Math.round(hero.position.x / 2) * 2, 0, Math.round(hero.position.z / 2) * 2); }
-  daylight(dt); if (denId === null) cull();
-  // Pfeil zur Luke
-  const far = denId === null && S.base && Math.hypot(hero.position.x - S.base.x, hero.position.z - S.base.z) > 14, arrow = $('arrow'); arrow.hidden = !far;
-  if (far) { camera.updateMatrixWorld(); const p = new THREE.Vector3(S.base.x, 0, S.base.z).project(camera), a = Math.atan2(-p.y * h, p.x * w); arrow.style.transform = `translate(-50%,-50%) translate(${Math.cos(a) * w * .42}px,${Math.sin(a) * h * .28}px) rotate(${a}rad)`; }
+  const w = innerWidth, h = innerHeight;
+  const view = (denId === null ? 16 : 9.4) / zoom * Math.max(1, w / h), lift = $('sheet').hidden ? 0 : .2;
+  camera.aspect = w / h; const away = view / 2 / (Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
+  if (denId === null) cam.lerp(hero.position, 1 - Math.exp(-dt * 7)); else cam.set(0, 0, 0); // im Bunker steht der ganze Raum still
+  camera.setViewOffset(w, h, 0, h * lift, w, h); camera.up.set(0, 0, -1); camera.position.set(cam.x, away, cam.z); camera.lookAt(cam.x, 0, cam.z); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  // Pfeil zur Basis
+  const far = denId === null && S.base && Math.hypot(hero.position.x - S.base.x, hero.position.z - S.base.z) > 14, arrow = $('arrow'); arrow.hidden = !far || keller?.open;
+  if (far) { const a = Math.atan2(S.base.z - hero.position.z, S.base.x - hero.position.x); arrow.style.transform = `translate(-50%,-50%) translate(${Math.cos(a) * w * .42}px,${Math.sin(a) * h * .28}px) rotate(${a}rad)`; }
   if (keller?.open) return keller.render(dt);
-  renderer.render(scene(), camera); labels();
+  pixel.frame(dt, { S, hero, denId, things, props, decor, spots, denSpots, path, plan, zoom, cam, view, lift }); labels();
 }
 function loop(ms) {
   requestAnimationFrame(loop); const raw = (ms - last) / 1000, dt = Math.min(.05, raw || .016); last = ms; if (document.hidden) return;
@@ -650,13 +641,14 @@ function loop(ms) {
 }
 addEventListener('pagehide', () => R.save());
 
-loadModels().then(() => {
+loadModels().then(() => pixelIcons(ICON)).then(() => {
   setupHero(); buildTown(); town.add(hero); hero.position.set(S.x, 0, S.z); syncWorld();
   if (S.in != null && S.bunkers[S.in]) enter(S.in, true);
   cam.copy(hero.position); refresh(); home(); $('load').hidden = true; requestAnimationFrame(loop);
   if (!hadSave) sheet(() => '<h3>Such dir deinen Platz</h3><p>Lauf herum und plündere. Wo es dir gefällt, tippst du unten auf <b>🚩 Basis</b> – dort baust du deine Mauer.</p><p>Draußen kannst du über <b>🎒 Vorrat</b> Bunker errichten. Sie sind leer, bis du sie füllst.</p>');
 }).catch(e => { console.error(e); $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
+pixel = initPixel({ R, ZONES, $, layout: { zoneAt, lakeD, CITY: R.CITY } });
 keller = initCellar({ THREE, R, $, renderer, put, box, mat, lib, clone: THREE.clone, sheet, close, btn, cost, here, sleepNow, refresh, toast, beep });
 // Start im Basisschnitt (wenn du zu Hause bist oder noch keinen Platz gewählt hast)
 const home = () => { if (denId === null && (!S.base || R.inBase(...here()))) keller.show(); };

@@ -47,6 +47,11 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 #7a4a0e}button:disabl
 #fade{position:fixed;inset:0;background:#0b0806;display:grid;place-items:center;font-size:28px;opacity:0;pointer-events:none;transition:opacity .35s}#fade.on{opacity:1;pointer-events:auto}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#1c1f24;font-size:20px}
 #mode{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 62px);display:flex;gap:6px}#mode button{flex:1;background:#2b313b;color:#fff;border:1px solid #fff3}#mode button.on{background:#6fd36f;color:#10240f}
+/* alles eckig, wie gepixelt */
+*{border-radius:0!important}
+#world{pointer-events:none;image-rendering:pixelated}
+img.ic,#map{image-rendering:pixelated}
+#sheet,#bar button,.slot,.chip,.need,#goal{box-shadow:inset 0 0 0 2px #0006,3px 3px 0 #0008;border-width:2px}
 </style></head><body>
 <canvas id="c"></canvas>
 <header><div id="needs"></div><div id="info"></div><div id="goal" class="glass"></div></header>

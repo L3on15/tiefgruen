@@ -83,6 +83,7 @@ export function initScenes(x) {
     const r = (c, a, b, cw, ch) => { g.fillStyle = c; g.fillRect(px + a, py + b, cw, ch); };
     if (k === 'bett') { r('#3a2218', 2, 0, 28, 31); r('#8a5a34', 3, 1, 26, 29); r('#f6f0e0', 6, 4, 20, 8); r('#d0485a', 4, 13, 24, 16); r('#f0c060', 4, 13, 24, 3); r('#a83248', 4, 25, 24, 2); }
     if (k === 'teppich') { r('#8a3050', 1, 2, w - 2, h - 4); r('#e8b860', 4, 5, w - 8, h - 10); r('#3a7a8a', 7, 8, w - 14, h - 16); for (let i = 3; i < w - 3; i += 4) { r('#e8d8b0', i, 0, 2, 2); r('#e8d8b0', i, h - 2, 2, 2); } }
+    if (k === 'tisch') { for (const [a, b] of [[4, 18], [w - 8, 18]]) r('#3a2218', a, b, 4, 12); r('#3a2218', 1, 6, w - 2, 18); r('#c98c58', 2, 7, w - 4, 13); r('#8a5a34', 2, 20, w - 4, 3); r('#f6f0e0', 14, 7, w - 28, 13); r('#d0485a', 14, 12, w - 28, 3); for (const a of [6, w - 12]) { r('#3a2218', a, 9, 7, 7); r('#e8e0d0', a + 1, 10, 5, 5); } r('#3a2218', 21, 2, 6, 9); r('#58b8e0', 22, 3, 4, 7); }
     if (k === 'blume') { r('#3a2218', 3, 8, 10, 8); r('#c0603a', 4, 9, 8, 6); tile('Nature', 6, 11, px, py - 6); }
     if (k === 'aquarium') { r('#3a2218', 0, 0, 32, 16); r('#58b8e0', 2, 2, 28, 10); r('#e8c87a', 2, 10, 28, 3); for (let i = 0; i < 3; i++) { const a = (now * .6 + i * .37) % 1; r(['#ff8a3a', '#ffe27a', '#e85a8a'][i], 3 + Math.abs(a * 2 - 1) * 22, 3 + i * 2, 4, 2); } r('#ffffff80', 3, 3, 1, 7); }
     if (k === 'glutlampe') { g.fillStyle = `rgba(255,150,60,${.22 + Math.sin(now * 5) * .06})`; g.beginPath(); g.arc(px + 8, py + 6, 16, 0, 7); g.fill(); r('#3a2218', 4, 3, 8, 12); r('#ffb040', 5, 4, 6, 8); r('#fff0a0', 7, 6, 2, 4); }
@@ -93,17 +94,31 @@ export function initScenes(x) {
     // Wände und Boden
     g.fillStyle = '#3a2218'; g.fillRect(2, 0, w - 4, h - 4); g.fillStyle = '#c98c58'; g.fillRect(4, 2, w - 8, 30); g.fillStyle = '#a86a40'; for (let i = 10; i < w - 6; i += 12) g.fillRect(i, 2, 1, 30); g.fillStyle = '#6a4028'; g.fillRect(4, 28, w - 8, 4);
     for (const wx of [w * .3, w * .7]) { g.fillStyle = '#6a4028'; g.fillRect(wx - 9, 6, 18, 16); g.fillStyle = '#8ad0ff'; g.fillRect(wx - 7, 8, 14, 12); g.fillStyle = '#6a4028'; g.fillRect(wx - 1, 8, 2, 12); }
-    for (let ty = 0; ty < R.h; ty++) for (let tx = 0; tx < R.w; tx++) g.drawImage(img.Floor, (tx + ty) % 2 * T, 5 * T, T, T, 8 + tx * T, 32 + ty * T, T, T);
-    g.fillStyle = '#8a4a2040'; g.fillRect(8, 32, R.w * T, R.h * T); g.fillStyle = '#00000018'; for (let ty = 0; ty <= R.h; ty++) g.fillRect(8, 32 + ty * T, R.w * T, 1);
-    g.fillStyle = '#6a4428'; g.fillRect(w / 2 - 10, h - 8, 20, 8); text('Raus', w / 2, h - 2, '#ffe27a', 6);
+    for (let row = 0; row < R.h * 2; row++) for (let a = -((row * 19) % 40), n = row; a < R.w * T; a += 40, n++) { // Dielen
+      const from = Math.max(0, a), len = Math.min(40, a + 40 - from, R.w * T - from), py = 32 + row * 8;
+      if (len <= 0) continue;
+      g.fillStyle = ['#b9784a', '#c28253', '#b27246'][(n % 3 + 3) % 3]; g.fillRect(8 + from, py, len, 8);
+      g.fillStyle = '#8a5432'; g.fillRect(8 + from, py + 7, len, 1); g.fillRect(8 + from + len - 1, py, 1, 8);
+    }
+    g.fillStyle = '#00000026'; g.fillRect(8, 32, R.w * T, 4);
+    g.fillStyle = '#3a2218'; g.fillRect(w / 2 - 17, h - 19, 34, 11); g.fillStyle = '#4a7a3a'; g.fillRect(w / 2 - 16, h - 18, 32, 9); g.fillStyle = '#1a1018'; g.fillRect(w / 2 - 12, h - 8, 24, 8);
+    text('Raus', w / 2, h - 11, '#ffe27a', 6);
     const list = [];
-    // Werkbank steht fest oben links
-    list.push([32 + 26, () => { tile('House', 14, 11, 8, 32, 2, 2); g.fillStyle = '#3a2218'; g.fillRect(10, 50, 28, 12); g.fillStyle = '#b07848'; g.fillRect(11, 51, 26, 6); }]);
+    // Werkbank steht fest oben links: Werkzeugwand und Tisch
+    list.push([32 + 26, () => {
+      const r = (c, a, b, cw, ch) => { g.fillStyle = c; g.fillRect(a, b, cw, ch); };
+      r('#3a2218', 9, 22, 30, 24); r('#8a5a34', 10, 23, 28, 22);
+      r('#d8c8a0', 14, 27, 2, 13); r('#9aa4b0', 12, 26, 6, 4); // Hammer
+      r('#c8d0d8', 21, 27, 4, 14); r('#6a4428', 21, 25, 4, 4); // Säge
+      r('#d8c8a0', 31, 30, 2, 12); r('#9aa4b0', 28, 27, 8, 3); // Spitzhacke
+      r('#3a2218', 11, 56, 4, 10); r('#3a2218', 33, 56, 4, 10); r('#3a2218', 7, 44, 34, 14); r('#d29a62', 8, 45, 32, 8); r('#8a5a34', 8, 53, 32, 4);
+      r('#9aa4b0', 12, 46, 7, 4); r('#f6dfb4', 24, 47, 10, 3);
+    }]);
     S.room.items.forEach(it => { const f = W.FURN[it.k]; list.push([f.flat ? -1 : 32 + (it.y + f.h) * T - 4, () => drawFurn(it.k, 8 + it.x * T, 32 + it.y * T, now)]); });
     S.team.forEach((id, i) => { const a = now * .3 + i * 2.1, px = w / 2 + Math.cos(a) * (w * .28), py = 32 + R.h * T * .62 + Math.sin(a * 1.3) * 22; list.push([py + 7, () => { shadow(px, py + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), (Math.sin(a) > 0 ? 2 : 3) * 16, (now * 4 + i | 0) % 4 * 16, 16, 16, px, py); }]); });
     list.push([hero.y + 8, () => drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t)]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
-    text('Werkbank', 26, 32, '#fff', 6);
+    text('Werkbank', 24, 20, '#fff', 6);
     if (placing) { g.strokeStyle = '#ffe27a'; g.lineWidth = 1; g.setLineDash([3, 2]); g.strokeRect(8, 32, R.w * T, R.h * T); g.setLineDash([]); }
   }
   function tapHouse(px, py) {

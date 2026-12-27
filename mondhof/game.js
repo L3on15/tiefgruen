@@ -55,7 +55,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { mus
 const cv = $('cv'), g = cv.getContext('2d');
 let K = 4, VW = 200, VH = 400;
 function resize() {
-  const d = Math.min(devicePixelRatio || 1, 3), w = innerWidth, h = innerHeight;
+  const w = innerWidth, d = Math.min(devicePixelRatio || 1, 3);
+  const gap = navigator.standalone && innerHeight > w ? Math.max(0, Math.min(120, screen.height - innerHeight)) : 0, h = innerHeight + gap;
+  document.documentElement.style.setProperty('--gap', gap + 'px');
+  for (const el of [document.documentElement, document.body]) el.style.height = gap ? h + 'px' : '';
   cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.width = w + 'px'; cv.style.height = h + 'px';
   K = Math.max(2, Math.floor(Math.min(cv.width / 184, cv.height / 300))); VW = cv.width / K; VH = cv.height / K;
 }
@@ -325,7 +328,7 @@ const mat = (k, size = 22) => W.MATS[k].fish ? pic('m_Fish', 0, 0, 16, 16, size)
 const resPic = (k, size = 18) => k in W.MATS ? mat(k, size) : k in R.CROPS ? cropPic(k, size) : coin();
 const resName = k => W.MATS[k]?.name || R.CROPS[k]?.name || 'Gold';
 const need = c => `<span class="cost">${Object.entries(c).map(([k, v]) => `<i class="${W.have(S, k) >= v ? '' : 'no'}" title="${resName(k)}">${resPic(k)}${W.have(S, k)}/${v} <small>${resName(k)}</small></i>`).join('')}</span>`;
-const furnPic = k => { const f = W.FURN[k]; if (f.sheet) return pic('House', f.sheet[0] * 16, f.sheet[1] * 16, f.sheet[2] * 16, f.sheet[3] * 16, 40); return `<span class="orb" style="background:${{ bett: '#d0485a', teppich: '#8a3050', blume: '#5aa02c', aquarium: '#3f9ac8', glutlampe: '#e07a20' }[k]}">${f.comfort}</span>`; };
+const furnPic = k => { const f = W.FURN[k]; if (f.sheet) return pic('House', f.sheet[0] * 16, f.sheet[1] * 16, f.sheet[2] * 16, f.sheet[3] * 16, 40); return `<span class="orb" style="background:${{ tisch: '#8a5a34', bett: '#d0485a', teppich: '#8a3050', blume: '#5aa02c', aquarium: '#3f9ac8', glutlampe: '#e07a20' }[k]}">${f.comfort}</span>`; };
 
 // ---------- Haus und Werkbank ----------
 function goHome() { close(); scene.enter(); setMode('house'); }

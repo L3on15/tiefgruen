@@ -4,7 +4,7 @@ import { CROPS } from './rules.js';
 
 export const MATS = {
   holz: { name: 'Holz', tile: [4, 8], region: 0 }, kraut: { name: 'Kräuter', tile: [1, 10], region: 0 },
-  stein: { name: 'Stein', tile: [5, 9], region: 1 }, kupfer: { name: 'Kupfer', tile: [4, 17], region: 1 },
+  stein: { name: 'Stein', tile: [18, 9], region: 1 }, kupfer: { name: 'Kupfer', tile: [4, 17], region: 1 },
   eis: { name: 'Ewiges Eis', tile: [1, 14], region: 2 }, silber: { name: 'Silber', tile: [5, 14], region: 2 },
   obsidian: { name: 'Obsidian', tile: [6, 14], region: 3 }, glut: { name: 'Glutstein', tile: [0, 14], region: 3 },
   fisch: { name: 'Fisch', fish: true, region: 0 },
@@ -12,8 +12,8 @@ export const MATS = {
 // Sammelstellen je Gebiet: was, woraus, wie oft
 export const NODES = [
   [['holz', [0, 0], 2, 7], ['holz', [2, 0], 2, 4], ['kraut', [1, 10], 1, 9]],
-  [['stein', [12, 8], 2, 8], ['kupfer', [4, 16], 1, 6], ['holz', [4, 0], 2, 4], ['kraut', [13, 11], 1, 4]],
-  [['eis', [1, 14], 1, 7], ['silber', [4, 14], 1, 6], ['holz', [8, 0], 2, 5], ['stein', [15, 8], 2, 3]],
+  [['stein', [13, 8], 2, 8], ['kupfer', [4, 16], 1, 6], ['holz', [4, 0], 2, 4], ['kraut', [13, 11], 1, 4]],
+  [['eis', [1, 14], 1, 7], ['silber', [4, 14], 1, 6], ['holz', [8, 0], 2, 5], ['stein', [16, 8], 2, 3]],
   [['obsidian', [6, 14], 1, 8], ['glut', [0, 14], 1, 6], ['holz', [4, 0], 2, 4], ['kupfer', [4, 16], 1, 3]],
 ];
 
@@ -21,6 +21,7 @@ export function migrate(S) {
   S.mats ||= {}; for (const k of Object.keys(MATS)) S.mats[k] ||= 0;
   S.tool ||= 1; S.gear ||= {}; S.furn ||= {}; S.room ||= { size: 0, items: [] }; S.orders ||= []; S.arena ||= 0;
   S.stats.gathered ||= 0; S.stats.crafted ||= 0; S.stats.orders ||= 0;
+  clearDoor(S);
   return S;
 }
 export const have = (S, k) => k in MATS ? S.mats[k] : k in CROPS ? S.crops[k] : S.gold;
@@ -51,7 +52,7 @@ export function craftItem(S, k) { if (!pay(S, ITEMS[k].cost)) return false; ITEM
 // sheet: Ausschnitt aus dem Häuser-Bild [x, y, Breite, Höhe] in Kacheln, sonst selbst gezeichnet
 export const FURN = {
   bett: { name: 'Bett', w: 2, h: 2, comfort: 3, cost: { holz: 6, kraut: 4 } },
-  tisch: { name: 'Gedeckter Tisch', w: 3, h: 2, comfort: 3, cost: { holz: 8 }, sheet: [16, 16, 3, 2] },
+  tisch: { name: 'Gedeckter Tisch', w: 3, h: 2, comfort: 3, cost: { holz: 8 } },
   teppich: { name: 'Teppich', w: 3, h: 2, comfort: 2, cost: { kraut: 8 }, flat: true },
   fass: { name: 'Tonkrug', w: 1, h: 1, comfort: 1, cost: { holz: 3 }, sheet: [16, 15, 1, 1] },
   korb: { name: 'Erntekorb', w: 1, h: 1, comfort: 1, cost: { kraut: 3, sonne: 2 }, sheet: [19, 14, 1, 1] },
@@ -67,13 +68,16 @@ export const FURN = {
 };
 export const ROOMS = [{ w: 9, h: 8 }, { w: 11, h: 10, cost: { holz: 30, stein: 20 } }, { w: 13, h: 12, cost: { stein: 40, silber: 15, eis: 15 } }];
 export function craftFurn(S, k) { if (!pay(S, FURN[k].cost)) return false; S.furn[k] = (S.furn[k] || 0) + 1; S.stats.crafted++; return true; }
-export function grow(S) { const n = ROOMS[S.room.size + 1]; if (!n || !pay(S, n.cost)) return false; S.room.size++; return true; }
+export function grow(S) { const n = ROOMS[S.room.size + 1]; if (!n || !pay(S, n.cost)) return false; S.room.size++; clearDoor(S); return true; }
+export const door = S => ({ x: (ROOMS[S.room.size].w - 3) >> 1, y: ROOMS[S.room.size].h - 1 });
+export const onDoor = (S, it) => { const d = door(S), f = FURN[it.k]; return !f.flat && it.x < d.x + 3 && d.x < it.x + f.w && it.y + f.h > d.y; };
+function clearDoor(S) { S.room.items = S.room.items.filter(it => { if (!onDoor(S, it)) return true; S.furn[it.k] = (S.furn[it.k] || 0) + 1; return false; }); }
 const overlap = (a, b) => a.x < b.x + FURN[b.k].w && b.x < a.x + FURN[a.k].w && a.y < b.y + FURN[b.k].h && b.y < a.y + FURN[a.k].h;
 // Teppiche liegen unter allem, alles andere darf sich nicht überschneiden
 export function place(S, k, x, y) {
   const R = ROOMS[S.room.size], f = FURN[k]; if (!S.furn[k]) return false;
   const it = { k, x: Math.max(0, Math.min(R.w - f.w, x)), y: Math.max(0, Math.min(R.h - f.h, y)) };
-  if (overlap(it, { k: 'staender', x: 0, y: 0 })) return false; // dort steht die Werkbank
+  if (overlap(it, { k: 'staender', x: 0, y: 0 }) || onDoor(S, it)) return false; // Werkbank und Tür bleiben frei
   if (S.room.items.some(o => !!FURN[o.k].flat === !!f.flat && overlap(it, o))) return false;
   S.furn[k]--; S.room.items.push(it); return true;
 }

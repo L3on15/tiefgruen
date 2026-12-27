@@ -27,6 +27,11 @@ export const SPECIES = Object.fromEntries([
   f('biest', 'Grimmi', 'Höllenbiest', 'Beast', 'Beast2', 'feuer', 'dash', 3),
   f('drako', 'Drakling', 'Sonnendrache', 'Dragon', 'DragonYellow', 'feuer', 'shot', 3, true),
   f('schale', 'Schalli', 'Riffpanzer', 'Mollusc', 'Mollusc2', 'wasser', 'pulse', 3, true),
+  ...[['herzel', 'Herzli', 'Herzblume', 'HeartRed', 'HeartGreen', 'natur', 'pulse', 0], ['bambi', 'Bambi', 'Goldrohr', 'Bamboo', 'BambooYellow', 'natur', 'dash', 0],
+    ['blob', 'Blubbo', 'Moorauge', 'Slime2', 'Slime4', 'wasser', 'pulse', 1], ['laterni', 'Laterni', 'Glutlaterne', 'LanternGreen', 'LanternRed', 'feuer', 'shot', 1],
+    ['sandschlange', 'Dünli', 'Perlnatter', 'Snake2', 'Snake2', 'wasser', 'dash', 2], ['frostflamme', 'Frostfunke', 'Frostlohe', 'Flam2', 'Flam2', 'wasser', 'shot', 2],
+    ['glutauge', 'Funzel', 'Feuerlaterne', 'LanternRed', 'LanternRed', 'feuer', 'pulse', 3], ['nachtnatter', 'Nachti', 'Sternnatter', 'Snake4', 'Snake4', 'feuer', 'dash', 3],
+  ].map(a => ({ ...f(...a), area: true })),
 ].map(s => [s.id, s]));
 // Legenden: eine je Welt, mit eigener Spezialattacke, nur mit Siegel zu fangen
 const legend = (id, name, sprite, type, style, region, power, move, info) => { SPECIES[id] = { ...f(id, name, name, sprite, sprite, type, style, region), legend: { power, move, info } }; };
@@ -64,7 +69,7 @@ export function toggleTeam(S, id) {
 // Füttern kostet Ernte: so hängen Hof und Monster zusammen
 export function feed(S, id, crop) { const worth = { sonne: 6, mohn: 9, mond: 16, kristall: 28 }[crop]; if (!S.crops[crop]) return null; S.crops[crop]--; return giveXp(S, id, worth); }
 export function wildFor(region, rnd = Math.random) {
-  const all = Object.values(SPECIES).filter(s => !s.legend), normal = all.filter(s => s.region === region && !s.rare), rare = all.filter(s => s.rare && s.region >= 0 && s.region <= region);
+  const all = Object.values(SPECIES).filter(s => !s.legend && !s.area), normal = all.filter(s => s.region === region && !s.rare), rare = all.filter(s => s.rare && s.region >= 0 && s.region <= region);
   const pool = rare.length && rnd() < .12 ? rare : normal;
   return { id: pool[rnd() * pool.length | 0].id, shiny: rnd() < .04 };
 }

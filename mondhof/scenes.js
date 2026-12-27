@@ -4,6 +4,7 @@ import * as W from './world.js';
 import * as M from './pets.js';
 import * as X from './more.js';
 import * as Town from './town.js';
+import { AREAS } from './areas.js';
 import { drawFurn, drawRoom, OY } from './furniture.js';
 
 const T = 16, SIZE = 26 * T;
@@ -12,15 +13,17 @@ export function initScenes(x) {
   let E = null, house = false;
 
   // ---------- Erkunden ----------
-  function explore(region) {
+  function explore(region, areaId = null) {
+    const A = AREAS[areaId] || null;
     const rnd = Math.random, taken = [{ x: SIZE / 2, y: SIZE - 40, r: 50 }], nodes = [];
     const spot = r => { for (let i = 0; i < 60; i++) { const p = { x: 24 + rnd() * (SIZE - 48), y: 40 + rnd() * (SIZE - 70), r }; if (taken.every(o => Math.hypot(o.x - p.x, o.y - p.y) > o.r + r)) { taken.push(p); return p; } } return null; };
     const pond = spot(46) || { x: 90, y: 90 };
-    for (const [mat, t, w, n] of W.NODES[region]) for (let i = 0; i < n; i++) { const p = spot(w === 2 ? 20 : 12); if (p) nodes.push({ kind: 'node', mat, t, w, x: p.x, y: p.y, hp: 4, need: mat === 'kraut' ? 0 : W.regionTool(region), shake: 0 }); }
+    for (const [mat, t, w, n] of A ? A.nodes : W.NODES[region]) for (let i = 0; i < n; i++) { const p = spot(w === 2 ? 20 : 12); if (p) nodes.push({ kind: 'node', mat, t, w, x: p.x, y: p.y, hp: 4, need: mat === 'kraut' ? 0 : W.regionTool(region), shake: 0 }); }
     for (let i = 0; i < 2; i++) { const p = spot(12); if (p) nodes.push({ kind: 'chest', x: p.x, y: p.y }); }
-    const wild = []; for (let i = 0; i < 3; i++) { const p = spot(14); if (p) wild.push({ ...X.wildNow(S, region), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
-    const deco = Array.from({ length: 90 }, () => ({ t: REGIONS[region].deco[rnd() * REGIONS[region].deco.length | 0], x: rnd() * SIZE, y: rnd() * SIZE }));
-    E = { region, nodes, wild, deco, pond, work: null, got: {} };
+    if (A) for (let i = 0; i < 6; i++) { const p = spot(12); if (p) nodes.push({ kind: 'node', mat: A.find.id, t: A.find.tile, w: 1, x: p.x, y: p.y, hp: 4, need: W.regionTool(region), shake: 0, find: true }); }
+    const wild = []; for (let i = 0; i < 3; i++) { const p = spot(14); if (p) wild.push({ ...(A ? { id: A.pets[rnd() * A.pets.length | 0], shiny: rnd() < .06 } : X.wildNow(S, region)), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
+    const deco = Array.from({ length: 90 }, () => ({ t: (A || REGIONS[region]).deco[rnd() * (A || REGIONS[region]).deco.length | 0], x: rnd() * SIZE, y: rnd() * SIZE }));
+    E = { region, area: areaId, A, nodes, wild, deco, pond, work: null, got: {} };
     Object.assign(hero, { x: SIZE / 2, y: SIZE - 40, to: null, then: null, face: 1 });
   }
   const give = (k, n, at) => { n += Town.extra(S, 'bergmann'); S.mats[k] += n; E.got[k] = (E.got[k] || 0) + n; S.stats.gathered += n; float(`+${n} ${W.MATS[k].name}`, at.x, at.y - 14, '#ffe27a'); };
@@ -54,12 +57,15 @@ export function initScenes(x) {
     x.walk(Math.max(12, Math.min(SIZE - 12, px)), Math.max(24, Math.min(SIZE - 12, py)));
   }
   function drawExplore(dt, now) {
-    const Rg = REGIONS[E.region], [cx, cy] = view.world(SIZE, SIZE);
+    const Rg = E.A || REGIONS[E.region], [cx, cy] = view.world(SIZE, SIZE);
     ground(cx, cy, Rg.floor, Rg.alt);
     for (const d of E.deco) tile('Nature', d.t[0], d.t[1], d.x, d.y);
     const p = E.pond; // Teich zum Angeln
-    for (const [rx, ry, c] of [[36, 27, '#6a4a36'], [33, 24, '#e8f8ff'], [31, 22, '#58b8e0'], [20, 13, '#3f9ac8']]) { g.fillStyle = c; g.beginPath(); g.ellipse(p.x, p.y, rx, ry, 0, 0, 7); g.fill(); }
-    for (let i = 0; i < 3; i++) { const t = (now * .4 + i / 3) % 1; g.strokeStyle = `rgba(255,255,255,${.6 - t * .6})`; g.lineWidth = 1; g.beginPath(); g.ellipse(p.x - 14 + i * 14, p.y - 6 + i * 6, 2 + t * 7, 1 + t * 4, 0, 0, 7); g.stroke(); }
+    const [wx, wy] = E.A?.water || [[0, 6], [0, 0], [13, 0], [13, 6]][E.region];
+    g.save(); g.beginPath();
+    [14, 22, 26, 28, 30, 30, 30, 30, 28, 26, 22, 14].forEach((w, i) => g.rect(Math.round(p.x) - w, Math.round(p.y) - 24 + i * 4, w * 2, 4));
+    g.clip(); g.drawImage(img.Water, wx * 16, wy * 16, 48, 48, p.x - 32, p.y - 32, 64, 64); g.restore();
+    for (let i = 0; i < 3; i++) if ((now * 2 + i | 0) % 3 === 0) { g.fillStyle = '#fff'; g.fillRect(Math.round(p.x - 10 + i * 9), Math.round(p.y - 6 + i * 5), 4, 1); }
     text('Angeln', p.x, p.y - 28, '#bfe8ff', 7);
     if (E.work) {
       const k = E.work; k.t += dt;
@@ -79,6 +85,8 @@ export function initScenes(x) {
       const big = !!M.SPECIES[w.id].legend; list.push([w.y + 7, () => { if (big) { g.fillStyle = `rgba(255,220,90,${.28 + Math.sin(now * 4) * .1})`; g.beginPath(); g.arc(w.x, w.y, 24 + Math.sin(now * 4) * 2, 0, 7); g.fill(); } shadow(w.x, w.y + (big ? 16 : 6), big ? 13 : 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, big ? 1 : 1.2); text((big ? '★ ' : '') + M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - (big ? 22 : 11), big || w.shiny ? '#ffe27a' : '#fff', big ? 8 : 6); }]); }
     list.push([hero.y + 8, () => { drawHero(hero.x, hero.y, hero.face, !!hero.to || E.moving, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
+    if (E.A?.tint) { g.fillStyle = E.A.tint; g.fillRect(cx - 8, cy - 8, 640, 960); }
+    if (E.A?.glow) for (let i = 0; i < 40; i++) { const gx = (i * 137.5) % SIZE, gy = (i * 91.3 + now * 6) % SIZE; if ((now * 2 + i | 0) % 3) { g.fillStyle = i % 2 ? '#bfe8ff' : '#ffe9a8'; g.fillRect(Math.round(gx), Math.round(gy), 1, 1); } }
     x.sky(now);
   }
 

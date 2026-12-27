@@ -8,6 +8,7 @@ import { openBattle } from './battle.js';
 import * as X from './more.js';
 import { initMore } from './more-ui.js';
 import * as T from './town.js';
+import * as Ar from './areas.js';
 import { cells, drawPath } from './paths.js';
 import { initTown } from './town-ui.js';
 import { encode, decode } from './backup.js';
@@ -435,7 +436,7 @@ function rest() {
 }
 function exploreBar() {
   const E = scene.exploring;
-  $('modebar').innerHTML = `<div class="wood info">${R.REGIONS[E.region].name} · ${W.TOOLS[S.tool]}</div>
+  $('modebar').innerHTML = `<div class="wood info">${E.A?.name || R.REGIONS[E.region].name} · ${W.TOOLS[S.tool]}</div>
     <div class="wood info">${Object.entries(E.got).map(([k, n]) => `${mat(k, 18)} ${n}`).join(' &nbsp;') || 'Zieh zum Laufen, tippe auf Bäume, Erze, Kisten, den Teich oder Mondlinge.'}</div>
     <div class="actions"><button data-mode="leave" class="go">Zurück zum Hof</button></div>`;
 }
@@ -473,7 +474,16 @@ function workbench() {
   });
 }
 // ---------- Erkunden: Angeln und wilde Monster ----------
-function startExplore(region) { close(); scene.explore(region); setMode('explore'); banner(`${R.REGIONS[region].name} erkunden`); }
+function startExplore(region, area = null) { close(); scene.explore(region, area); setMode('explore'); banner(area ? Ar.AREAS[area].name : `${R.REGIONS[region].name} erkunden`); }
+const findPic = (a, size = 40) => pic('Nature', a.find.tile[0] * 16, a.find.tile[1] * 16, 16, 16, size);
+function areaSheet() {
+  open(() => `<h2>Entdeckungen</h2><p>Jedes Gebiet hat eigene Mondlinge und einen besonderen Fund.</p>${Object.entries(Ar.AREAS).map(([id, a]) => { const ok = Ar.open(S, id);
+    return row(findPic(a), `${ok ? '' : '🔒 '}${a.name}`, ok ? `Fund: ${a.find.name} · ${a.pets.map(p => S.pets[p] ? M.SPECIES[p].names[0] : '???').join(', ')}` : Ar.why(S, id, R.REGIONS), btn('Los', () => startExplore(a.base, id), 'buy go', !ok)); }).join('')}`);
+}
+function bookSheet() {
+  open(() => `<h2>Expeditionsbuch</h2><p>Liefere Funde ab: Jede Stufe gibt dauerhaft <b>+4 Leben</b> bei der Jagd, dazu Gold und Fangsteine. Bisher: <b>+${4 * Ar.stages(S)} Leben</b>.</p>${Object.entries(Ar.AREAS).filter(([id]) => Ar.open(S, id)).map(([id, a]) => { const n = Ar.need(S, id), has = S.mats[a.find.id], r = Ar.reward(S, id);
+    return row(findPic(a), `${a.find.name} <u>Stufe ${Ar.stageOf(S, id)}</u>`, `${Math.min(has, n)} / ${n} · ${a.name} · +${r.gold} Gold`, btn('Abliefern', () => { const ok = Ar.hand(S, id); if (ok) { sound('win', .5); save(); hud(); toast(`+4 Leben, +${ok.gold} Gold, +${ok.stones} Fangsteine`); } done(ok); }, 'buy', has < n)); }).join('')}`);
+}
 let fishing = null;
 function fish(region) {
   const zone = .16 + S.tool * .03, at = .1 + Math.random() * (.8 - zone);
@@ -576,7 +586,7 @@ const SHEETS = {
     return `<div class="row ${S.weapon === k ? 'on' : ''}">${wpic(k)}<div><b>${w.name} ${l ? `<u>${l}</u>` : ''}</b><small>${w.info}${l ? ' · +12 % je Stufe' : ''}</small>${l && S.weapon !== k ? btn('Als Startwaffe', () => { S.weapon = k; done(true); }, 'link') : ''}</div>${btn(`${l ? 'Stärken' : 'Freischalten'}<br>${c} ${coin()}`, () => done(R.buyWeapon(S, k)), 'buy', S.gold < c)}</div>`;
   }).join('')}`),
   laden: () => open(() => `<h2>Samenhändler</h2><p>„Frisch gesammelt!“ Die gewählte Saat wird als nächstes gesät.</p>${row('<span class="orb">◆</span>', 'Fangsteine ×5', `du hast ${S.stones}`, btn(`Kaufen<br>40 ${coin()}`, () => { const ok = S.gold >= 40; if (ok) { S.gold -= 40; S.stones += 5; } done(ok); }, 'buy', S.gold < 40))}${Object.entries(R.CROPS).map(([k, c]) => { const ok = R.seedOpen(S, k); return `<div class="row ${S.seed === k ? 'on' : ''}">${cropPic(k, 30)}<div><b>${ok ? c.name : '🔒 ' + c.name}</b><small>${ok ? `reift nach ${c.days} Jagd${c.days > 1 ? 'en' : ''} · du hast ${S.seeds[k]}` : `Besiege den Boss im ${R.REGIONS[c.region - 1].name}`}</small>${ok && S.seed !== k ? btn('Diese säen', () => { S.seed = k; done(true); }, 'link') : ''}</div>${btn(`Kaufen<br>${c.price} ${coin()}`, () => done(R.buySeed(S, k)), 'buy', !ok || S.gold < c.price)}</div>`; }).join('')}`),
-  tor: () => open(() => `<h2>Tor zur Wildnis</h2><p>${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>.` : 'Tipp: In der Küche kannst du dich vorher stärken.'} Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b>.</p>${R.REGIONS.map((r, i) => {
+  tor: () => open(() => `<h2>Tor zur Wildnis</h2><p>${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>.` : 'Tipp: In der Küche kannst du dich vorher stärken.'} Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b>.</p><div class="pair">${btn('🧭 Entdeckungen', areaSheet, 'buy go')}${btn('📖 Expeditionsbuch', bookSheet, 'buy')}</div>${R.REGIONS.map((r, i) => {
     const ok = R.regionOpen(S, i), n = 'b_' + r.boss, s = img[n].height;
     return row(pic(n, 0, 0, s, s, 52), `${ok ? '' : '🔒 '}${r.name}${S.cleared[i] ? ` <u>★${S.cleared[i]}</u>` : ''}`, ok ? `Boss: ${r.bossName}${S.cleared[i] ? ' · jetzt stärker, mehr Gold' : ''}` : `Besiege zuerst ${R.REGIONS[i - 1].bossName}`, `<span class="pair">${btn('Jagd', () => hunt(i), 'buy go', !ok)}${btn('Erkunden', () => startExplore(i), 'buy', !ok)}</span>`);
   }).join('')}`),
@@ -708,4 +718,4 @@ load().then(() => {
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });
 // Alles für unterwegs speichern und einmal Bescheid sagen
 navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (!localStorage.getItem(KEY + '-offline')) { localStorage.setItem(KEY + '-offline', '1'); toast('✓ Gespeichert: Mondhof läuft jetzt auch ohne Internet.'); } }).catch(() => {});
-window.game = { T, town, X, more, leave, W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };
+window.game = { Ar, areaSheet, bookSheet, T, town, X, more, leave, W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };

@@ -1,4 +1,5 @@
 // Materialien, Werkbank, Möbel, Aufträge und Arena (reine Regeln)
+import { AREAS, stages } from './areas.js';
 import * as M from './pets.js';
 import * as T from './town.js';
 import { CROPS } from './rules.js';
@@ -9,6 +10,8 @@ export const MATS = {
   eis: { name: 'Ewiges Eis', tile: [1, 14], region: 2 }, silber: { name: 'Silber', tile: [5, 14], region: 2 },
   obsidian: { name: 'Obsidian', tile: [6, 14], region: 3 }, glut: { name: 'Glutstein', tile: [0, 14], region: 3 },
   fisch: { name: 'Fisch', fish: true, region: 0 },
+  // Funde aus den Entdeckungsgebieten: nur fürs Expeditionsbuch
+  ...Object.fromEntries(Object.values(AREAS).map(a => [a.find.id, { name: a.find.name, tile: a.find.tile, region: -1 }])),
 };
 // Sammelstellen je Gebiet: was, woraus, wie oft
 export const NODES = [
@@ -162,14 +165,14 @@ function clearDoor(S) {
   for (const it of old) { const n = snap(S, it.k, it.x, it.y); if (n.x === it.x && n.y === it.y && fits(S, n)) keep.push(it); else S.furn[it.k] = (S.furn[it.k] || 0) + 1; }
 }
 export const comfort = S => S.room.items.reduce((a, i) => a + FURN[i.k].comfort, 0);
-export const bonus = S => ({ hp: Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0) + T.levelBonus(S).hp, dmg: .08 * (S.gear.amulett || 0) + (S.village?.schmied ? .1 : 0) + T.levelBonus(S).dmg + .1 * T.extra(S, 'jaeger') + (S.upgrades?.runenklinge ? .2 : 0), speed: .06 * (S.gear.schuhe || 0), gold: .1 * T.extra(S, 'jaeger') + Math.floor(comfort(S) / 5) * .03 });
+export const bonus = S => ({ hp: 4 * stages(S) + Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0) + T.levelBonus(S).hp, dmg: .08 * (S.gear.amulett || 0) + (S.village?.schmied ? .1 : 0) + T.levelBonus(S).dmg + .1 * T.extra(S, 'jaeger') + (S.upgrades?.runenklinge ? .2 : 0), speed: .06 * (S.gear.schuhe || 0), gold: .1 * T.extra(S, 'jaeger') + Math.floor(comfort(S) / 5) * .03 });
 
 // ---------- Aufträge ----------
 const WHO = ['Alte Mira', 'Fischer Tom', 'Schmied Borin', 'Kräuterfrau Ida', 'Wirtin Lene', 'Jäger Falk'];
 const reached = S => S.cleared.filter(Boolean).length;
 export function newOrder(S, rnd = Math.random) {
   const region = Math.min(3, reached(S));
-  const pool = [...Object.keys(MATS).filter(k => MATS[k].region <= region), ...Object.keys(CROPS).filter(k => CROPS[k].region <= region)];
+  const pool = [...Object.keys(MATS).filter(k => MATS[k].region >= 0 && MATS[k].region <= region), ...Object.keys(CROPS).filter(k => CROPS[k].region <= region)];
   const free = pool.filter(p => !S.orders.some(o => o.k === p)), k = (free.length ? free : pool)[rnd() * (free.length || pool.length) | 0], n = 3 + (rnd() * 6 | 0) + Math.min(10, S.stats.orders >> 1);
   const worth = k in CROPS ? CROPS[k].price : 8 + MATS[k].region * 7;
   return { who: WHO[rnd() * WHO.length | 0], k, n, gold: Math.round(n * worth * 1.4 + 10), stones: rnd() < .35 ? 3 : 0 };
@@ -206,7 +209,7 @@ export function startBattle(S, rnd = Math.random) {
 const WILD_LVL = [1, 5, 10, 15];
 export const LURE = { sonne: .1, mohn: .15, mond: .2, kristall: .35 };
 export function startWild(S, w, region, rnd = Math.random) {
-  const boss = !!M.SPECIES[w.id].legend, lvl = boss ? 7 * (region + 1) : WILD_LVL[region] + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });
+  const boss = !!M.SPECIES[w.id].legend, lvl = boss ? 7 * (region + 1) : WILD_LVL[region] + (M.SPECIES[w.id].area && !boss ? 2 : 0) + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });
   if (boss) { f.max = f.hp = Math.round(f.max * 2.4); f.atk = Math.round(f.atk * 1); }
   return field({ wild: { kompass: !!S.upgrades?.kompass, rare: M.SPECIES[w.id].rare, lure: 0, legend: boss ? w.id : null, sealed: boss && !!S.seals[w.id] }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null }, rnd);
 }

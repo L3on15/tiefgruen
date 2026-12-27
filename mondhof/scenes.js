@@ -7,6 +7,7 @@ import * as Town from './town.js';
 import { AREAS } from './areas.js';
 import * as P from './places.js';
 import * as WL from './wildlands.js';
+import * as BO from './bounty.js';
 import { drawFurn, drawRoom, OY } from './furniture.js';
 
 const T = 16, BASE = 46 * T;
@@ -36,8 +37,31 @@ export function initScenes(x) {
     else { const p = at(); wild.push({ ...WL.creature(z), x: p.x, y: p.y, hx: p.x, hy: p.y, t: 0, giant: true }); }
     const s = WL.START;
     E = { world: true, event: { type, zone: z, name: type === 'meteor' ? 'Meteorschauer' : 'Riesen-Mondling' }, region: 0, area: null, A: null, zone: s, places, nodes, wild, deco, ponds, pond: ponds[s.i], work: null, got: {} };
+    placeTrack(); pal.last = null;
     Object.assign(hero, { x: s.x + WL.ZONE / 2, y: s.y + WL.ZONE - 60, to: null, then: null, face: 1 });
     S.seen_zones ||= {}; S.seen_zones[s.key] = 1;
+  }
+  function placeTrack() {
+    const b = S.bounty; E.track = null; if (!b) return;
+    const z = BO.zoneOf(b), x0 = z.x + 40 + Math.random() * (WL.ZONE - 80), y0 = z.y + 50 + Math.random() * (WL.ZONE - 90);
+    if (b.stage < 3) E.track = { x: x0, y: y0 };
+    else E.wild.push({ id: b.id, shiny: false, x: x0, y: y0, hx: x0, hy: y0, t: 0, bounty: true });
+  }
+  function readTrack() {
+    E.track = null; if (!S.bounty) return;
+    S.bounty.stage++; save(); sound('chest'); placeTrack();
+    toast(S.bounty.stage < 3 ? `Spur gefunden! Die nächste ist in: ${BO.zoneOf(S.bounty).name}` : `Da ist „${S.bounty.name}“! In: ${BO.zoneOf(S.bounty).name}`);
+  }
+  // Der Begleiter läuft hinterher und stöbert beim Gehen Funde auf
+  const pal = { x: 0, y: 0, last: null, walked: 0, face: 0 };
+  function drawBuddy(list, dt, now, find) {
+    const id = S.buddy && S.pets[S.buddy] ? S.buddy : null; if (!id) return;
+    if (!pal.last || Math.hypot(hero.x - pal.x, hero.y - pal.y) > 150) { pal.x = hero.x - 14; pal.y = hero.y + 2; pal.last = [hero.x, hero.y]; }
+    const step = Math.hypot(hero.x - pal.last[0], hero.y - pal.last[1]); pal.last = [hero.x, hero.y];
+    const dx = hero.x - pal.x, dy = hero.y - pal.y, d = Math.hypot(dx, dy), move = d > 20;
+    if (move) { const k = Math.min(1, dt * 4) * (d - 18) / d; pal.x += dx * k; pal.y += dy * k; pal.face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0); }
+    if (find && step < 20 && (pal.walked += step) > 260) { pal.walked = 0; const got = BO.sniff(S, E.region); if (got) { float(got, pal.x, pal.y - 12, '#b8ffb0'); sound('plant', .4); save(); hud(); } }
+    list.push([pal.y + 7, () => { shadow(pal.x, pal.y + 6, 5); sprite('m_' + M.petSprite(id, S.pets[id].lvl), pal.face * 16, move ? (now * 7 | 0) % 4 * 16 : 0, 16, 16, pal.x, pal.y); text('♥', pal.x, pal.y - 9, '#ff8aa0', 6); }]);
   }
   function enterZone(z) {
     E.zone = z; E.region = z.base; E.A = z.A; E.area = z.area; E.pond = E.ponds[z.i];
@@ -60,7 +84,7 @@ export function initScenes(x) {
     E = { region, area: areaId, A, places, nodes, wild, deco, pond, work: null, got: {} };
     Object.assign(hero, { x: SIZE / 2, y: SIZE - 40, to: null, then: null, face: 1 });
   }
-  const give = (k, n, at) => { n += Town.extra(S, 'bergmann'); S.mats[k] += n; E.got[k] = (E.got[k] || 0) + n; S.stats.gathered += n; float(`+${n} ${W.MATS[k].name}`, at.x, at.y - 14, '#ffe27a'); const gold = Town.tip(S, 'bergmann', E.region); if (gold) float(`+${gold} Gold`, at.x, at.y - 24, '#ffd23a'); };
+  const give = (k, n, at) => { n += Town.extra(S, 'bergmann') + (Math.random() < BO.helpChance(S) ? 1 : 0); S.mats[k] += n; E.got[k] = (E.got[k] || 0) + n; S.stats.gathered += n; float(`+${n} ${W.MATS[k].name}`, at.x, at.y - 14, '#ffe27a'); const gold = Town.tip(S, 'bergmann', E.region); if (gold) float(`+${gold} Gold`, at.x, at.y - 24, '#ffd23a'); };
   function use(n) {
     if (n.need > S.tool) return toast(`Dafür brauchst du ${W.TOOLS[n.need]}. Bau es an der Werkbank in deinem Haus.`);
     E.work = { n, t: 0 };
@@ -91,6 +115,7 @@ export function initScenes(x) {
   const nearPond = () => Math.hypot(hero.x - E.pond.x, hero.y - E.pond.y) < 50;
   function tapExplore(px, py) {
     E.work = null;
+    if (E.track && Math.hypot(px - E.track.x, py - E.track.y) < 18) return x.walk(E.track.x, E.track.y + 4, readTrack);
     if (!free(px, py)) return toast(`${WL.zoneAt(px, py).name} ist noch versperrt.`);
     const w = E.wild.find(w => Math.hypot(px - w.x, py - w.y) < (M.SPECIES[w.id].legend || w.giant ? 28 : 16));
     if (w) return x.walk(w.x - 18, w.y + 2, () => x.meet(w, E));
@@ -138,7 +163,9 @@ export function initScenes(x) {
       if ((now * 1.5 + n.x | 0) % 4 === 0) text('✦', n.x + 6, n.y - 8, '#fff6a0', 6);
     }]);
     for (const w of E.wild) if (near(w)) { w.t += dt; const ox = w.x; w.x = w.hx + Math.sin(w.t * .5) * 22; w.y = w.hy + Math.cos(w.t * .37) * 14; const dir = w.x < ox ? 2 : 3;
-      const big = !!M.SPECIES[w.id].legend || !!w.giant; list.push([w.y + 7, () => { if (big) { g.fillStyle = `rgba(255,220,90,${.28 + Math.sin(now * 4) * .1})`; g.beginPath(); g.arc(w.x, w.y, 24 + Math.sin(now * 4) * 2, 0, 7); g.fill(); } shadow(w.x, w.y + (big ? 16 : 6), big ? 13 : 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, w.giant ? 2.4 : big ? 1 : 1.2); text((big ? '★ ' : '') + M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - (big ? 22 : 11), big || w.shiny ? '#ffe27a' : '#fff', big ? 8 : 6); }]); }
+      const big = !!M.SPECIES[w.id].legend || !!w.giant; list.push([w.y + 7, () => { if (big) { g.fillStyle = `rgba(255,220,90,${.28 + Math.sin(now * 4) * .1})`; g.beginPath(); g.arc(w.x, w.y, 24 + Math.sin(now * 4) * 2, 0, 7); g.fill(); } shadow(w.x, w.y + (big ? 16 : 6), big ? 13 : 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, w.giant ? 2.4 : big ? 1 : 1.2); text((w.bounty ? '🎯 ' : big ? '★ ' : '') + (w.bounty && S.bounty ? S.bounty.name : M.SPECIES[w.id].names[0]) + (w.shiny ? ' ✨' : ''), w.x, w.y - (big ? 22 : 11), big || w.shiny ? '#ffe27a' : '#fff', big ? 8 : 6); }]); }
+    if (E.track && near(E.track)) { const t = E.track; list.push([t.y, () => { g.fillStyle = `rgba(255,90,70,${.25 + Math.sin(now * 5) * .12})`; g.beginPath(); g.arc(t.x, t.y, 13, 0, 7); g.fill(); g.fillStyle = '#3a2218'; for (const [ox, oy] of [[-6, 3], [3, -5]]) { g.fillRect(t.x + ox, t.y + oy, 4, 4); for (const k of [-1, 1, 3]) g.fillRect(t.x + ox + k, t.y + oy - 2, 2, 2); } text('🎯 Spur', t.x, t.y - 15, '#ffb0a0', 6); }]); }
+    drawBuddy(list, dt, now, true);
     list.push([hero.y + 8, () => { const ride = S.riding && S.pets[S.riding], moving = !!hero.to || E.moving; if (ride) { shadow(hero.x, hero.y + 8, 10); const fr = moving ? (hero.t * 10 | 0) % 4 : 0, side = { Ross: img.h_Ross, Rappe: img.h_Rappe }[M.petSprite(S.riding, S.pets[S.riding].lvl)];
         if (side) { const w = side.width / 2, flip = hero.face === 3; g.save(); g.translate(Math.round(hero.x), Math.round(hero.y + 4)); if (flip) g.scale(-1, 1); g.drawImage(side, (fr % 2) * w, 0, w, 16, -w * .75, -12, w * 1.5, 24); g.restore(); } else sprite('m_' + M.petSprite(S.riding, S.pets[S.riding].lvl), hero.face * 16, fr * 16, 16, 16, hero.x, hero.y + 3, 1.6); } drawHero(hero.x, hero.y - (ride ? 7 : 0), hero.face, !ride && moving, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
@@ -247,6 +274,7 @@ export function initScenes(x) {
       hero.face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0);
       return true;
     },
+    drawBuddy: (list, dt, now) => drawBuddy(list, dt, now, false),
     removeWild: w => { E.wild.splice(E.wild.indexOf(w), 1); },
   };
 }

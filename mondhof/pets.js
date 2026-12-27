@@ -39,7 +39,7 @@ export const EVOLVE = 6, MASTER = 15;
 export const stage = l => l >= EVOLVE ? 1 : 0;
 export const petName = (id, l, master) => SPECIES[id].names[stage(l)] + (master ? ' ✦' : '');
 export const petSprite = (id, l) => SPECIES[id].sprites[stage(l)];
-export const power = (id, p) => Math.round((8 + p.lvl * 2.5) * (stage(p.lvl) ? 1.35 : 1) * (p.master ? 1.4 : 1) * (p.shiny ? 1.25 : 1) * (SPECIES[id].rare ? 1.2 : 1) * (SPECIES[id].legend ? 1.35 : 1) * (1 + .08 * (p.stars || 0)));
+export const power = (id, p) => Math.round((8 + p.lvl * 2.5) * (stage(p.lvl) ? 1.35 : 1) * (p.master ? 1.4 : 1) * (p.shiny ? 1.25 : 1) * (SPECIES[id].rare ? 1.2 : 1) * (SPECIES[id].legend ? 1.35 : 1) * (1 + .08 * (p.stars || 0)) * (1 + .1 * (p.gear?.klaue || 0)) * (p.gear?.kern?.el === SPECIES[id].type ? 1 + .06 * p.gear.kern.lvl : 1));
 export const needXp = l => 12 + l * 9;
 export const slots = S => 1 + (S.cleared[0] > 0 ? 1 : 0) + (S.cleared[2] > 0 ? 1 : 0);
 

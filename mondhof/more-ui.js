@@ -13,7 +13,7 @@ export function initMore(c) {
   // ---------- Höhle ----------
   let run = null;
   function cave() {
-    if (!S.team.length) return toast('Du brauchst ein Monster im Team.');
+    if (!S.team.length) return toast('Du brauchst einen Mondling im Team.');
     open(() => `<h2>Höhle</h2><p>Jede Ebene wähl eine Tür. Die Beute gehört dir erst, wenn du <b>heil wieder rausgehst</b>. Fällt dein Team, ist sie weg. Alle 5 Ebenen wartet ein Wächter.</p>
       <p class="big">Start: Ebene ${X.caveStart(S)}</p><p>Rekord: Ebene ${S.cave.best}</p>${btn('Hinabsteigen', () => { run = X.startRun(S); sound('click'); floor(); }, 'wide go')}`);
   }
@@ -52,10 +52,10 @@ export function initMore(c) {
       }, 'wide go')}`}${btn('Zurück zum Stall', c.stall, 'wide')}`;
       const can = Object.keys(S.pets).filter(id => X.canBreed(S, id));
       parents = parents.filter(id => can.includes(id));
-      return `<h2>Nest</h2><p>Wähle zwei Monster ab Stufe ${M.EVOLVE}. Ein Junges schlüpft und vererbt einem von beiden <b>Sterne</b>: jeder Stern macht es dauerhaft 8 % stärker (höchstens 5).</p>
+      return `<h2>Nest</h2><p>Wähle zwei Mondlinge ab Stufe ${M.EVOLVE}. Ein Junges schlüpft und vererbt einem von beiden <b>Sterne</b>: jeder Stern macht es dauerhaft 8 % stärker (höchstens 5).</p>
         <div class="dex">${can.map(id => `<div class="${parents.includes(id) ? 'on' : ''}">${btn(`${mpic(id, S.pets[id].lvl, 40)}<small>${M.petName(id, S.pets[id].lvl)} ${'★'.repeat(S.pets[id].stars || 0)}</small>`, () => { parents = parents.includes(id) ? parents.filter(p => p !== id) : [...parents, id].slice(-2); refresh(); }, 'pick')}</div>`).join('')}</div>
-        ${can.length < 2 ? '<p>Du brauchst noch zwei Monster auf Stufe 6.</p>' : ''}<p class="cost center">${need(X.EGG_COST)}</p>
-        ${btn('Ei legen', () => { if (X.breed(S, ...parents)) { parents = []; save(); hud(); sound('plant'); refresh(); } else toast('Wähle zwei Monster und hab genug Sonnenkraut und Gold.'); }, 'wide go', parents.length < 2 || !W.can(S, X.EGG_COST))}${btn('Zurück zum Stall', c.stall, 'wide')}`;
+        ${can.length < 2 ? '<p>Du brauchst noch zwei Mondlinge auf Stufe 6.</p>' : ''}<p class="cost center">${need(X.EGG_COST)}</p>
+        ${btn('Ei legen', () => { if (X.breed(S, ...parents)) { parents = []; save(); hud(); sound('plant'); refresh(); } else toast('Wähle zwei Mondlinge und hab genug Sonnenkraut und Gold.'); }, 'wide go', parents.length < 2 || !W.can(S, X.EGG_COST))}${btn('Zurück zum Stall', c.stall, 'wide')}`;
     });
   }
 

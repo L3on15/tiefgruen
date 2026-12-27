@@ -81,7 +81,7 @@ const PLACES = [
   { id: 'kueche', name: 'Küche', x: 8, y: 100, w: 48, h: 48, sheet: ['House', 16, 0, 3, 3], at: [32, 156] },
   { id: 'schmiede', name: 'Schmiede', x: 136, y: 100, w: 48, h: 48, sheet: ['House', 19, 0, 3, 3], at: [160, 156] },
   { id: 'tor', name: 'Tor zur Wildnis', x: 120, y: 32, w: 48, h: 48, sheet: ['House', 29, 20, 3, 3], at: [144, 88] },
-  { id: 'stall', name: 'Monsterstall', x: 8, y: 262, w: 64, h: 48, sheet: ['House', 29, 0, 4, 3], at: [44, 316] },
+  { id: 'stall', name: 'Mondlingstall', x: 8, y: 262, w: 64, h: 48, sheet: ['House', 29, 0, 4, 3], at: [44, 316] },
   { id: 'arena', name: 'Arena', x: 64, y: 332, w: 64, h: 48, sheet: ['House', 12, 0, 4, 3], at: [96, 388] },
   { id: 'brett', name: 'Aufträge', x: 82, y: 278, w: 28, h: 26, at: [96, 312] },
   { id: 'hoehle', name: 'Höhle', x: 14, y: 408, w: 48, h: 48, at: [38, 462] },
@@ -407,7 +407,7 @@ function rest() {
 function exploreBar() {
   const E = scene.exploring;
   $('modebar').innerHTML = `<div class="wood info">${R.REGIONS[E.region].name} · ${W.TOOLS[S.tool]}</div>
-    <div class="wood info">${Object.entries(E.got).map(([k, n]) => `${mat(k, 18)} ${n}`).join(' &nbsp;') || 'Zieh zum Laufen, tippe auf Bäume, Erze, Kisten, den Teich oder Monster.'}</div>
+    <div class="wood info">${Object.entries(E.got).map(([k, n]) => `${mat(k, 18)} ${n}`).join(' &nbsp;') || 'Zieh zum Laufen, tippe auf Bäume, Erze, Kisten, den Teich oder Mondlinge.'}</div>
     <div class="actions"><button data-mode="leave" class="go">Zurück zum Hof</button></div>`;
 }
 $('modebar').addEventListener('click', e => {
@@ -468,14 +468,14 @@ function endWild(w) {
   save(); hud();
   if (res.over === 'fled') return;
   const head = { caught: res.dupe ? `Noch ein ${name}!` : `${name} gefangen!`, won: `${name} besiegt`, lost: 'Niederlage' }[res.over];
-  const tail = { caught: res.dupe ? 'Du hattest die Art schon: dein Monster bekommt 25 Erfahrung extra.' : 'Du findest es im Monsterstall.', won: 'Besiegte Monster kannst du nicht mehr fangen.', lost: 'Dein Team hat sich zurückgezogen. Füttere oder trainiere es und versuch es noch einmal.' }[res.over];
+  const tail = { caught: res.dupe ? 'Du hattest die Art schon: dein Mondling bekommt 25 Erfahrung extra.' : 'Du findest es im Mondlingstall.', won: 'Besiegte Mondlinge kannst du nicht mehr fangen.', lost: 'Dein Team hat sich zurückgezogen. Füttere oder trainiere es und versuch es noch einmal.' }[res.over];
   open(() => `<h2 class="${res.over === 'lost' ? '' : 'gold'}">${head}</h2><p>${mpic(res.id, res.lvl, 80)}</p><p>${tail}</p>${res.xp ? `<p class="good">Dein Team bekommt ${res.xp} Erfahrung.</p>` : ''}${res.up.filter(u => u.to > u.from).map(u => `<p class="good">${u.evolved ? `<b>${M.SPECIES[u.id].names[0]} entwickelt sich zu ${M.SPECIES[u.id].names[1]}!</b>` : `${M.petName(u.id, u.to)} erreicht Stufe ${u.to}`}</p>`).join('')}${btn('Weiter', close, 'wide go')}`);
 }
 
 // ---------- Arena ----------
 let battle = null;
 function arenaSheet() {
-  open(() => `<h2>Arena</h2><p>Monsterduelle, Zug um Zug: Du wählst einen Angriff, dann ist der Gegner dran. Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</p><p>Jeder Sieg öffnet die nächste Stufe, alle 5 Stufen gibt es einen Meisterkristall.</p><p class="big">Stufe ${S.arena + 1}</p>
+  open(() => `<h2>Arena</h2><p>Mondling-Duelle im Elementfeld: Ihr schnappt euch abwechselnd Kugeln aus demselben Feld. Drei gleiche in Folge lösen eine Entfesselung aus. Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</p><p>Jeder Sieg öffnet die nächste Stufe, alle 5 Stufen gibt es einen Meisterkristall.</p><p class="big">Stufe ${S.arena + 1}</p>
     <p class="cost center">${S.team.map(id => `<i>${mpic(id, S.pets[id].lvl, 44)} ${S.pets[id].lvl}</i>`).join('')}</p>
     ${btn('Kämpfen', () => { battle = W.startBattle(S); close(); fightSheet(); }, 'wide go', !S.team.length)}${btn('Duell mit Freunden', () => more.duel(), 'wide')}`);
 }
@@ -517,14 +517,23 @@ const SHEETS = {
   dorf: () => more.village(),
   arena: () => arenaSheet(),
   brett: () => open(() => `<h2>Auftragsbrett</h2><p>Liefere, was die Leute brauchen.</p>${W.orders(S).map((o, i) => `<div class="row">${resPic(o.k, 34)}<div><b>${o.who}</b><small>${o.n}× ${resName(o.k)} · du hast ${W.have(S, o.k)}</small><small>Lohn: ${o.gold} Gold${o.stones ? ` + ${o.stones} Fangsteine` : ''}</small>${btn('anderer Auftrag (10 Gold)', () => done(W.skip(S, i)), 'link')}</div>${btn('Liefern', () => { const r = W.deliver(S, i); if (r) sound('win', .5); done(!!r); }, 'buy go', W.have(S, o.k) < o.n)}</div>`).join('')}`),
+  ausruestung: id => open(() => {
+    const p = S.pets[id];
+    return `<h2>${M.petName(id, p.lvl, p.master)}</h2><p>${mpic(id, p.lvl, 64)}</p><p>Stärke ${M.power(id, p)} · diese Ausrüstung gehört nur ihm.</p>${Object.entries(W.PGEAR).map(([k, part]) => {
+      const lvl = W.gearLvl(p, k), cost = W.pgearCost(p, k), el = p.gear?.kern?.el;
+      const make = e => () => { if (W.upgradeGear(S, id, k, e)) { save(); hud(); sound('chest'); } refresh(); };
+      const buttons = !cost ? '' : k === 'kern' && !el ? W.ELEMENTS.map(e => btn(W.ORB[e].icon, make(e), 'buy', !W.can(S, cost))).join('') : btn(lvl ? 'Stärken' : 'Bauen', make(), 'buy', !W.can(S, cost));
+      return `<div class="row ${lvl ? 'on' : ''}"><span class="orb-ic">${part.icon}</span><div><b>${part.name} ${lvl}/5${k === 'kern' && el ? ' ' + W.ORB[el].icon : ''}</b><small>${part.info(lvl || 1)}${lvl ? '' : ' (Stufe 1)'}</small>${cost ? need(cost) : '<small>Höchste Stufe</small>'}</div><span class="stack">${buttons}</span></div>`;
+    }).join('')}${p.gear?.kern ? `<h3>Kern umfärben</h3><p class="cost center">${need(W.SWAP_COST)}</p><div class="doors">${W.ELEMENTS.filter(e => e !== p.gear.kern.el).map(e => btn(W.ORB[e].icon, () => { if (W.swapKern(S, id, e)) { save(); hud(); sound('water'); } refresh(); }, '', !W.can(S, W.SWAP_COST))).join('')}</div>` : ''}${btn('Zurück zum Stall', SHEETS.stall, 'wide')}`;
+  }),
   stall: () => open(() => {
     const own = Object.keys(S.pets), crops = Object.keys(R.CROPS).filter(k => S.crops[k] > 0);
     const card = id => { const p = S.pets[id], inTeam = S.team.includes(id), sp = M.SPECIES[id];
-      return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${'★'.repeat(p.stars || 0)} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.master ? '' : ` · Meister ab ${M.MASTER} mit Kristall`}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div>${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern<br>◆ ${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</div>`; };
-    return `<h2>Monsterstall</h2><p>Team: ${S.team.length} / ${M.slots(S)}${M.slots(S) < 3 ? ' – weitere Plätze durch Bosssiege' : ''}<br><small>Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</small></p>
+      return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${'★'.repeat(p.stars || 0)} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}</small><small>${Object.entries(W.PGEAR).map(([k, g_]) => `${g_.icon}${W.gearLvl(p, k)}`).join(' · ')}${p.gear?.kern ? ' ' + W.ORB[p.gear.kern.el].icon : ''}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.master ? '' : ` · Meister ab ${M.MASTER} mit Kristall`}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div><span class="stack">${btn('Ausrüsten', () => SHEETS.ausruestung(id), 'buy')}${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern<br>◆ ${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</span></div>`; };
+    return `<h2>Mondlingstall</h2><p>Team: ${S.team.length} / ${M.slots(S)}${M.slots(S) < 3 ? ' – weitere Plätze durch Bosssiege' : ''}<br><small>Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</small></p>
       ${[...S.team, ...own.filter(i => !S.team.includes(i))].map(card).join('')}
-      ${btn(S.egg ? (S.egg.left > 0 ? `🥚 Nest (noch ${S.egg.left})` : '🥚 Das Ei wackelt!') : '🥚 Nest: Monster züchten', () => more.nest(), 'wide go')}
-      <h3>Monsterbuch ${own.length} / ${Object.keys(M.SPECIES).length}</h3><div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : (sp.legend ? '★ ' : '') + R.REGIONS[sp.region].name}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
+      ${btn(S.egg ? (S.egg.left > 0 ? `🥚 Nest (noch ${S.egg.left})` : '🥚 Das Ei wackelt!') : '🥚 Nest: Mondlinge züchten', () => more.nest(), 'wide go')}
+      <h3>Mondlingbuch ${own.length} / ${Object.keys(M.SPECIES).length}</h3><div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : (sp.legend ? '★ ' : '') + R.REGIONS[sp.region].name}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
   }),
   bett: () => goHome(),
   info: () => open(() => `<h2>Dein Haus</h2><p>Tag ${S.day} · ${S.stats.kills} Gegner besiegt · ${S.stats.bosses} Bosse</p>
@@ -562,7 +571,7 @@ function finish(quit = false) {
   const h = H; H = null; paused = false;
   const res = R.finishHunt(S, { region: h.region, won: h.won, quit, gold: h.gold, seeds: h.seeds, kills: h.kills, time: h.time, bonus: W.bonus(S).gold }); X.expedition(S); save();
   const news = [];
-  for (const c of h.caught) { const x = M.addPet(S, c.id, c.shiny); S.stats.caught++; news.push(x.dupe ? `${M.SPECIES[c.id].names[0]} doppelt: +25 Erfahrung` : `<b>Neu im Monsterbuch: ${M.SPECIES[c.id].names[0]}${c.shiny ? ' ✨' : ''}</b>`); }
+  for (const c of h.caught) { const x = M.addPet(S, c.id, c.shiny); S.stats.caught++; news.push(x.dupe ? `${M.SPECIES[c.id].names[0]} doppelt: +25 Erfahrung` : `<b>Neu im Mondlingbuch: ${M.SPECIES[c.id].names[0]}${c.shiny ? ' ✨' : ''}</b>`); }
   for (const p of h.pets) { const x = M.giveXp(S, p.id, Math.round(h.kills / 12) + (h.won ? 15 : 0)); if (x.to > x.from) news.push(x.evolved ? `<b>${M.SPECIES[p.id].names[0]} entwickelt sich zu ${M.petName(p.id, x.to)}!</b>` : `${M.petName(p.id, x.to)} erreicht Stufe ${x.to}`); }
   if (h.won) { S.stones += 3; news.push('+3 Fangsteine'); }
   save();
@@ -656,7 +665,7 @@ function step(dt, now) {
 }
 
 function chooseStarter() {
-  open(() => `<h2 class="gold">Wähle dein Monster</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Monsterstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}${restoreLink(chooseStarter)}`, true);
+  open(() => `<h2 class="gold">Wähle deinen Mondling</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Mondlingstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}${restoreLink(chooseStarter)}`, true);
 }
 const more = initMore({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, badge, cropPic, coin, resPic, resName, need, $, stall: () => SHEETS.stall(), level: () => T.level(S) });
 const town = initTown({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, need, $, g, img, tile, sprite, shadow, text, drawHero, ground, hero, walk, setMode, sky, camera: (w, h) => [...farmCam(w, h), K] });
@@ -664,7 +673,7 @@ scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, he
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);
   save();
-  const intro = () => open(() => `<h2 class="gold">Mondhof</h2><p>Du hast einen alten Hof am Rand der Wildnis geerbt, in der wilde Monster leben.</p><p><b>Fang sie</b>, zieh sie groß und kämpft gemeinsam gegen die Horden.<br><b>Bestell dein Feld</b> – deine Ernte füttert dich und dein Team.</p>${btn('Los geht’s', () => { close(); chooseStarter(); }, 'wide go')}${restoreLink(intro)}`, true);
+  const intro = () => open(() => `<h2 class="gold">Mondhof</h2><p>Du hast einen alten Hof am Rand der Wildnis geerbt, in der wilde Mondlinge leben.</p><p><b>Fang sie</b>, zieh sie groß und kämpft gemeinsam gegen die Horden.<br><b>Bestell dein Feld</b> – deine Ernte füttert dich und dein Team.</p>${btn('Los geht’s', () => { close(); chooseStarter(); }, 'wide go')}${restoreLink(intro)}`, true);
   if (isNew) intro();
   else if (!S.team.length) chooseStarter();
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });

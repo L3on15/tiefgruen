@@ -19,13 +19,19 @@ export function openBattle({ S, B, sound, pic, badge, cropPic, onEnd }) {
   function send(side, f) {
     const mon = q(`.mon.${side}`), size = (side === 'mine' ? 150 : 112) * (M.SPECIES[f.id].legend ? 1.3 : 1);
     mon.className = `mon ${side} enter`; mon.innerHTML = pic('m_' + look(f), ...(side === 'mine' ? back(look(f)) : [0, 0]), 16, 16, size);
-    q(`.status.${side}`).innerHTML = `<b>${name(f)}${f.shiny ? ' ✨' : ''} <span>Lv. ${f.lvl}</span></b>${badge(f.id)}<span class="hpbar"><i></i></span><small></small>`;
+    q(`.status.${side}`).innerHTML = `<b>${name(f)}${f.shiny ? ' ✨' : ''} <span>Lv. ${f.lvl}</span></b>${badge(f.id)}<em class="chain"></em><span class="hpbar"><i></i></span><small></small>`;
     hp(side, f.shown ?? f.hp, f.max);
   }
   function hp(side, v, max) {
     const box = q(`.status.${side}`), bar = box.querySelector('i');
     bar.style.width = v / max * 100 + '%'; bar.style.background = v > max / 2 ? '#4ac04a' : v > max / 5 ? '#e8b82a' : '#e0483a';
     box.querySelector('small').textContent = side === 'mine' ? `${v} / ${max} KP` : '';
+  }
+  // Kette und Schild unter dem Namen
+  function chains() {
+    for (const [side, f] of [['mine', B.mine[B.a]], ['foe', B.foes[B.b]]]) {
+      const el = q(`.status.${side} .chain`); if (el) el.textContent = (f.chain ? W.ORB[f.chain.el].icon.repeat(f.chain.n) + '○'.repeat(3 - f.chain.n) : '') + (f.shield ? ' 🛡' : '');
+    }
   }
   const anim = (side, c) => { const m = q(`.mon.${side}`); m.classList.remove('enter', 'lunge', 'struck', 'glow', 'faint', 'sucked'); void m.offsetWidth; m.classList.add(c); };
   const say = s => { q('.say').textContent = s; };
@@ -37,6 +43,7 @@ export function openBattle({ S, B, sound, pic, badge, cropPic, onEnd }) {
     busy = true; draw();
     for (const ev of events) {
       if (ev.text) say(ev.text);
+      if (ev.chains) chains();
       if (ev.kind === 'move') {
         sound(SOUND[ev.move], .5);
         if (ev.move === 'guard' || ev.move === 'heal') anim(ev.side, 'glow');
@@ -49,8 +56,8 @@ export function openBattle({ S, B, sound, pic, badge, cropPic, onEnd }) {
         d.classList.add('wiggle'); anim('foe', 'sucked'); sound('water', .5); await wait(1300);
         if (ev.ok) sound('win', .6); else { d.remove(); anim('foe', 'enter'); }
       }
-      if (ev.kind === 'send') send(ev.side, ev.f);
-      await wait(ev.kind === 'move' ? 850 : 750);
+      if (ev.kind === 'send') { send(ev.side, ev.f); chains(); }
+      await wait(ev.kind === 'move' ? 600 : 550);
     }
     if (B.over) { el.hidden = true; el.innerHTML = ''; return onEnd(); }
     busy = false; menu = 'main'; draw();
@@ -59,29 +66,35 @@ export function openBattle({ S, B, sound, pic, badge, cropPic, onEnd }) {
   const act = m => play(W.turn(S, B, m).events);
 
   function draw() {
-    const cmd = q('.cmd'); cmd.replaceChildren(); cmd.classList.toggle('tight', !!B.wild);
+    const cmd = q('.cmd'); cmd.replaceChildren(); cmd.classList.toggle('tight', !!B.wild && menu !== 'main'); cmd.classList.toggle('field', menu === 'main');
     if (busy) return;
     const me = B.mine[B.a], type = M.SPECIES[me.id].type;
     const add = (html, fn, off, cls = '') => { const b = document.createElement('button'); b.innerHTML = html; b.disabled = !!off; b.className = cls; b.onclick = fn; cmd.append(b); };
     const go = m => () => act(m), to = m => () => { menu = m; sound('click', .4); draw(); };
+    chains();
     if (menu === 'main') {
-      say(`Was soll ${name(me)} tun?`);
-      add('⚔ Angriff', to('moves'), false, 'red'); add('🐾 Monster', to('team'), B.mine.filter(p => p.hp).length < 2, 'green');
-      add(`✚ Trank<small>${B.heal ? B.heal + ' übrig' : 'leer'}</small>`, go('heal'), !B.heal, 'yellow'); if (B.wild) add(`◆ Fangen<small>${Math.round(W.chance(B) * 100)} % · ${S.stones} Steine</small>`, to('catch'), false, 'violet');
-      add('➜ Flucht', () => { B.over = B.wild || B.cave ? 'fled' : 'lost'; play([{ text: 'Du bist geflohen.' }]); }, false, B.wild ? 'blue wide2' : 'blue');
+      const foe = B.foes[B.b];
+      say(`${name(me)} (${W.ORB[type].icon}): schnapp dir eine Kugel. Drei gleiche in Folge lösen eine Entfesselung aus.`);
+      const grid = document.createElement('div'); grid.className = 'orbs'; cmd.append(grid);
+      B.field.forEach((el, i) => {
+        const p = W.preview(me, foe, el), steal = foe.chain?.el === el && foe.chain.n === 2;
+        const b2 = document.createElement('button'); b2.className = `eorb ${el}${p.burst ? ' burstready' : ''}`; b2.onclick = go('orb:' + i);
+        b2.innerHTML = `<span>${W.ORB[el].icon}</span><b>${p.dmg * p.hits}${p.eff > 1 ? '▲' : p.eff < 1 ? '▼' : ''}</b><small>${p.burst ? p.name : steal ? 'klauen!' : p.n === 2 ? 'Kette ×2' : p.own ? 'eigen' : W.ORB[el].side}</small>`;
+        grid.append(b2);
+      });
+      const next = document.createElement('p'); next.className = 'next'; next.textContent = 'Als Nächstes: ' + B.next.map(el => W.ORB[el].icon).join(' '); cmd.append(next);
+      const row = document.createElement('div'); row.className = 'extras'; cmd.append(row);
+      const small = (html, fn, off, cls) => { add(html, fn, off, cls); row.append(cmd.lastChild); };
+      small('🐾 Tausch', to('team'), B.mine.filter(p => p.hp).length < 2, 'green');
+      small(`✚ Trank ${B.heal || 0}`, go('heal'), !B.heal, 'yellow');
+      if (B.wild) small(`◆ ${Math.round(W.chance(B) * 100)} %`, to('catch'), false, 'violet');
+      small('➜ Flucht', () => { B.over = B.wild || B.cave ? 'fled' : 'lost'; play([{ text: 'Du bist geflohen.' }]); }, false, 'blue');
     } else if (menu === 'catch') {
       const locked = B.wild.legend && !B.wild.sealed;
       say(locked ? `Eine Legende! Ohne ${W.SEALS[B.wild.legend].name} hält kein Stein sie fest.` : S.stones ? 'Je schwächer es ist, desto eher bleibt es im Stein.' : 'Keine Fangsteine. Bau welche an der Werkbank.');
       add(`Fangstein werfen<small>${locked ? W.SEALS[B.wild.legend].name + ' fehlt' : Math.round(W.chance(B) * 100) + ' % Chance'}</small>`, go('stone'), !S.stones || locked, 'violet wide2');
       for (const k of Object.keys(W.LURE)) if (S.crops[k] > 0) add(`${cropPic(k, 22)} füttern<small>+${Math.round(W.LURE[k] * 100)} % · du hast ${S.crops[k]}</small>`, go('feed:' + k), false, 'green');
       add('← Zurück', to('main'));
-    } else if (menu === 'moves') {
-      say(`Energie ${'◆'.repeat(me.energy)}${'◇'.repeat(3 - me.energy)}`);
-      add('Rempler<small>lädt 1 Energie</small>', go('hit'));
-      const eff = M.effect(type, M.SPECIES[B.foes[B.b].id].type);
-      const special = M.SPECIES[me.id].legend;
-      add(`${special ? '★ ' + special.move : W.ELEMENT[type]}<small>kostet 2 · ${eff > 1 ? 'sehr wirksam' : eff < 1 ? 'schwach' : 'normal'}</small>`, go('element'), me.energy < 2, type);
-      add('Schutz<small>weniger Schaden, +1</small>', go('guard')); add('← Zurück', to('main'));
     } else {
       say('Wen schickst du los?');
       B.mine.forEach((p, i) => add(`${pic('m_' + look(p), 0, 0, 16, 16, 28)} ${name(p)}<small>${p.hp} / ${p.max} KP${i === B.a ? ' · kämpft' : ''}</small>`, go('swap' + i), !p.hp || i === B.a));

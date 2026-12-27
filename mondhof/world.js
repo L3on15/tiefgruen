@@ -47,8 +47,8 @@ const GCOST = { amulett: [{ kraut: 6, fisch: 2 }, { kupfer: 8, fisch: 4 }, { sil
 export const gearCost = (S, k) => GCOST[k][S.gear[k] || 0] || null;
 export function craftGear(S, k) { const c = gearCost(S, k); if (!c || !pay(S, c)) return false; S.gear[k] = (S.gear[k] || 0) + 1; S.stats.crafted++; return true; }
 export const ITEMS = {
-  steine: { name: 'Fangsteine ×3', info: 'zum Fangen wilder Monster', cost: { holz: 3, kraut: 2 }, give: S => S.stones += 3 },
-  kristall: { name: 'Meisterkristall', info: 'ab Stufe 15: letzte Entwicklung eines Monsters', cost: { kupfer: 8, silber: 6, fisch: 4 }, give: S => S.crystals = (S.crystals || 0) + 1 },
+  steine: { name: 'Fangsteine ×3', info: 'zum Fangen wilder Mondlinge', cost: { holz: 3, kraut: 2 }, give: S => S.stones += 3 },
+  kristall: { name: 'Meisterkristall', info: 'ab Stufe 15: letzte Entwicklung eines Mondlings', cost: { kupfer: 8, silber: 6, fisch: 4 }, give: S => S.crystals = (S.crystals || 0) + 1 },
 };
 export function craftItem(S, k) { if (!pay(S, ITEMS[k].cost)) return false; ITEMS[k].give(S); S.stats.crafted++; return true; }
 
@@ -70,6 +70,25 @@ export function rollLegend(S, region, rnd = Math.random) {
   return null;
 }
 
+// ---------- Ausrüstung: jeder Mondling trägt seine eigene ----------
+export const PGEAR = {
+  klaue: { name: 'Klaue', icon: '🗡️', info: l => `+${l * 10} % Angriff` },
+  panzer: { name: 'Panzer', icon: '🛡️', info: l => `+${l * 12} % Leben` },
+  kern: { name: 'Elementkern', icon: '🔮', info: l => `Kugeln seines Elements +${l * 15} %` },
+};
+const PCOST = [{ holz: 10, kraut: 8 }, { holz: 20, stein: 15 }, { stein: 20, kupfer: 20 }, { eis: 20, silber: 20 }, { obsidian: 15, glut: 10 }];
+export const gearLvl = (p, k) => k === 'kern' ? p.gear?.kern?.lvl || 0 : p.gear?.[k] || 0;
+export const pgearCost = (p, k) => PCOST[gearLvl(p, k)] || null;
+export function upgradeGear(S, id, k, el) {
+  const p = S.pets[id], cost = p && pgearCost(p, k);
+  if (!cost || (k === 'kern' && !p.gear?.kern && !['feuer', 'wasser', 'natur'].includes(el)) || !pay(S, cost)) return false;
+  p.gear ||= {};
+  if (k === 'kern') p.gear.kern = { el: p.gear.kern?.el || el, lvl: gearLvl(p, k) + 1 }; else p.gear[k] = gearLvl(p, k) + 1;
+  S.stats.crafted++; return true;
+}
+export const SWAP_COST = { fisch: 5, gold: 100 };
+export function swapKern(S, id, el) { const k = S.pets[id]?.gear?.kern; if (!k || k.el === el || !pay(S, SWAP_COST)) return false; k.el = el; return true; }
+
 // ---------- Haus ----------
 // layer: flat = Teppich unter allem, wall = hängt an der Wand, sonst steht es auf dem Boden
 export const FURN = {
@@ -86,7 +105,7 @@ export const FURN = {
   palme: { name: 'Zimmerpalme', w: 1, h: 2, comfort: 2, cost: { kraut: 6, holz: 3 } },
   fass: { name: 'Tonkrug', w: 1, h: 1, comfort: 1, cost: { holz: 3 } },
   korb: { name: 'Erntekorb', w: 1, h: 1, comfort: 1, cost: { kraut: 3, sonne: 2 } },
-  monsterbett: { name: 'Monsterkissen', w: 2, h: 1, comfort: 3, cost: { kraut: 10, mohn: 3 } },
+  monsterbett: { name: 'Mondlingkissen', w: 2, h: 1, comfort: 3, cost: { kraut: 10, mohn: 3 } },
   staender: { name: 'Waffenständer', w: 2, h: 2, comfort: 3, cost: { kupfer: 6, holz: 6 } },
   aquarium: { name: 'Aquarium', w: 2, h: 1, comfort: 4, cost: { fisch: 6, stein: 4 } },
   glutlampe: { name: 'Glutlampe', w: 1, h: 1, comfort: 5, cost: { glut: 4, obsidian: 6 } },
@@ -160,11 +179,28 @@ export function deliver(S, i) { const o = S.orders[i]; if (!o || !pay(S, { [o.k]
 export function skip(S, i) { if (S.gold < 10) return false; S.gold -= 10; S.orders[i] = newOrder(S); return true; }
 
 // ---------- Arena: rundenweise Kämpfe, endlose Leiter ----------
-export const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1) * (1 + .05 * (p.stars || 0))); return { id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p), energy: 1, guard: false }; };
+export const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1) * (1 + .05 * (p.stars || 0)) * (1 + .12 * (p.gear?.panzer || 0))); return { id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p), kern: p.gear?.kern || null, chain: null, shield: false }; };
+export const ELEMENTS = ['feuer', 'wasser', 'natur'];
+export const ORB = { feuer: { icon: '🔥', name: 'Glut', side: 'kräftig' }, wasser: { icon: '💧', name: 'Flut', side: 'Schild' }, natur: { icon: '🌿', name: 'Ranke', side: 'heilt' } };
+const orb = rnd => ELEMENTS[rnd() * 3 | 0];
+// Fünf Kugeln offen, zwei als Vorschau: beide Seiten bedienen sich daraus
+export const field = (B, rnd = Math.random) => { B.field ||= Array.from({ length: 5 }, () => orb(rnd)); B.next ||= [orb(rnd), orb(rnd)]; return B; };
+const take = (B, i, rnd) => { const el = B.field[i]; B.field[i] = B.next.shift(); B.next.push(orb(rnd)); return el; };
+export const CHAIN = [1, 1.3, 1.6];
+export const BURST = { feuer: 'Feuersturm', wasser: 'Eisfessel', natur: 'Lebensblüte' };
+// Was eine Kugel bewirken würde (ohne Zufall), für Anzeige und Gegner
+export function preview(me, foe, el) {
+  const sp = M.SPECIES[me.id], n = me.chain?.el === el ? me.chain.n + 1 : 1, burst = n >= 3, own = el === sp.type, eff = M.effect(el, M.SPECIES[foe.id].type);
+  const special = burst && own ? sp.legend?.power : null;
+  let mult = .85 * eff * (own ? 1.35 : 1) * CHAIN[Math.min(n, 3) - 1] * (el === 'feuer' ? 1.25 : 1) * (me.kern?.el === el ? 1 + .15 * me.kern.lvl : 1);
+  if (burst) mult *= ({ brand: 2.4, bann: 1.6, doppel: 1.2 }[special] || (el === 'feuer' ? 2 : 1.4));
+  const hits = special === 'doppel' ? 2 : 1, dmg = Math.max(1, Math.round(me.atk * mult * (foe.shield && special !== 'brand' ? .55 : 1)));
+  return { el, n, burst, own, eff, special, hits, dmg, name: burst ? special ? '★ ' + sp.legend.move : BURST[el] : ORB[el].name };
+}
 export function startBattle(S, rnd = Math.random) {
   const floor = S.arena + 1, all = Object.values(M.SPECIES).filter(s => !s.legend), n = Math.min(3, 1 + Math.floor(S.arena / 3));
   const foes = Array.from({ length: n }, (_, i) => { const sp = all[rnd() * all.length | 0]; return fighter(sp.id, { lvl: Math.max(1, Math.round(floor * 1.1 - (n - 1 - i))), master: floor * 1.1 >= 18 }); });
-  return { floor, mine: S.team.map(id => fighter(id, S.pets[id])), foes, a: 0, b: 0, heal: 1, events: [], over: null };
+  return field({ floor, mine: S.team.map(id => fighter(id, S.pets[id])), foes, a: 0, b: 0, heal: 1, events: [], over: null }, rnd);
 }
 // Wilde Begegnung beim Erkunden: ein Gegner, den du fangen oder vertreiben kannst
 const WILD_LVL = [1, 5, 10, 15];
@@ -172,7 +208,7 @@ export const LURE = { sonne: .1, mohn: .15, mond: .2, kristall: .35 };
 export function startWild(S, w, region, rnd = Math.random) {
   const boss = !!M.SPECIES[w.id].legend, lvl = boss ? 7 * (region + 1) : WILD_LVL[region] + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });
   if (boss) { f.max = f.hp = Math.round(f.max * 2.4); f.atk = Math.round(f.atk * 1); }
-  return { wild: { kompass: !!S.upgrades?.kompass, rare: M.SPECIES[w.id].rare, lure: 0, legend: boss ? w.id : null, sealed: boss && !!S.seals[w.id] }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null };
+  return field({ wild: { kompass: !!S.upgrades?.kompass, rare: M.SPECIES[w.id].rare, lure: 0, legend: boss ? w.id : null, sealed: boss && !!S.seals[w.id] }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null }, rnd);
 }
 export const chance = B => B.wild.legend ? B.wild.sealed ? Math.min(.85, .08 + (1 - B.foes[0].hp / B.foes[0].max) * .5 + B.wild.lure) : 0 : Math.min(.95, M.catchChance(B.foes[0], B.wild.rare) + B.wild.lure + (B.wild.kompass ? .15 : 0));
 export function finishWild(S, B) {
@@ -183,26 +219,34 @@ export function finishWild(S, B) {
   }
   return res;
 }
-export const MOVES = { hit: 'Rempler', guard: 'Schutz', heal: 'Heiltrank' };
-export const ELEMENT = { feuer: 'Glutstoß', wasser: 'Wasserstrahl', natur: 'Rankenhieb' };
 const title = (f, foe) => (foe ? 'Gegner-' : '') + M.SPECIES[f.id].names[M.stage(f.lvl)];
-// Jeder Zug hinterlässt Ereignisse, die der Kampfbildschirm nacheinander zeigt
-function act(B, side, me, foe, move, rnd) {
-  const sp = M.SPECIES[me.id], nm = title(me, side === 'foe' && !B.wild);
-  if (me.stun) { me.stun = false; B.events.push({ text: `${nm} ist erstarrt und setzt aus!` }); return; }
-  if (move === 'guard') { me.guard = true; me.energy = Math.min(3, me.energy + 1); B.events.push({ kind: 'move', side, move, text: `${nm} geht in Deckung.` }); return; }
-  const special = move === 'element' ? sp.legend?.power : null, eff = move === 'element' ? M.effect(sp.type, M.SPECIES[foe.id].type) : 1;
-  let mult = 1;
-  if (move === 'element') { me.energy -= 2; mult = ({ brand: 2.4, bann: 1.5, doppel: 1.2 }[special] || 1.8) * eff; } else me.energy = Math.min(3, me.energy + 1);
-  const attack = move === 'element' ? sp.legend?.move || ELEMENT[sp.type] : MOVES.hit;
-  for (let i = 0; i < (special === 'doppel' ? 2 : 1) && foe.hp > 0; i++) {
-    const dmg = Math.max(1, Math.round(me.atk * mult * (.85 + rnd() * .3) * (foe.guard && special !== 'brand' ? .35 : 1)));
-    foe.hp = Math.max(0, foe.hp - dmg); foe.guard = false;
-    B.events.push({ kind: 'move', side, move, type: sp.type, hp: foe.hp, max: foe.max, text: i ? 'Und noch einmal!' : `${nm} setzt ${attack} ein!` });
-    if (special === 'sog') { me.hp = Math.min(me.max, me.hp + Math.round(dmg / 2)); B.events.push({ kind: 'move', side, move: 'heal', hp: me.hp, max: me.max, text: `${nm} saugt Lebenskraft auf.` }); }
+// Eine Kugel verbrauchen; jeder Schritt hinterlässt Ereignisse für den Kampfbildschirm
+function act(B, side, me, foe, el, rnd) {
+  const nm = title(me, side === 'foe' && !B.wild), p = preview(me, foe, el), other = side === 'mine' ? 'foe' : 'mine';
+  me.chain = p.burst ? null : { el, n: p.n };
+  B.events.push({ text: `${nm} greift sich ${ORB[el].icon} ${p.burst ? '– ' + p.name + '!' : p.n === 2 ? '– Kette ×2!' : ''}`, chains: true });
+  for (let i = 0; i < p.hits && foe.hp > 0; i++) {
+    const dmg = Math.max(1, Math.round(p.dmg * (.9 + rnd() * .2)));
+    foe.hp = Math.max(0, foe.hp - dmg); foe.shield = false;
+    B.events.push({ kind: 'move', side, move: p.burst ? 'element' : 'hit', type: el, hp: foe.hp, max: foe.max, text: `${dmg} Schaden${p.eff > 1 ? ' – sehr wirksam!' : p.eff < 1 ? ' – schwach …' : '!'}` });
   }
-  if (special === 'bann' && foe.hp > 0) { foe.stun = true; B.events.push({ text: `${title(foe, side === 'mine' && !B.wild)} erstarrt im Eis!` }); }
-  if (eff !== 1) B.events.push({ text: eff > 1 ? 'Das ist sehr wirksam!' : 'Das ist nicht sehr wirksam …' });
+  const heal = q => { me.hp = Math.min(me.max, me.hp + Math.round(q)); B.events.push({ kind: 'move', side, move: 'heal', hp: me.hp, max: me.max, text: `${nm} heilt sich.` }); };
+  if (el === 'natur' && me.hp < me.max) heal(me.max * (p.burst ? .25 : .08));
+  if (el === 'wasser') { me.shield = true; B.events.push({ kind: 'move', side, move: 'guard', text: `${nm} hüllt sich in einen Schild.` }); }
+  if (p.special === 'sog' && me.hp < me.max) heal(p.dmg / 2);
+  if (p.burst && el === 'wasser' && foe.hp > 0) { foe.stun = true; foe.chain = null; B.events.push({ text: `${title(foe, other === 'foe' && !B.wild)} erstarrt im Eis!`, chains: true }); }
+}
+// Der Gegner wählt: viel Schaden, heilen wenn nötig, und dir die Kette wegschnappen
+function pick(B, foe, mine, rnd) {
+  if (rnd() < (B.wild?.legend ? .1 : B.floor > 4 ? .2 : .45)) return rnd() * 5 | 0;
+  let best = 0, top = -1;
+  B.field.forEach((el, i) => {
+    const p = preview(foe, mine, el);
+    let v = p.dmg * p.hits + (el === 'natur' ? Math.min(foe.max - foe.hp, foe.max * .08) : 0) + (el === 'wasser' ? mine.atk * .3 : 0) + (p.n === 2 ? foe.atk * .4 : 0);
+    if (mine.chain?.el === el && mine.chain.n === 2) v += mine.atk;
+    if (v > top) { top = v; best = i; }
+  });
+  return best;
 }
 // Ein Zug: du wählst, der Gegner antwortet
 export function turn(S, B, move, rnd = Math.random) {
@@ -223,11 +267,16 @@ export function turn(S, B, move, rnd = Math.random) {
     const i = +move.slice(4); if (i === B.a || !B.mine[i]?.hp) return B;
     B.events.push({ text: `Komm zurück, ${title(me)}!` }); B.a = i; B.events.push({ kind: 'send', side: 'mine', f: { ...B.mine[i] }, text: `Los, ${title(B.mine[i])}!` });
   } else if (move === 'heal') { if (!B.heal) return B; B.heal--; me.hp = Math.min(me.max, me.hp + Math.round(me.max * .6)); B.events.push({ kind: 'move', side: 'mine', move, hp: me.hp, max: me.max, text: `${title(me)} trinkt einen Heiltrank.` }); }
-  else if (move === 'element' && me.energy < 2) return B;
-  else act(B, 'mine', me, foe, move, rnd);
+  else if (move.startsWith('orb:')) {
+    const i = +move.slice(4); if (!B.field[i]) return B;
+    act(B, 'mine', me, foe, take(B, i, rnd), rnd);
+  } else return B;
   if (foe.hp > 0) {
-    const mine = B.mine[B.a], strong = M.effect(M.SPECIES[foe.id].type, M.SPECIES[mine.id].type) >= 1;
-    act(B, 'foe', foe, mine, foe.energy >= 2 && strong && rnd() < .75 ? 'element' : rnd() < .18 ? 'guard' : 'hit', rnd);
+    const mine = B.mine[B.a];
+    const reply = () => { if (foe.stun) { foe.stun = false; B.events.push({ text: `${title(foe, !B.wild)} ist erstarrt und setzt aus!` }); } else act(B, 'foe', foe, mine, take(B, pick(B, foe, mine, rnd), rnd), rnd); };
+    reply();
+    // Bist du erstarrt, darf der Gegner noch einmal
+    if (mine.stun && mine.hp) { mine.stun = false; B.events.push({ text: `${title(mine)} ist erstarrt und setzt aus!` }); reply(); mine.stun = false; }
     if (!mine.hp) {
       B.events.push({ kind: 'faint', side: 'mine', text: `${title(mine)} ist erschöpft!` });
       const i = B.mine.findIndex(p => p.hp); if (i < 0) B.over = 'lost'; else { B.a = i; B.events.push({ kind: 'send', side: 'mine', f: { ...B.mine[i] }, text: `Los, ${title(B.mine[i])}!` }); }

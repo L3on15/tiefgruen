@@ -160,3 +160,41 @@ export function claimStory(S, k, rnd = Math.random) {
   const item = XT.drop(S, 7, 1, rnd); if (!item) { S.gold += 1000; return { text: '+1000 Gold' }; }
   return { text: `${item.name} (${XT.RARITY[item.rar].name})` };
 }
+
+// ---------- Aufgaben: Mondlinge, die nicht im Team sind, sammeln nebenher ein wenig (höchstens 8 Stunden) ----------
+export const CAP = 8;
+export const JOBS = {
+  garten: { name: 'Gärtnern', icon: '🌱', fit: ['natur', 'wasser', 'licht'], rate: .7, what: 'Ernte' },
+  mine: { name: 'Bergwerk', icon: '⛏️', fit: ['stein', 'feuer', 'blitz'], rate: 1, what: 'Rohstoffe' },
+  angeln: { name: 'Angeln', icon: '🎣', fit: ['wasser', 'eis'], rate: .7, what: 'Fische' },
+  reise: { name: 'Expedition', icon: '🧭', fit: ['schatten', 'blitz', 'licht'], rate: 12, what: 'Gold und etwas Mondstaub' },
+};
+export const POSTS = 3;
+export const postsOpen = level => Math.min(POSTS, 1 + Math.floor(level / 3));
+// Wer in der Zwischenzeit ins Team kam oder verschenkt wurde, arbeitet nicht mehr
+export const posts = S => (S.posts = (S.posts || []).filter(a => S.pets[a.id] && !S.team.includes(a.id)));
+export function fitness(S, id, job) {
+  const p = S.pets[id];
+  return (JOBS[job].fit.includes(M.SPECIES[id].type) ? 1.6 : 1) * (1 + p.lvl / 50) * (1 + .1 * (p.stars || 0));
+}
+export const stars = f => f >= 2.4 ? 3 : f >= 1.6 ? 2 : 1;
+const HOUR = 3600000;
+export const perHour = (S, a) => JOBS[a.job].rate * fitness(S, a.id, a.job);
+export const ready = (S, a, now = Date.now()) => Math.floor(Math.max(0, Math.min(CAP, (now - a.since) / HOUR)) * perHour(S, a));
+export function assign(S, id, job, level, now = Date.now()) {
+  if (S.team.includes(id) || !S.pets[id] || posts(S).some(a => a.id === id) || S.posts.length >= postsOpen(level)) return false;
+  S.posts.push({ id, job, since: now }); return true;
+}
+export function collect(S, a, rnd = Math.random, now = Date.now()) {
+  const n = ready(S, a, now); if (!n) return null;
+  const hours = (now - a.since) / HOUR; a.since = hours >= CAP ? now : a.since + n / perHour(S, a) * HOUR;
+  const got = {}, add = (name, k) => got[name] = (got[name] || 0) + k;
+  if (a.job === 'reise') { S.gold += n; add('Gold', n); const ore = Math.floor(n / 80 + rnd() * .5); if (ore) { S.ore = (S.ore || 0) + ore; add('Mondstaub', ore); } }
+  else if (a.job === 'angeln') { S.mats.fisch = (S.mats.fisch || 0) + n; add('Fisch', n); }
+  else {
+    const list = a.job === 'garten' ? Object.keys(S.crops).filter((k, i) => i < 2 || S.cleared[i - 1] > 0) : ['holz', 'kraut', 'stein', 'kupfer', 'eis', 'silber', 'obsidian', 'glut'].slice(0, 2 + 2 * [0, 1, 2].filter(i => S.cleared[i] > 0).length);
+    for (let i = 0; i < n; i++) { const k = list[rnd() * list.length | 0]; if (a.job === 'garten') { S.crops[k]++; add(k, 1); } else { S.mats[k] = (S.mats[k] || 0) + 1; add(W.MATS[k].name, 1); } }
+  }
+  return got;
+}
+export function recall(S, id) { const i = posts(S).findIndex(a => a.id === id); if (i < 0) return null; const got = collect(S, S.posts[i]); S.posts.splice(i, 1); return got; }

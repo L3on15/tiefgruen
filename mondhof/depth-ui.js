@@ -2,7 +2,7 @@
 import * as D from './depth.js';
 
 export function initDepth(c) {
-  const { S, open, close, btn, row, refresh, save, hud, sound, toast, banner, coin, mpic, resPic, resName, cropPic, W, M, XT, X, earn, fight } = c;
+  const { playerLevel, S, open, close, btn, row, refresh, save, hud, sound, toast, banner, coin, mpic, resPic, resName, cropPic, W, M, XT, X, earn, fight } = c;
   const item = it => it ? `<p class="good" style="color:${XT.RARITY[it.rar].color}"><b>${XT.RARITY[it.rar].name}: ${it.name}</b>${it.set ? ` · Set ${XT.SETS[it.set].name}` : ''}</p>` : '';
   const tag = e => `<u style="background:${M.TYPES[e].color};color:#1a1018">${M.TYPES[e].name}</u>`;
 
@@ -76,6 +76,27 @@ export function initDepth(c) {
     return told + btn('Zuhören', () => { const r = D.claimStory(S, k); if (r) { save(); hud(); sound('chest'); toast(`Geschenk: ${r.text}`); } again(); }, 'wide go');
   }
 
+  // ---------- Aufgaben ----------
+  let choosing = null;
+  const gotText = got => Object.entries(got).map(([k, n]) => `+${n} ${['sonne', 'mohn', 'mond', 'kristall'].includes(k) ? c.cropName(k) : k}`).join(' · ');
+  const grab = list => { const sum = {}; for (const a of list) for (const [k, n] of Object.entries(D.collect(S, a) || {})) sum[k] = (sum[k] || 0) + n; if (Object.keys(sum).length) { save(); hud(); sound('chest'); toast(gotText(sum)); } refresh(); };
+  const waiting = () => D.posts(S).reduce((n, a) => n + D.ready(S, a), 0);
+  function posts() {
+    choosing = null;
+    open(() => {
+      const list = D.posts(S), max = D.postsOpen(playerLevel());
+      if (choosing) {
+        const J = D.JOBS[choosing], free = Object.keys(S.pets).filter(id => !S.team.includes(id) && !list.some(a => a.id === id)).sort((a, b) => D.fitness(S, b, choosing) - D.fitness(S, a, choosing));
+        return `<h2>${J.icon} ${J.name}</h2><p class="hint">Am besten passen: ${J.fit.map(tag).join(' ')}. Höhere Stufe und Sterne helfen auch.</p>${free.map(id => row(mpic(id, S.pets[id].lvl, 40), `${M.petName(id, S.pets[id].lvl)} ${'⭐'.repeat(D.stars(D.fitness(S, id, choosing)))}`, `${tag(M.SPECIES[id].type)} Stufe ${S.pets[id].lvl} · etwa ${(D.JOBS[choosing].rate * D.fitness(S, id, choosing)).toFixed(1).replace('.', ',')} je Stunde`, btn('Schicken', () => { D.assign(S, id, choosing, playerLevel()); choosing = null; save(); sound('click'); refresh(); }, 'go'))).join('') || '<p>Alle deine Mondlinge sind im Team oder beschäftigt. Fange weitere oder nimm einen aus dem Team.</p>'}${btn('Zurück', () => { choosing = null; refresh(); }, 'wide')}`;
+      }
+      return `<h2>Aufgaben</h2><p class="hint">Mondlinge außerhalb des Teams sammeln nebenher ein wenig, auch wenn das Spiel zu ist. Nach ${D.CAP} Stunden ist Schluss.</p>
+        ${list.map(a => { const J = D.JOBS[a.job], n = D.ready(S, a); return row(mpic(a.id, S.pets[a.id].lvl, 40), `${M.petName(a.id, S.pets[a.id].lvl)} · ${J.icon} ${J.name}`, `${'⭐'.repeat(D.stars(D.fitness(S, a.id, a.job)))} ${J.what} · bereit: ${n}`, `${btn('Abholen', () => grab([a]), 'go', !n)}${btn('Zurückrufen', () => { const got = D.recall(S, a.id); save(); hud(); if (got) toast(gotText(got)); refresh(); }, 'link')}`); }).join('')}
+        ${list.length > 1 ? btn('Alles abholen', () => grab(list), 'wide go', !waiting()) : ''}
+        <p>Plätze: ${list.length}/${max}${max < D.POSTS ? ` · mehr ab Stufe ${max * 3}` : ''}</p>
+        ${list.length < max ? `<div class="grid">${Object.entries(D.JOBS).map(([k, J]) => `<div class="tile"><i class="icon" style="font-size:30px">${J.icon}</i><b>${J.name}</b><small>${J.what}</small>${btn('Mondling wählen', () => { choosing = k; refresh(); }, 'buy')}</div>`).join('')}</div>` : ''}`;
+    });
+  }
+
   const talentLabel = id => { const n = D.openTalents(S.pets[id]); return n ? `Talente (${n} neu)` : 'Talente'; };
-  return { talents, talentLabel, lab, bosses, tower, ship, story, fightEnd };
+  return { posts, waiting, talents, talentLabel, lab, bosses, tower, ship, story, fightEnd };
 }

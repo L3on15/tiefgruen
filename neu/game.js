@@ -414,7 +414,7 @@ function packing(store, cap) {
     + `<h4>Hier gelagert <em>${used}${cap ? ' / ' + cap : ''}</em></h4>${slots(store, k => { R.move(store, k, amount); }, !R.room())}`
     + `<h4>Dein Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h4>${slots(S.bag, k => { R.move(store, k, -amount, cap); })}<p class="hint">Antippen verschiebt ${amount > 99 ? 'den ganzen Stapel' : amount + ' Stück'}.</p>`;
 }
-function sleepNow(home) { close(); const f = $('fade'), [x, z] = here(); f.textContent = `Tag ${S.day + 1}`; f.classList.add('on'); setTimeout(() => { R.sleep(x, z, home); if (denId === null) syncWorld(); else rebuildDen(); refresh(); f.classList.remove('on'); }, 700); }
+function sleepNow(home) { close(); const f = $('fade'), [x, z] = here(); f.textContent = 'Gute Nacht'; f.classList.add('on'); setTimeout(() => { R.sleep(x, z, home); if (denId === null) syncWorld(); else rebuildDen(); refresh(); f.classList.remove('on'); }, 700); }
 const wearList = () => '<h4>Schutz tragen (nur eins)</h4>' + [[null, 'Ohne Schutz'], ...Object.entries(GEAR).filter(([g]) => S.gear[g]).map(([g, G]) => [g, `${G.name} ${S.gear[g]} (gegen ${{ gift: 'Sporen', kalt: 'Kälte', strahlung: 'Strahlung' }[G.zone]})`])].map(([g, n]) => btn(`${S.wear === g ? '✅ ' : ''}${n}`, () => { S.wear = g; })).join('');
 let tab = 'mauer';
 function baseSheet() {
@@ -520,7 +520,7 @@ function hud() {
   const clock = R.evening() ? 'Abend' : S.time > 30 ? 'Mittag' : 'Morgen';
   const where = denId !== null ? 'Im Bunker' : R.bunkerAt(x, z) ? 'Am Bunker' : R.inBase(x, z) ? 'Basis' : ZONES[zone].name;
   const fogNeed = R.evening() ? Math.max(1, Math.floor((R.threat() + 1) / 2)) : 0;
-  const info = `<div class="chip"><b>${clock} ${S.day}</b> ${where}</div><div class="chip map">Karte</div>${denId === null && (!S.base || R.inBase(...here())) ? '<div class="chip map cellar">Keller</div>' : ''}<div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
+  const info = `<div class="chip"><b>${clock}</b> ${where}</div><div class="chip map">Karte</div>${denId === null && (!S.base || R.inBase(...here())) ? '<div class="chip map cellar">Keller</div>' : ''}<div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
   const nav = keller?.open ? ['heim', 'Raus'] : !S.base && denId === null ? ['heim', plan ? 'Abbrechen' : 'Basis'] : denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
   if (h + info + nav === lastHud) return; lastHud = h + info + nav; $('needs').innerHTML = h; $('info').innerHTML = info;
   $('travel').innerHTML = ICON[nav[0]] + `<small>${nav[1]}</small>`;

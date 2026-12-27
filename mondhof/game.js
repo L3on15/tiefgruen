@@ -9,7 +9,7 @@ import * as X from './more.js';
 import { initMore } from './more-ui.js';
 import * as T from './town.js';
 import * as Ar from './areas.js';
-import { cells, drawPath } from './paths.js';
+import { cells, drawPath, walkAround } from './paths.js';
 import { initTown } from './town-ui.js';
 import { encode, decode } from './backup.js';
 import { drawFurn, FLOORS, WALLS } from './furniture.js';
@@ -88,7 +88,7 @@ const PLACES = [
   { id: 'tor', name: 'Tor zur Wildnis', x: 120, y: 32, w: 48, h: 48, sheet: ['House', 29, 20, 3, 3], at: [144, 88] },
   { id: 'stall', name: 'Mondlingstall', x: 16, y: 272, w: 48, h: 48, sheet: ['House', 23, 0, 3, 3], at: [40, 328] },
   { id: 'arena', name: 'Arena', x: 118, y: 352, w: 64, h: 48, sheet: ['House', 12, 0, 4, 3], at: [150, 408] },
-  { id: 'brett', name: 'Aufträge', x: 16, y: 366, w: 48, h: 32, at: [40, 408] },
+  { id: 'brett', name: 'Aufträge', x: 14, y: 352, w: 48, h: 48, sheet: ['House', 26, 0, 3, 3], at: [38, 408] },
   { id: 'hoehle', name: 'Höhle', x: 12, y: 432, w: 64, h: 48, at: [42, 488] },
   { id: 'laden', name: 'Samenhändler', x: 144, y: 288, w: 16, h: 24, at: [130, 328] },
 ];
@@ -102,9 +102,10 @@ const DECOR = (() => { let s = 7; const r = () => (s = s * 16807 % 2147483647) /
   for (let i = out.length - 1; i >= 0; i--) if (out[i][3] > FH - 40 && out[i][2] > 56 && out[i][2] < 108) out.splice(i, 1);
   for (let y = 0; y < FH - 20; y += 24) { out.push([(r() * 2 | 0) * 2, 0, -26 + r() * 6, y]); out.push([(r() * 2 | 0) * 2, 0, FW - 6 + r() * 6, y]); if (r() < .7) { out.push([0, 0, -54, y + 10]); out.push([2, 0, FW + 24, y + 6]); } }
   return out.sort((a, b) => a[3] - b[3]); })();
-const TUFTS = (() => { let s = 99; const r = () => (s = s * 16807 % 2147483647) / 2147483647, kinds = [[0, 11], [1, 11], [3, 11], [6, 11], [3, 10], [4, 10]];
-  const busy = (x, y) => (x > 62 && x < 114) || (y > 160 && y < 264 && x > 14 && x < 170) || PLACES.some(p => x > p.x - 20 && x < p.x + p.w + 6 && y > p.y - 20 && y < p.y + p.h + 18) || (y > 470 && x > 0 && x < 180) || (x > 104 && x < 184 && y > 262 && y < 344);
-  return Array.from({ length: 260 }, () => [kinds[r() * kinds.length | 0], r() * (FW - 16), 20 + r() * (FH - 40)]).filter(([, x, y]) => !busy(x, y)).slice(0, 34); })();
+const TUFTS = (() => { let s = 99; const r = () => (s = s * 16807 % 2147483647) / 2147483647, kinds = [[0, 11], [1, 11], [6, 11]];
+  const boxes = [...PLACES.map(p => [p.x - 8, p.y - 16, p.x + p.w + 8, p.y + p.h + 16]), [118, 418, 184, 490], [62, 0, 114, FH], [14, 160, 182, 268], [0, 470, FW, 700]];
+  const busy = (x, y) => boxes.some(([x0, y0, x1, y1]) => x + 16 > x0 && x < x1 && y + 16 > y0 && y < y1) || [...ROADS].some(k => { const [c, l] = k.split(',').map(Number); return x + 16 > c * 16 && x < c * 16 + 16 && y + 16 > l * 16 && y < l * 16 + 16; });
+  return Array.from({ length: 600 }, () => [kinds[r() * kinds.length | 0], 8 + r() * (FW - 32), 20 + r() * (FH - 50)]).filter(([, x, y]) => !busy(x, y)).filter(([, x, y], i, a) => !a.slice(0, i).some(([, ox, oy]) => Math.hypot(ox - x, oy - y) < 18)).slice(0, 22); })();
 
 function farmCam(FW_ = FW, FH_ = FH) {
   const top = 74 / K * Math.min(devicePixelRatio || 1, 3), bottom = 96 / K * Math.min(devicePixelRatio || 1, 3);
@@ -165,14 +166,12 @@ function drawFarm(dt, now) {
   for (const p of PLACES) things.push([p.y + p.h, () => { if (p.id === 'hoehle') {
     g.drawImage(img.Nature, 17 * 16, 14 * 16, 64, 48, p.x, p.y, 64, 48);
     g.fillStyle = '#141b1b'; for (const [w, y] of [[10, 24], [16, 27], [20, 31], [22, 36]]) g.fillRect(p.x + 30 - w / 2, p.y + y, w, 46 - y);
-  } else if (p.id === 'brett') {
-    g.drawImage(img.House, 22 * 16, 12 * 16, 48, 32, p.x, p.y, 48, 32);
-    for (const [x, y] of [[7, 9], [20, 12], [33, 8]]) { g.fillStyle = '#3a2218'; g.fillRect(p.x + x - 1, p.y + y - 1, 10, 13); g.fillStyle = '#fff3d8'; g.fillRect(p.x + x, p.y + y, 8, 11); g.fillStyle = '#a83248'; g.fillRect(p.x + x + 3, p.y + y + 1, 2, 2); g.fillStyle = '#c8b088'; g.fillRect(p.x + x + 1, p.y + y + 5, 6, 1); g.fillRect(p.x + x + 1, p.y + y + 7, 5, 1); }
   } else if (false) { g.fillStyle = '#3a2218'; g.fillRect(p.x + 3, p.y + 4, 3, 22); g.fillRect(p.x + 22, p.y + 4, 3, 22); g.fillRect(p.x, p.y, 28, 18); g.fillStyle = '#b07848'; g.fillRect(p.x + 1, p.y + 1, 26, 16); g.fillStyle = '#fff3d6'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 3 + i * 8, p.y + 3 + (i % 2) * 2, 6, 9); g.fillStyle = '#c0392b'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 5 + i * 8, p.y + 3 + (i % 2) * 2, 2, 2); } else if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
   S.team.forEach((id, i) => {
     const a = now * .25 + i * 2.1, x = 96 + Math.cos(a) * (46 + i * 14) * (i % 2 ? -1 : 1), y = 130 + Math.sin(a * 1.4) * 22 + i * 6;
     things.push([y + 8, () => { shadow(x, y + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), (Math.sin(a) > 0 ? 2 : 3) * 16, (now * 4 + i | 0) % 4 * 16, 16, 16, x, y); }]);
   });
+  things.push([404, () => { shadow(68, 402, 6); sprite('n_Villager', 0, 0, 16, 16, 68, 396); if ((now * 2 | 0) % 3) text('!', 68, 385, '#ffe27a', 10); }]);
   things.push([hero.y + 8, () => drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t)]);
   things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   // Tor leuchtet
@@ -214,18 +213,21 @@ function hike() {
   if (why) return toast(`Der Weg nach Silberhafen ist noch versperrt. ${why}`);
   town.enter(T.ORDER[0], 'north');
 }
+// Gebäude und Teich sind fest
+const solids = () => [...PLACES, ...homes().filter(h => h.built)].map(p => [p.x + 1, p.y - 8, p.x + p.w - 1, p.y + p.h]).concat([[130, 434, 174, 478]]);
+const go = (x, y, then) => walkAround(walk, hero, solids(), x, y, then);
 function farmTap(x, y) {
-  if (y > FH - 34 && Math.abs(x - 96) < 34) return walk(96, FH - 6, hike);
+  if (y > FH - 34 && Math.abs(x - 96) < 34) return go(96, FH - 6, hike);
   for (let i = 0; i <= Math.min(S.open, R.PLOTS - 1); i++) {
     const p = PLOT(i);
     if (Math.abs(x - p.x) <= 13 && Math.abs(y - p.y) <= 12) {
-      if (i === S.open) return walk(p.x, p.y + 4, () => { if (R.buyPlot(S)) { sound('chest'); burst(p.x, p.y, '#ffe27a', 16); save(); hud(); } else toast(`Ein neues Beet kostet ${R.plotCost(S)} Gold.`); });
-      return walk(p.x, p.y - 2, () => tendPlot(i));
+      if (i === S.open) return go(p.x, p.y + 4, () => { if (R.buyPlot(S)) { sound('chest'); burst(p.x, p.y, '#ffe27a', 16); save(); hud(); } else toast(`Ein neues Beet kostet ${R.plotCost(S)} Gold.`); });
+      return go(p.x, p.y - 2, () => tendPlot(i));
     }
   }
   const place = [...PLACES, ...homes()].find(p => x >= p.x - 6 && x <= p.x + p.w + 6 && y >= p.y - 10 && y <= p.y + p.h + 8);
-  if (place) return walk(...place.at, () => { sound('click'); place.id === 'folk' ? more.person(place.k) : place.id === 'lot' ? more.lot(place.k) : SHEETS[place.id](); });
-  walk(Math.max(8, Math.min(FW - 8, x)), Math.max(48, Math.min(FH - 20, y)));
+  if (place) return go(...place.at, () => { sound('click'); place.id === 'folk' ? more.person(place.k) : place.id === 'lot' ? more.lot(place.k) : SHEETS[place.id](); });
+  go(Math.max(8, Math.min(FW - 8, x)), Math.max(48, Math.min(FH - 20, y)));
 }
 function viewRoom(w, h) {
   const d = cv.width / innerWidth, top = ($('top').getBoundingClientRect().bottom + 8) * d, bottom = ($('modebar').getBoundingClientRect().top - 8) * d;

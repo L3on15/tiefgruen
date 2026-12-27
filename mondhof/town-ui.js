@@ -2,7 +2,7 @@
 import * as R from './rules.js';
 import * as M from './pets.js';
 import * as T from './town.js';
-import { cells, drawPath } from './paths.js';
+import { cells, drawPath, walkAround } from './paths.js';
 
 export const TOWN_W = 12 * 16, TOWN_H = 26 * 16;
 export function initTown(c) {
@@ -75,15 +75,17 @@ export function initTown(c) {
     if (next()) text((blocked ? '⛔ ' : '↓ ') + T.TOWNS[next()].name, 96, TOWN_H - 6, '#ffe27a', 8);
     sky(now);
   }
+  const solids = () => [...HOUSES[id].map(house).map(h => [h.x + 1, h.y - 8, h.x + h.w - 1, h.y + h.h]), ...(T.TOWNS[id].water ? [[20, 348, 60, 388]] : [])];
+  const go = (x, y, then) => walkAround(walk, hero, solids(), x, y, then);
   function tap(x, y) {
-    if (y < 34 && Math.abs(x - 96) < 36) return walk(96, 6, back);
-    if (y > TOWN_H - 34 && Math.abs(x - 96) < 36) return walk(96, next() && T.townLocked(S, next()) ? TOWN_H - 42 : TOWN_H - 6, onward);
+    if (y < 34 && Math.abs(x - 96) < 36) return go(96, 6, back);
+    if (y > TOWN_H - 34 && Math.abs(x - 96) < 36) return go(96, next() && T.townLocked(S, next()) ? TOWN_H - 42 : TOWN_H - 6, onward);
     const [ex, ey] = ELDER[id];
     const hit = Math.abs(x - ex) < 14 && Math.abs(y - ey) < 18 ? { kind: 'elder', at: [ex, ey + 20] } : HOUSES[id].map(house).filter(h => h.name).map(h => ({ ...h, at: [h.x + h.w / 2, h.y + h.h + 10] })).find(h => x >= h.x - 4 && x <= h.x + h.w + 4 && y >= h.y - 8 && y <= h.y + h.h + 6);
     const who = PEOPLE[id].find((_, i) => { const [px, py] = spot(i, last); return Math.hypot(x - px, y - py) < 14; });
     if (who && !hit) { sound('click'); return toast(`„${who[1]}“`); }
-    if (hit) return walk(...hit.at, () => { sound('click'); hit.kind === 'elder' ? elder() : hit.kind === 'job' ? jobCentre() : work(); });
-    walk(Math.max(10, Math.min(TOWN_W - 10, x)), Math.max(48, Math.min(TOWN_H - 20, y)));
+    if (hit) return go(...hit.at, () => { sound('click'); hit.kind === 'elder' ? elder() : hit.kind === 'job' ? jobCentre() : work(); });
+    go(Math.max(10, Math.min(TOWN_W - 10, x)), Math.max(48, Math.min(TOWN_H - 20, y)));
   }
 
   // ---------- Bitte und Meisterwerk ----------

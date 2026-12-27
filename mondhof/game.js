@@ -411,5 +411,6 @@ load().then(() => {
   if (isNew) open(() => `<h2 class="gold">Mondhof</h2><p>Du hast einen alten Hof am Rand der Wildnis geerbt, in der wilde Monster leben.</p><p><b>Fang sie</b>, zieh sie groß und kämpft gemeinsam gegen die Horden.<br><b>Bestell dein Feld</b> – deine Ernte füttert dich und dein Team.</p>${btn('Los geht’s', () => { close(); chooseStarter(); }, 'wide go')}`, true);
   else if (!S.team.length) chooseStarter();
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });
-navigator.serviceWorker?.register('../sw.js').catch(() => {});
+// Alles für unterwegs speichern und einmal Bescheid sagen
+navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (!localStorage.getItem(KEY + '-offline')) { localStorage.setItem(KEY + '-offline', '1'); toast('✓ Gespeichert: Mondhof läuft jetzt auch ohne Internet.'); } }).catch(() => {});
 window.game = { M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };

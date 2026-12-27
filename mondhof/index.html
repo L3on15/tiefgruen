@@ -76,6 +76,26 @@ body.hunting #modebar{display:none}
 .hpbar{display:block;height:10px;background:#3a2218;border-radius:5px;overflow:hidden;margin:3px 0}.hpbar i{display:block;height:100%;background:#e8485a;transition:width .3s}
 .log{min-height:56px;font-size:13px}.moves{display:grid;grid-template-columns:1fr 1fr;gap:8px}.moves button{padding:9px 4px}.moves small{display:block;font-weight:400;font-size:11px}
 body[data-mode=house] #toast,body[data-mode=explore] #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 62px)}
+#battle{position:fixed;inset:0;z-index:7;display:flex;flex-direction:column;background:#241626;padding-bottom:env(safe-area-inset-bottom)}#battle[hidden]{display:none}
+.arena{flex:1;position:relative;overflow:hidden;background:linear-gradient(#8fd2ff 0,#d8f2ff 34%,#b6da6a 34%,#7fae3c 100%)}
+.mon{position:absolute;display:flex;justify-content:center;align-items:flex-end}.mon img{image-rendering:pixelated;position:relative}
+.mon::before{content:'';position:absolute;bottom:-14px;left:-24px;right:-24px;height:40px;border-radius:50%;background:#d9c07a;box-shadow:inset 0 -5px #b0934e}
+.mon.foe{right:44px;top:24%;width:112px;height:112px}.mon.mine{left:36px;bottom:30px;width:150px;height:150px}
+.status{position:absolute;width:190px;background:#fff3d6;color:#3a2218;border:3px solid #3a2218;border-radius:10px;padding:6px 9px;box-shadow:0 3px #0004}
+.status b{display:flex;justify-content:space-between;gap:6px}.status small{display:block;text-align:right;font-size:12px;font-weight:700}
+.status.foe{left:10px;top:calc(env(safe-area-inset-top) + 14px)}.status.mine{right:10px;bottom:22px}
+.say{margin:8px 8px 0;min-height:66px;background:#fff3d6;color:#3a2218;border:3px solid #3a2218;border-radius:10px;padding:10px 12px;font-weight:700;font-size:16px}
+.cmd{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:62px;gap:8px;padding:10px 8px 12px;min-height:154px;align-content:start}
+.cmd button{font-size:16px}.cmd small{display:block;font-weight:400;font-size:11px}.cmd img{vertical-align:middle}
+.cmd .red,.cmd .feuer{background:linear-gradient(#e0603a,#b83a22)}.cmd .green,.cmd .natur{background:linear-gradient(#6ab83a,#43861f)}.cmd .blue,.cmd .wasser{background:linear-gradient(#4a9ad8,#2a6aa8)}.cmd .yellow{background:linear-gradient(#e0a830,#b07a10)}
+.mon.enter img{animation:enter .45s}.mon.lunge.mine img{animation:lungeA .45s}.mon.lunge.foe img{animation:lungeB .45s}.mon.struck img{animation:struck .5s}.mon.glow img{animation:glow .7s}.mon.faint img{animation:faint .6s forwards}
+.burst{position:absolute;inset:0;animation:burst .4s forwards;pointer-events:none}
+@keyframes enter{from{transform:scale(.2);filter:brightness(3)}}
+@keyframes lungeA{50%{transform:translate(46px,-34px)}}@keyframes lungeB{50%{transform:translate(-46px,34px)}}
+@keyframes struck{0%,40%,80%{opacity:.15;transform:translateX(8px)}20%,60%{opacity:1;transform:translateX(-8px)}}
+@keyframes glow{50%{filter:brightness(2.2) drop-shadow(0 0 10px #fff6a0)}}
+@keyframes faint{to{transform:translateY(60px);opacity:0}}
+@keyframes burst{from{opacity:.65}to{opacity:0}}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#f6dfb4;font:400 28px F,serif;z-index:9;background:#1a1220}
 </style>
 </head>
@@ -84,6 +104,7 @@ body[data-mode=house] #toast,body[data-mode=explore] #toast{bottom:auto;top:calc
 <div id="top"><div class="line"><div class="wood" id="gold"></div><div class="wood" id="inv"></div></div><div class="wood" id="quest"></div></div>
 <div id="bottom"><div id="seeds"></div><div class="actions"><button id="home">⌂ Haus</button><button id="go">⚔ Los</button></div></div>
 <div id="modebar"></div>
+<div id="battle" hidden></div>
 <div id="hunt"><div id="xpbar"><i id="xp"></i></div><div id="stats"></div><div id="bossbar" hidden><i id="bosshp"></i></div><button id="pause">❚❚</button></div>
 <button id="catch" hidden></button>
 <div id="flash"></div><div id="banner"></div><div id="toast"></div>

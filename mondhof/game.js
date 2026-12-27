@@ -4,6 +4,7 @@ import { startHunt, BOSS_AT } from './hunt.js';
 import * as M from './pets.js';
 import * as W from './world.js';
 import { initScenes } from './scenes.js';
+import { openBattle } from './battle.js';
 
 const $ = id => document.getElementById(id), KEY = 'mondhof';
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch { /* kaputter Stand */ }
@@ -401,20 +402,11 @@ function meet(w, E) {
 // ---------- Arena ----------
 let battle = null;
 function arenaSheet() {
-  open(() => `<h2>Arena</h2><p>Rundenkämpfe mit deinem Team. Jeder Sieg öffnet die nächste Stufe, alle 5 Stufen gibt es einen Meisterkristall.</p><p class="big">Stufe ${S.arena + 1}</p>
+  open(() => `<h2>Arena</h2><p>Monsterduelle, Zug um Zug: Du wählst einen Angriff, dann ist der Gegner dran. Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</p><p>Jeder Sieg öffnet die nächste Stufe, alle 5 Stufen gibt es einen Meisterkristall.</p><p class="big">Stufe ${S.arena + 1}</p>
     <p class="cost center">${S.team.map(id => `<i>${mpic(id, S.pets[id].lvl, 44)} ${S.pets[id].lvl}</i>`).join('')}</p>
     ${btn('Kämpfen', () => { battle = W.startBattle(S); close(); fightSheet(); }, 'wide go', !S.team.length)}`);
 }
-function fightSheet() {
-  open(() => {
-    const B = battle, me = B.mine[B.a], foe = B.foes[B.b];
-    const card = (f, mine) => `<div class="fighter ${mine ? 'mine' : ''}">${mpic(f.id, f.lvl, 72)}<div><b>${M.petName(f.id, f.lvl, f.master)} ${badge(f.id)}</b><small>Stufe ${f.lvl}</small><span class="hpbar"><i style="width:${f.hp / f.max * 100}%"></i></span><small>${f.hp} / ${f.max} · Energie ${'◆'.repeat(f.energy)}${'◇'.repeat(3 - f.energy)}</small></div></div>`;
-    const go = m => () => { W.turn(S, B, m); sound(m === 'guard' || m === 'heal' ? 'water' : m === 'element' ? 'boom' : 'hit', .5); if (B.over) return endFight(); refresh(); };
-    return `<h3>Stufe ${B.floor} · Gegner ${B.b + 1} von ${B.foes.length}</h3>${card(foe)}${card(me, true)}<p class="log">${B.log.join('<br>')}</p>
-      <div class="moves">${btn('Angriff<small>+1 Energie</small>', go('hit'))}${btn('Elementarschlag<small>2 Energie</small>', go('element'), 'go', me.energy < 2)}${btn('Schutz<small>Schaden −65 %, +1</small>', go('guard'))}${btn(`Heiltrank<small>${B.heal ? '1 übrig' : 'leer'}</small>`, go('heal'), '', !B.heal)}</div>
-      <p class="cost center">${B.mine.map((p, i) => i === B.a ? '' : btn(`${mpic(p.id, p.lvl, 24)} einwechseln`, go('swap' + i), 'feed', !p.hp)).join('')}</p>${btn('Aufgeben', () => { B.over = 'lost'; endFight(); }, 'link')}`;
-  }, true);
-}
+function fightSheet() { openBattle({ S, B: battle, sound, pic, badge, onEnd: endFight }); }
 function endFight() {
   const res = W.finishBattle(S, battle); battle = null; save(); sound(res.won ? 'win' : 'over'); hud();
   open(() => `<h2 class="${res.won ? 'gold' : ''}">${res.won ? 'Sieg!' : 'Niederlage'}</h2><p>Dein Team bekommt ${res.xp} Erfahrung.</p>${res.gold ? `<p class="big">+${res.gold} ${coin()}</p>` : ''}${res.extra ? `<p class="good"><b>${res.extra}</b></p>` : ''}${res.up.filter(u => u.to > u.from).map(u => `<p class="good">${u.evolved ? `<b>${M.SPECIES[u.id].names[0]} entwickelt sich zu ${M.SPECIES[u.id].names[1]}!</b>` : `${M.petName(u.id, u.to)} erreicht Stufe ${u.to}`}</p>`).join('')}${btn('Weiter', () => arenaSheet(), 'wide go')}${btn('Zum Hof', close, 'wide')}`, true);

@@ -100,32 +100,45 @@ const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(
 export function startBattle(S, rnd = Math.random) {
   const floor = S.arena + 1, all = Object.values(M.SPECIES), n = Math.min(3, 1 + Math.floor(S.arena / 3));
   const foes = Array.from({ length: n }, (_, i) => { const sp = all[rnd() * all.length | 0]; return fighter(sp.id, { lvl: Math.max(1, Math.round(floor * 1.1 - (n - 1 - i))), master: floor * 1.1 >= 18 }); });
-  return { floor, mine: S.team.map(id => fighter(id, S.pets[id])), foes, a: 0, b: 0, heal: 1, log: ['Der Kampf beginnt!'], over: null };
+  return { floor, mine: S.team.map(id => fighter(id, S.pets[id])), foes, a: 0, b: 0, heal: 1, events: [], over: null };
 }
-export const MOVES = { hit: 'Angriff', element: 'Elementarschlag', guard: 'Schutz', heal: 'Heiltrank' };
-function act(B, me, foe, move, name, rnd) {
-  const sp = M.SPECIES[me.id];
-  if (move === 'guard') { me.guard = true; me.energy = Math.min(3, me.energy + 1); B.log.push(`${name} geht in Deckung.`); return; }
+export const MOVES = { hit: 'Rempler', guard: 'Schutz', heal: 'Heiltrank' };
+export const ELEMENT = { feuer: 'Glutstoß', wasser: 'Wasserstrahl', natur: 'Rankenhieb' };
+const title = (f, foe) => (foe ? 'Gegner-' : '') + M.SPECIES[f.id].names[M.stage(f.lvl)];
+// Jeder Zug hinterlässt Ereignisse, die der Kampfbildschirm nacheinander zeigt
+function act(B, side, me, foe, move, rnd) {
+  const sp = M.SPECIES[me.id], nm = title(me, side === 'foe');
+  if (move === 'guard') { me.guard = true; me.energy = Math.min(3, me.energy + 1); B.events.push({ kind: 'move', side, move, text: `${nm} geht in Deckung.` }); return; }
   let mult = 1;
   if (move === 'element') { me.energy -= 2; mult = 1.8 * M.effect(sp.type, M.SPECIES[foe.id].type); } else me.energy = Math.min(3, me.energy + 1);
   const dmg = Math.max(1, Math.round(me.atk * mult * (.85 + rnd() * .3) * (foe.guard ? .35 : 1)));
   foe.hp = Math.max(0, foe.hp - dmg); foe.guard = false;
-  B.log.push(`${name}: ${MOVES[move]}, ${dmg} Schaden${move === 'element' && M.effect(sp.type, M.SPECIES[foe.id].type) > 1 ? ' – sehr wirksam!' : ''}`);
+  B.events.push({ kind: 'move', side, move, type: sp.type, hp: foe.hp, max: foe.max, text: `${nm} setzt ${move === 'element' ? ELEMENT[sp.type] : MOVES.hit} ein!` });
+  const eff = move === 'element' ? M.effect(sp.type, M.SPECIES[foe.id].type) : 1;
+  if (eff !== 1) B.events.push({ text: eff > 1 ? 'Das ist sehr wirksam!' : 'Das ist nicht sehr wirksam …' });
 }
 // Ein Zug: du wählst, der Gegner antwortet
 export function turn(S, B, move, rnd = Math.random) {
+  B.events = [];
   if (B.over) return B;
-  const me = B.mine[B.a], foe = B.foes[B.b], nm = M.SPECIES[me.id].names[M.stage(me.lvl)], fn = 'Gegner-' + M.SPECIES[foe.id].names[M.stage(foe.lvl)];
-  B.log = [];
-  if (move.startsWith('swap')) { const i = +move.slice(4); if (i === B.a || !B.mine[i]?.hp) return B; B.a = i; B.log.push('Du wechselst das Monster.'); }
-  else if (move === 'heal') { if (!B.heal) return B; B.heal = 0; me.hp = Math.min(me.max, me.hp + Math.round(me.max * .6)); B.log.push(`${nm} wird geheilt.`); }
+  const me = B.mine[B.a], foe = B.foes[B.b];
+  if (move.startsWith('swap')) {
+    const i = +move.slice(4); if (i === B.a || !B.mine[i]?.hp) return B;
+    B.events.push({ text: `Komm zurück, ${title(me)}!` }); B.a = i; B.events.push({ kind: 'send', side: 'mine', f: { ...B.mine[i] }, text: `Los, ${title(B.mine[i])}!` });
+  } else if (move === 'heal') { if (!B.heal) return B; B.heal = 0; me.hp = Math.min(me.max, me.hp + Math.round(me.max * .6)); B.events.push({ kind: 'move', side: 'mine', move, hp: me.hp, max: me.max, text: `${title(me)} trinkt einen Heiltrank.` }); }
   else if (move === 'element' && me.energy < 2) return B;
-  else act(B, me, foe, move, nm, rnd);
+  else act(B, 'mine', me, foe, move, rnd);
   if (foe.hp > 0) {
     const mine = B.mine[B.a], strong = M.effect(M.SPECIES[foe.id].type, M.SPECIES[mine.id].type) >= 1;
-    act(B, foe, mine, foe.energy >= 2 && strong && rnd() < .75 ? 'element' : rnd() < .18 ? 'guard' : 'hit', fn, rnd);
-    if (!mine.hp) { B.log.push(`${M.SPECIES[mine.id].names[M.stage(mine.lvl)]} ist erschöpft.`); const i = B.mine.findIndex(p => p.hp); if (i < 0) B.over = 'lost'; else B.a = i; }
-  } else { B.log.push(`${fn} ist besiegt!`); if (B.b + 1 < B.foes.length) B.b++; else B.over = 'won'; }
+    act(B, 'foe', foe, mine, foe.energy >= 2 && strong && rnd() < .75 ? 'element' : rnd() < .18 ? 'guard' : 'hit', rnd);
+    if (!mine.hp) {
+      B.events.push({ kind: 'faint', side: 'mine', text: `${title(mine)} ist erschöpft!` });
+      const i = B.mine.findIndex(p => p.hp); if (i < 0) B.over = 'lost'; else { B.a = i; B.events.push({ kind: 'send', side: 'mine', f: { ...B.mine[i] }, text: `Los, ${title(B.mine[i])}!` }); }
+    }
+  } else {
+    B.events.push({ kind: 'faint', side: 'foe', text: `${title(foe, true)} ist besiegt!` });
+    if (B.b + 1 < B.foes.length) { B.b++; B.events.push({ kind: 'send', side: 'foe', f: { ...B.foes[B.b] }, text: `${title(B.foes[B.b], true)} kommt ins Feld!` }); } else B.over = 'won';
+  }
   return B;
 }
 export function finishBattle(S, B) {

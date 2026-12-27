@@ -15,5 +15,5 @@ Postapokalyptisches Bunkerspiel in 3D für eine Person: graben, bauen, anbauen, 
 Fremdcode/Schriften: three.js (MIT, siehe three.LICENSE.txt), Fraunces und Nunito (OFL).
 
 ## Nebelland (Ordner `neu/`)
-Bunker ausbauen, Stadt frei begehen und plündern. Adresse: `…/tiefgruen/neu/`
+Eigene Basis mit Mauer, Außenbunker mit Vorräten, frei begehbare Stadt. Adresse: `…/tiefgruen/neu/`
 - `rules.js` Spielregeln ohne Grafik, `game.js` 3D und Bedienung, `models.json` KayKit-Modelle (siehe Lizenzdatei)

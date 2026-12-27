@@ -120,10 +120,10 @@ export function initScenes(x) {
       .sort((a, b) => (a.f.flat ? 1 : 0) - (b.f.flat ? 1 : 0) || (b.it.y + b.f.h) - (a.it.y + a.f.h))[0];
   }
   function bench() {
-    const r = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(a, b, w, h); };
-    r('#3a2218', 9, OY - 10, 30, 24); r('#8a5a34', 10, OY - 9, 28, 22);
-    r('#d8c8a0', 14, OY - 5, 2, 13); r('#9aa4b0', 12, OY - 6, 6, 4); r('#c8d0d8', 21, OY - 5, 4, 14); r('#6a4428', 21, OY - 7, 4, 4); r('#d8c8a0', 31, OY - 2, 2, 12); r('#9aa4b0', 28, OY - 5, 8, 3);
-    r('#3a2218', 11, OY + 24, 4, 10); r('#3a2218', 33, OY + 24, 4, 10); r('#3a2218', 7, OY + 12, 34, 14); r('#d29a62', 8, OY + 13, 32, 8); r('#8a5a34', 8, OY + 21, 32, 4); r('#9aa4b0', 12, OY + 14, 7, 4); r('#f6dfb4', 24, OY + 15, 10, 3);
+    const at = (n, x, y) => g.drawImage(img[n], Math.round(x), Math.round(y));
+    g.fillStyle = '#6a4028'; g.fillRect(10, OY - 12, 32, 3); // Werkzeugleiste an der Wand
+    at('t_hammer', 11, OY - 11); at('t_pickaxe', 20, OY - 11); at('t_axe', 31, OY - 11);
+    g.drawImage(img.House, 29 * T, 8 * T, 32, 32, 9, OY + 4, 32, 32);
   }
   function outline(it, ok) { const f = W.FURN[it.k], [x, y] = pos(it); g.fillStyle = ok ? '#ffe27a40' : '#ff404060'; g.fillRect(x, y, f.w * T, f.h * T); g.strokeStyle = ok ? '#ffe27a' : '#ff5a4a'; g.lineWidth = 1.5; g.strokeRect(x, y, f.w * T, f.h * T); }
   function drawHouse(dt, now) {

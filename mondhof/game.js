@@ -23,7 +23,7 @@ let scene; // Welten und Haus
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 // ---------- Bilder ----------
-const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'Water', 'Ruins', 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
+const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'Water', 'Ruins', 't_hammer', 't_pickaxe', 't_axe', 't_sword', 't_heart', 't_scroll', 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
 const img = {}, white = {};
 const load = () => Promise.all(NAMES.map(n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(img[n] = i); i.onerror = () => no(n); i.src = `a/${n}.png`; })));
 const flashImg = n => white[n] ||= (() => { const c = document.createElement('canvas'), i = img[n]; c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c; })();
@@ -457,21 +457,28 @@ $('modebar').addEventListener('click', e => {
   if (m === 'info') SHEETS.info();
 });
 let benchTab = 'werk';
+let stallTab = 'team', stallPick = null;
+const GEAR_PIC = { amulett: 't_sword', weste: 't_heart', schuhe: 't_scroll' };
+const item = (n, size = 40) => `<img class="item" src="${img[n].src}" style="height:${size}px">`;
+// Eine Karte: Bild, Name, Wirkung, Kosten, Knopf. Was du bauen kannst, steht oben und leuchtet grün
+const tile_ = (icon, name, info, cost, action) => ({ can: !!cost && W.can(S, cost) && !!action, html: `<div class="tile ${cost && W.can(S, cost) && action ? 'can' : ''}"><i class="icon">${icon}</i><b>${name}</b><small>${info}</small>${cost ? need(cost) : ''}${action || ''}</div>` });
+const grid = list => `<div class="grid">${list.sort((a, b) => b.can - a.can).map(t => t.html).join('')}</div>`;
 function workbench() {
   open(() => {
     const tabs = [['werk', 'Ausrüstung'], ['moebel', 'Möbel'], ['haus', 'Ausbau'], ['sage', '★ Legenden']];
     let h = `<h2>Werkbank</h2><div class="tabs">${tabs.map(([k, n]) => btn(n, () => { benchTab = k; refresh(); }, benchTab === k ? 'on' : '')).join('')}</div>`;
     const after = ok => { done(ok); houseBar(); };
+    const build = (cost, fn) => btn('Bauen', () => after(fn()), 'buy', !W.can(S, cost));
     if (benchTab === 'werk') {
-      const tc = W.toolCost(S);
-      h += row(pic('pickaxe', 0, 0, 11, 13, 30), tc ? W.TOOLS[S.tool + 1] : W.TOOLS[S.tool], tc ? `öffnet die Rohstoffe des nächsten Gebiets ${need(tc)}` : 'Bestes Werkzeug', tc ? btn('Bauen', () => after(W.craftTool(S)), 'buy', !W.can(S, tc)) : '');
-      h += Object.entries(W.GEAR).map(([k, x]) => { const c = W.gearCost(S, k); return row(`<span class="orb" style="background:${x.color}">${x.icon}</span>`, `${x.name} <u>${S.gear[k] || 0}</u>`, `${x.info}${c ? need(c) : ''}`, c ? btn('Bauen', () => after(W.craftGear(S, k)), 'buy', !W.can(S, c)) : ''); }).join('');
-      h += Object.entries(W.ITEMS).map(([k, x]) => row('<span class="orb">◆</span>', `${x.name} <u>${k === 'steine' ? S.stones : S.crystals}</u>`, `${x.info}${need(x.cost)}`, btn('Bauen', () => after(W.craftItem(S, k)), 'buy', !W.can(S, x.cost)))).join('');
+      const tc = W.toolCost(S), list = [tile_(item('t_pickaxe'), tc ? W.TOOLS[S.tool + 1] : W.TOOLS[S.tool], tc ? 'für die nächste Welt' : 'Bestes Werkzeug', tc, tc && build(tc, () => W.craftTool(S)))];
+      for (const [k, x] of Object.entries(W.GEAR)) { const c = W.gearCost(S, k); list.push(tile_(GEAR_PIC[k] ? item(GEAR_PIC[k]) : `<span class="orb" style="background:${x.color}">${x.icon}</span>`, `${x.name} <u>${S.gear[k] || 0}</u>`, x.info, c, c && build(c, () => W.craftGear(S, k)))); }
+      for (const [k, x] of Object.entries(W.ITEMS)) list.push(tile_(pic('Nature', (k === 'steine' ? 1 : 2) * 16, (k === 'steine' ? 15 : 14) * 16, 16, 16, 40), `${x.name} <u>${k === 'steine' ? S.stones : S.crystals}</u>`, x.info, x.cost, build(x.cost, () => W.craftItem(S, k))));
+      h += grid(list);
     }
-    if (benchTab === 'sage') h += '<p>Legenden zeigen sich ganz selten, während du in ihrer Welt Rohstoffe abbaust. Mit dem passenden Siegel öfter, und nur damit kannst du sie fangen.</p>' + Object.entries(W.SEALS).map(([id, s]) => { const sp = M.SPECIES[id], got = S.pets[id], open = W.sealOpen(S, id), world = R.REGIONS[sp.region];
-      return row(mpic(id, 1, 48, !got), `${got || S.seals[id] ? sp.names[0] : '???'} ${badge(id)}`, `${world.name} · ★ ${sp.legend.move}: ${sp.legend.info}${got ? '<br><b>Gefangen!</b>' : S.seals[id] ? `<br><b>${s.name} dabei – geh sammeln!</b>` : open ? need(s.cost) : `<br>Besiege zuerst den Boss dieser Welt.`}`, got || S.seals[id] || !open ? '' : btn(`${s.name}<br>bauen`, () => after(W.craftSeal(S, id)), 'buy', !W.can(S, s.cost))); }).join('');
-    if (benchTab === 'moebel') h += Object.entries(W.FURN).filter(([, f]) => f.cost).map(([k, f]) => row(furnPic(k, 36), `${f.name}${S.furn[k] ? ` <u>${S.furn[k]}</u>` : ''}`, `Gemütlichkeit +${f.comfort}${need(f.cost)}`, btn('Bauen', () => after(W.craftFurn(S, k)), 'buy', !W.can(S, f.cost)))).join('');
-    if (benchTab === 'haus') { const n = W.ROOMS[S.room.size + 1]; h += n ? row('<span class="orb">⌂</span>', 'Haus vergrößern', `auf ${n.w} × ${n.h} Felder ${need(n.cost)}`, btn('Bauen', () => after(W.grow(S)), 'buy', !W.can(S, n.cost))) : '<p>Dein Haus hat die volle Größe.</p>'; h += `<p>Je 5 Punkte Gemütlichkeit: +8 Leben und +3 % Gold auf der Jagd.</p>`; }
+    if (benchTab === 'sage') h += '<p>Legenden zeigen sich ganz selten, während du in ihrer Welt Rohstoffe abbaust. Mit dem passenden Siegel öfter, und nur damit kannst du sie fangen.</p>' + grid(Object.entries(W.SEALS).map(([id, s]) => { const sp = M.SPECIES[id], got = S.pets[id], open = W.sealOpen(S, id), world = R.REGIONS[sp.region], ask = !got && !S.seals[id] && open;
+      return tile_(mpic(id, 1, 48, !got), got || S.seals[id] ? sp.names[0] : '???', `${world.name} ${badge(id)}<br>★ ${sp.legend.move}<br>${got ? '<b>Gefangen!</b>' : S.seals[id] ? `<b>${s.name} dabei – geh sammeln!</b>` : open ? '' : 'Erst den Boss besiegen.'}`, ask ? s.cost : null, ask && build(s.cost, () => W.craftSeal(S, id))); }));
+    if (benchTab === 'moebel') h += grid(Object.entries(W.FURN).filter(([, f]) => f.cost).map(([k, f]) => tile_(furnPic(k, 40), `${f.name}${S.furn[k] ? ` <u>${S.furn[k]}</u>` : ''}`, `Gemütlichkeit +${f.comfort}`, f.cost, build(f.cost, () => W.craftFurn(S, k)))));
+    if (benchTab === 'haus') { const n = W.ROOMS[S.room.size + 1]; h += n ? grid([tile_(pic('House', 0, 0, 64, 48, 48), 'Haus vergrößern', `auf ${n.w} × ${n.h} Felder`, n.cost, build(n.cost, () => W.grow(S)))]) : '<p>Dein Haus hat die volle Größe.</p>'; h += `<p>Je 5 Punkte Gemütlichkeit: +8 Leben und +3 % Gold auf der Jagd.</p>`; }
     return h;
   });
 }
@@ -568,25 +575,37 @@ const SHEETS = {
     }).join('')}${p.gear?.kern ? `<h3>Kern umfärben</h3><p class="cost center">${need(W.SWAP_COST)}</p><div class="doors">${W.ELEMENTS.filter(e => e !== p.gear.kern.el).map(e => btn(W.ORB[e].icon, () => { if (W.swapKern(S, id, e)) { save(); hud(); sound('water'); } refresh(); }, '', !W.can(S, W.SWAP_COST))).join('')}</div>` : ''}${btn('Zurück zum Stall', SHEETS.stall, 'wide')}`;
   }),
   stall: () => open(() => {
-    const own = Object.keys(S.pets), crops = Object.keys(R.CROPS).filter(k => S.crops[k] > 0);
-    const card = id => { const p = S.pets[id], inTeam = S.team.includes(id), sp = M.SPECIES[id];
-      return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${'★'.repeat(p.stars || 0)} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}</small><small>${Object.entries(W.PGEAR).map(([k, g_]) => `${g_.icon}${W.gearLvl(p, k)}`).join(' · ')}${p.gear?.kern ? ' ' + W.ORB[p.gear.kern.el].icon : ''}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.master ? '' : ` · Meister ab ${M.MASTER} mit Kristall`}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div><span class="stack">${btn('Ausrüsten', () => SHEETS.ausruestung(id), 'buy')}${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern<br>◆ ${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</span></div>`; };
-    return `<h2>Mondlingstall</h2><p>Team: ${S.team.length} / ${M.slots(S)}${M.slots(S) < 3 ? ' – weitere Plätze durch Bosssiege' : ''}<br><small>Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</small></p>
-      ${[...S.team, ...own.filter(i => !S.team.includes(i))].map(card).join('')}
-      ${btn(S.egg ? (S.egg.left > 0 ? `🥚 Nest (noch ${S.egg.left})` : '🥚 Das Ei wackelt!') : '🥚 Nest: Mondlinge züchten', () => more.nest(), 'wide go')}
-      <h3>Mondlingbuch ${own.length} / ${Object.keys(M.SPECIES).length}</h3><div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : (sp.legend ? '★ ' : '') + R.REGIONS[sp.region].name}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
+    const own = Object.keys(S.pets), crops = Object.keys(R.CROPS).filter(k => S.crops[k] > 0), sorted = [...S.team, ...own.filter(i => !S.team.includes(i)).sort((a, b) => M.power(b, S.pets[b]) - M.power(a, S.pets[a]))];
+    if (!S.pets[stallPick]) stallPick = sorted[0];
+    const tabs = `<div class="tabs">${[['team', 'Meine Mondlinge'], ['buch', `Buch ${own.length}/${Object.keys(M.SPECIES).length}`]].map(([k, n]) => btn(n, () => { stallTab = k; refresh(); }, stallTab === k ? 'on' : '')).join('')}${btn(S.egg ? (S.egg.left > 0 ? `🥚 Nest (${S.egg.left})` : '🥚 Schlüpft!') : '🥚 Nest', () => more.nest())}</div>`;
+    if (stallTab === 'buch') return `<h2>Mondlingstall</h2>${tabs}<div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : (sp.legend ? '★ ' : '') + (sp.area ? 'Entdeckung' : R.REGIONS[sp.region].name)}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
+    let detail = '';
+    if (stallPick) {
+      const id = stallPick, p = S.pets[id], inTeam = S.team.includes(id), sp = M.SPECIES[id];
+      detail = `<div class="detail"><div class="head">${mpic(id, p.lvl, 72)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${'★'.repeat(p.stars || 0)}</b><span>${badge(id)} ${M.STYLES[sp.style]}</span><small>${p.lvl < M.EVOLVE ? `entwickelt sich bei Stufe ${M.EVOLVE}` : p.master ? 'Meister' : `Meister ab Stufe ${M.MASTER} mit Kristall`}</small></div></div>
+        <div class="stats"><span>Stufe<b>${p.lvl}</b></span><span>Stärke<b>${M.power(id, p)}</b></span>${Object.entries(W.PGEAR).map(([k, g_]) => `<span>${g_.icon}<b>${W.gearLvl(p, k)}</b></span>`).join('')}</div>
+        <span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span>
+        <div class="acts">${btn(inTeam ? '✓ Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${btn('Ausrüsten', () => SHEETS.ausruestung(id), 'buy')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern ◆${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</div>
+        <div class="acts">${crops.length ? crops.map(k => btn(`${cropPic(k, 20)} füttern (${S.crops[k]})`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('') : '<small>Zum Füttern brauchst du Ernte vom Feld.</small>'}</div></div>`;
+    }
+    return `<h2>Mondlingstall</h2>${tabs}${detail}<p class="hint">Team ${S.team.length}/${M.slots(S)} · Feuer ▸ Natur ▸ Wasser ▸ Feuer</p>
+      <div class="dex">${sorted.map(id => { const p = S.pets[id]; return `<div class="${id === stallPick ? 'on' : S.team.includes(id) ? 'team' : ''}">${btn(`${mpic(id, p.lvl, 44)}<small>${S.team.includes(id) ? '✓ ' : ''}Stufe ${p.lvl}</small>`, () => { stallPick = id; sound('click', .3); refresh(); }, 'pick')}</div>`; }).join('')}</div>`;
   }),
   bett: () => goHome(),
   info: () => open(() => `<h2>Dein Haus</h2><p>Tag ${S.day} · ${S.stats.kills} Gegner besiegt · ${S.stats.bosses} Bosse</p>
     <h3>Vorräte</h3>${Object.entries(R.CROPS).map(([k, c]) => row(cropPic(k, 30), c.name, `Saat: ${S.seeds[k]}`, `<em>${S.crops[k]}</em>`)).join('')}
     ${btn(muted ? '🔇 Ton ist aus' : '🔊 Ton ist an', () => { muted = !muted; localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); tune(musicName); refresh(); }, 'wide')}`),
-  kueche: () => open(() => `<h2>Küche</h2><h3>Gerichte für die nächste Jagd</h3>${S.meal ? `<p class="good">Gegessen wird: <b>${R.MEALS[S.meal].name}</b></p>` : ''}
-    ${Object.entries(R.MEALS).map(([k, m]) => row(pic(m.icon), m.name, `${m.info}<span class="cost">${costs(m.cost)}</span>`, btn('Kochen', () => done(R.cook(S, k)), 'buy', !!S.meal || !R.can(S, m.cost)))).join('')}
-    <h3>Tränke – wirken für immer</h3>${Object.entries(R.ELIXIRS).map(([k, x]) => row(pic('i_Honey'), `${x.name} <u>${S.elixir[k]}</u>`, `${x.info}<span class="cost">${costs(x.cost(S.elixir[k]))}</span>`, btn('Brauen', () => done(R.brew(S, k)), 'buy', !R.can(S, x.cost(S.elixir[k]))))).join('')}`),
-  schmiede: () => open(() => `<h2>Schmiede</h2><p>Wähle deine Startwaffe. Freigeschaltete Waffen tauchen auch beim Stufenaufstieg auf.</p>${Object.entries(R.WEAPONS).map(([k, w]) => {
+  kueche: () => open(() => {
+    const dish = (icon, name, info, cost, label, off, fn) => tile_(icon, name, info, null, `<span class="cost">${costs(cost)}</span>` + btn(label, fn, 'buy', off));
+    const meals = Object.entries(R.MEALS).map(([k, m]) => ({ ...dish(pic(m.icon, 0, 0, 16, 16, 40), m.name, m.info, m.cost, 'Kochen', !!S.meal || !R.can(S, m.cost), () => done(R.cook(S, k))), can: !S.meal && R.can(S, m.cost) }));
+    const drinks = Object.entries(R.ELIXIRS).map(([k, x]) => ({ ...dish(pic('i_Honey', 0, 0, 16, 16, 40), `${x.name} <u>${S.elixir[k]}</u>`, x.info, x.cost(S.elixir[k]), 'Brauen', !R.can(S, x.cost(S.elixir[k])), () => done(R.brew(S, k))), can: R.can(S, x.cost(S.elixir[k])) }));
+    const cards = l => grid(l.map(t => ({ ...t, html: t.can ? t.html.replace('class="tile ', 'class="tile can ') : t.html })));
+    return `<h2>Küche</h2><h3>Gerichte für die nächste Jagd</h3>${S.meal ? `<p class="good">Gegessen wird: <b>${R.MEALS[S.meal].name}</b></p>` : ''}${cards(meals)}<h3>Tränke – wirken für immer</h3>${cards(drinks)}`;
+  }),
+  schmiede: () => open(() => `<h2>Schmiede</h2><p>Deine Startwaffe leuchtet grün.</p><div class="grid">${Object.entries(R.WEAPONS).map(([k, w]) => {
     const l = S.weapons[k], c = l ? R.levelCost(l) : w.unlock;
-    return `<div class="row ${S.weapon === k ? 'on' : ''}">${wpic(k)}<div><b>${w.name} ${l ? `<u>${l}</u>` : ''}</b><small>${w.info}${l ? ' · +12 % je Stufe' : ''}</small>${l && S.weapon !== k ? btn('Als Startwaffe', () => { S.weapon = k; done(true); }, 'link') : ''}</div>${btn(`${l ? 'Stärken' : 'Freischalten'}<br>${c} ${coin()}`, () => done(R.buyWeapon(S, k)), 'buy', S.gold < c)}</div>`;
-  }).join('')}`),
+    return `<div class="tile ${S.weapon === k ? 'can' : ''}"><i class="icon">${wpic(k)}</i><b>${w.name}${l ? ` <u>${l}</u>` : ''}</b><small>${w.info}${l ? ' · +12 % je Stufe' : ''}</small>${l && S.weapon !== k ? btn('Als Startwaffe', () => { S.weapon = k; done(true); }, 'link') : ''}${btn(`${l ? 'Stärken' : 'Freischalten'} ${c} ${coin()}`, () => done(R.buyWeapon(S, k)), 'buy', S.gold < c)}</div>`;
+  }).join('')}</div>`),
   laden: () => open(() => `<h2>Samenhändler</h2><p>„Frisch gesammelt!“ Die gewählte Saat wird als nächstes gesät.</p>${row('<span class="orb">◆</span>', 'Fangsteine ×5', `du hast ${S.stones}`, btn(`Kaufen<br>40 ${coin()}`, () => { const ok = S.gold >= 40; if (ok) { S.gold -= 40; S.stones += 5; } done(ok); }, 'buy', S.gold < 40))}${Object.entries(R.CROPS).map(([k, c]) => { const ok = R.seedOpen(S, k); return `<div class="row ${S.seed === k ? 'on' : ''}">${cropPic(k, 30)}<div><b>${ok ? c.name : '🔒 ' + c.name}</b><small>${ok ? `reift nach ${c.days} Jagd${c.days > 1 ? 'en' : ''} · du hast ${S.seeds[k]}` : `Besiege den Boss im ${R.REGIONS[c.region - 1].name}`}</small>${ok && S.seed !== k ? btn('Diese säen', () => { S.seed = k; done(true); }, 'link') : ''}</div>${btn(`Kaufen<br>${c.price} ${coin()}`, () => done(R.buySeed(S, k)), 'buy', !ok || S.gold < c.price)}</div>`; }).join('')}`),
   tor: () => open(() => `<h2>Tor zur Wildnis</h2><p>${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>.` : 'Tipp: In der Küche kannst du dich vorher stärken.'} Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b>.</p><div class="pair">${btn('🧭 Entdeckungen', areaSheet, 'buy go')}${btn('📖 Expeditionsbuch', bookSheet, 'buy')}</div>${R.REGIONS.map((r, i) => {
     const ok = R.regionOpen(S, i), n = 'b_' + r.boss, s = img[n].height;

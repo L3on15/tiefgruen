@@ -1,6 +1,6 @@
 // Offline spielbar: erst Netz (damit Updates ankommen), sonst Zwischenspeicher.
 // Jede geladene Datei wird beim ersten Besuch mitgespeichert.
-const C = 'tiefgruen-v6';
+const C = 'tiefgruen-v7';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('tiefgruen') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

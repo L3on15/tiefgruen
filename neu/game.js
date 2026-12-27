@@ -127,15 +127,30 @@ function paintGround(g, seed) {
   const lines = []; for (const v of [-48, -16, 16, 48]) lines.push([v, -58, v, 58], [-58, v, 58, v]); lines.push([16, -HALF, 16, -55], [-16, 55, -16, HALF], [-HALF, -16, -55, -16], [55, 16, LAKE.x - LAKE.a - 4, 16]);
   for (const l of lines) { road(...l, 8.6, '#9d978b'); road(...l, 6.4, '#77736b'); }
   for (const l of lines) { road(...l, 5, '#47484d'); road(...l, .2, '#d9c978', [2, 2]); }
-  g.setLineDash([]); g.lineWidth = .15; g.strokeStyle = '#00000050'; for (let i = 0; i < 700; i++) { let x = (rnd() * 2 - 1) * 70, z = (rnd() * 2 - 1) * 70; g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 4; k++) g.lineTo(x += rnd() * 4 - 2, z += rnd() * 4 - 2); g.stroke(); }
+  g.setLineDash([]);
+}
+let grain;
+function detailed(m) {
+  if (!grain) {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), rnd = seeded(11);
+    g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 5200; i++) { const v = rnd() < .5 ? 40 + rnd() * 60 : 140 + rnd() * 90, x = rnd() * 256, y = rnd() * 256, r = 1 + rnd() * 2.6; g.fillStyle = `rgba(${v},${v},${v},.5)`; for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { g.beginPath(); g.ellipse(x + dx, y + dy, r, r * (.5 + rnd() * .5), rnd() * 3, 0, 7); g.fill(); } }
+    grain = new THREE.CanvasTexture(c); grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.anisotropy = 4;
+  }
+  m.onBeforeCompile = sh => {
+    sh.uniforms.grain = { value: grain };
+    sh.vertexShader = 'varying vec2 vW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = 'uniform sampler2D grain;\nvarying vec2 vW;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= (0.45 + 1.1 * texture2D(grain, vW / 7.0).g) * (0.7 + 0.6 * texture2D(grain, vW / 31.0).g);');
+  };
+  return m;
 }
 function buildGround(seed) {
   const size = (HALF + 10) * 2 / 4;
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), x0 = -HALF - 10 + i * size, z0 = -HALF - 10 + j * size;
-    g.scale(512 / size, 512 / size); g.translate(-x0, -z0); paintGround(g, seed);
+    const c = document.createElement('canvas'); c.width = c.height = 768; const g = c.getContext('2d'), x0 = -HALF - 10 + i * size, z0 = -HALF - 10 + j * size;
+    g.scale(768 / size, 768 / size); g.translate(-x0, -z0); paintGround(g, seed);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: 1 })); m.position.set(x0 + size / 2, 0, z0 + size / 2); m.receiveShadow = true; town.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), detailed(new THREE.MeshStandardMaterial({ map: t, roughness: 1 }))); m.position.set(x0 + size / 2, 0, z0 + size / 2); m.receiveShadow = true; town.add(m);
   }
   mapImage = document.createElement('canvas'); mapImage.width = mapImage.height = 700; const g = mapImage.getContext('2d'); g.scale(700 / (HALF * 2), 700 / (HALF * 2)); g.translate(HALF, HALF); paintGround(g, seed);
 }
@@ -193,11 +208,20 @@ function buildTown() {
   for (let i = 0; i < 420; i++) { const a = rnd() * 6.28, rr = 8 + rnd() * 185, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (room(x, z, .4)) put(chunk(x, z), 'rock', .4 + rnd() * .7, x, z, a); }
   for (let i = 0; i < 90; i++) { const x = (rnd() * 2 - 1) * 56, z = pick([-48, -16, 16, 48]) + pick([-3.6, 3.6]); if (room(x, z, .4)) thing(null, i % 3 ? 'streetlight' : 'bench', i % 3 ? 3.2 : 1.6, x, z, 0); }
   staticBlock = townGrid.block.slice();
-  { // Gras in allen Gebieten
-    const blade = new THREE.ConeGeometry(.07, .42, 4).translate(0, .2, 0), o = new THREE.Object3D(), col = new THREE.Color(), per = new Map();
-    const tone = { stadt: ['#7d8a3c', '#a39a4e'], felder: ['#c2ab4e', '#a3a044'], wald: ['#3f6a30', '#587a34'], see: ['#7a9a48', '#a8a860'], industrie: ['#8a8458', '#a89868'] };
-    for (let n = 0; n < 9000;) { const x = (rnd() * 2 - 1) * HALF, z = (rnd() * 2 - 1) * HALF; if (lakeD(x, z) < 1.1 || (Math.hypot(x, z) < R.CITY && Math.abs(((z - 16) % 32 + 48) % 32 - 16) < 4.6) || (Math.hypot(x, z) < R.CITY && Math.abs(((x - 16) % 32 + 48) % 32 - 16) < 4.6)) continue; const c = chunk(x, z); if (!per.has(c)) per.set(c, []); const zone = zoneAt(x, z); for (let k = 0; k < 4; k++, n++) per.get(c).push([x + (rnd() - .5) * .6, z + (rnd() - .5) * .6, .6 + rnd() * .9, rnd() * 6, tone[zone][rnd() < .5 ? 0 : 1]]); }
-    for (const [c, list] of per) { const m = new THREE.InstancedMesh(blade, mat('#ffffff'), list.length); list.forEach(([x, z, s, a, hue], i) => { o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.set(0, a, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.set(hue)); }); m.receiveShadow = true; c.add(m); }
+  { // Grasbüschel, Blumen und Kiesel in allen Gebieten
+    const tuft = merged(around(7, (i, a) => [CON, i % 2 ? '#d8d8d8' : '#ffffff', Math.cos(a) * .12 * (i % 3), .2 + (i % 3) * .04, Math.sin(a) * .12 * (i % 3), .035, .4 + (i % 3) * .1, .035, Math.sin(a) * .35, 0, -Math.cos(a) * .35]));
+    const bloom = merged(around(4, (i, a) => [[CY, '#5f7a34', Math.cos(a) * .2, .14, Math.sin(a) * .2, .015, .28, .015], [ICO, '#ffffff', Math.cos(a) * .2, .3, Math.sin(a) * .2, .07, .05, .07]]).flat());
+    const stone = merged(around(3, (i, a) => [ICO, '#ffffff', Math.cos(a) * .22, .04, Math.sin(a) * .22, .1 - i * .02, .06, .12 - i * .02, 0, a, 0]));
+    const o = new THREE.Object3D(), col = new THREE.Color();
+    const tone = { stadt: ['#7f8f3a', '#a7a04c', '#6c8034'], felder: ['#c9b150', '#a8a844', '#d8c264'], wald: ['#3f6a30', '#5a8036', '#356028'], see: ['#7d9c48', '#aaac60', '#5f8a44'], industrie: ['#8a8458', '#a89868', '#7a7a50'] };
+    const road = (x, z) => Math.hypot(x, z) < R.CITY && (Math.abs(((z - 16) % 32 + 48) % 32 - 16) < 4.6 || Math.abs(((x - 16) % 32 + 48) % 32 - 16) < 4.6);
+    const sow = (geo, count, patch, spread, size, hue) => { const per = new Map();
+      for (let n = 0; n < count;) { const x = (rnd() * 2 - 1) * HALF, z = (rnd() * 2 - 1) * HALF; if (lakeD(x, z) < 1.1 || road(x, z)) continue; const c = chunk(x, z); if (!per.has(c)) per.set(c, []); const zone = zoneAt(x, z), h = hue(zone); for (let k = 0; k < patch; k++, n++) { const px = x + (rnd() - .5) * spread, pz = z + (rnd() - .5) * spread; if (!road(px, pz) && lakeD(px, pz) > 1.1) per.get(c).push([px, pz, size * (.6 + rnd() * .8), rnd() * 6.28, h]); } }
+      for (const [c, list] of per) { const m = new THREE.InstancedMesh(geo, PAINT, list.length); list.forEach(([x, z, s, a, h], i) => { o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.set(0, a, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.set(h)); }); m.receiveShadow = true; c.add(m); } };
+    const pick3 = a => a[Math.floor(rnd() * a.length)];
+    sow(tuft, 46000, 9, 3.2, 1, z => pick3(tone[z]));
+    sow(bloom, 4200, 6, 2.4, 1, () => pick3(['#f2d24a', '#e9e4d8', '#c78be0', '#e8784a']));
+    sow(stone, 5000, 2, 1.5, 1, () => pick3(['#a9a398', '#8d877c', '#bdb6a8']));
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: 900 }, (_, i) => i % 3 === 1 ? Math.random() * 8 : Math.random() * 30 - 15), 3));
   snow = new THREE.Points(sg, new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, transparent: true, opacity: .8 })); snow.frustumCulled = false; town.add(snow);

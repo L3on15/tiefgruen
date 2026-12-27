@@ -1,8 +1,10 @@
 // Spielregeln ohne Grafik. Zeit vergeht nur beim Schlafen. Was du brauchst, muss dort sein, wo du bist.
 export const KEY = 'basis1';
 export const MAT = { wasser: '💧 Wasser', essen: '🥫 Essen', holz: '🪵 Holz', metall: '🔩 Metall', stoff: '🧵 Stoff', teile: '⚙️ Teile', dreck: '🟤 Trübes Wasser', saat: '🌱 Saat' };
-export const GEAR = { maske: { name: 'Atemschutz', zone: 'gift', icon: '☣️' }, mantel: { name: 'Wärmemantel', zone: 'kalt', icon: '❄️' }, blei: { name: 'Bleiweste', zone: 'strahlung', icon: '☢️' } };
-export const ZONES = { stadt: { name: 'Altstadt', icon: '🏚️' }, gift: { name: 'Chemieviertel', icon: '☣️' }, kalt: { name: 'Frostfelder', icon: '❄️' }, strahlung: { name: 'Sperrgebiet', icon: '☢️' } };
+export const GEAR = { maske: { name: 'Atemschutz', zone: 'gift', icon: '' }, mantel: { name: 'Wärmemantel', zone: 'kalt', icon: '' }, blei: { name: 'Bleiweste', zone: 'strahlung', icon: '' } };
+// Jedes Gebiet: eigene Funde, eigene Gefahr
+export const ZONES = { stadt: { name: 'Altstadt', haz: null }, felder: { name: 'Ackerland', haz: null }, wald: { name: 'Sporenwald', haz: 'gift' }, see: { name: 'Seenland', haz: 'kalt' }, industrie: { name: 'Industriegebiet', haz: 'strahlung' } };
+export const CITY = 62;
 export const TOOLS = ['Bloße Hände', 'Brecheisen', 'Trennschleifer', 'Schneidbrenner', 'Hydraulikspreizer'];
 export const toolName = n => TOOLS[n - 1] || `Spreizer ${n - 4}`;
 export const WALLS = ['Keine Mauer', 'Holzzaun', 'Palisade', 'Blechwall', 'Betonmauer', 'Stahlwall'];
@@ -15,6 +17,12 @@ export const LOOT = {
   haus: { name: 'Verlassenes Haus', tool: 1, time: 1.8, give: { essen: 2, stoff: 3, holz: 4, saat: 1, wasser: 1 } },
   laden: { name: 'Verrammelter Laden', tool: 2, time: 2.2, give: { essen: 5, wasser: 3, stoff: 4, metall: 3, teile: 1 } },
   werkhalle: { name: 'Werkhalle', tool: 3, time: 2.5, give: { metall: 10, teile: 4 } },
+  kiefer: { name: 'Kiefer', tool: 1, time: 1, give: { holz: 8 } }, stapel: { name: 'Holzstapel', tool: 1, time: .7, give: { holz: 12 } },
+  pilze: { name: 'Pilze', tool: 1, time: .4, give: { essen: 2, saat: 1 } }, huette: { name: 'Forsthütte', tool: 2, time: 2, give: { holz: 8, stoff: 4, essen: 3, teile: 1 } },
+  fisch: { name: 'Angelstelle', tool: 1, time: 2.2, give: { essen: 4 } }, ufer: { name: 'Seeufer', tool: 1, time: .6, give: { dreck: 6 } },
+  boot: { name: 'Bootswrack', tool: 2, time: 1.4, give: { stoff: 5, metall: 4, teile: 1 } },
+  fass: { name: 'Fass', tool: 1, time: .6, give: { metall: 3, dreck: 2 } }, fracht: { name: 'Frachtcontainer', tool: 3, time: 2, give: { metall: 9, teile: 5, stoff: 3 } }, solar: { name: 'Solarfeld', tool: 3, time: 1.8, give: { teile: 4, metall: 4 } },
+  acker: { name: 'Wildes Feld', tool: 1, time: .8, give: { essen: 3, saat: 2 } }, brunnen: { name: 'Alter Brunnen', tool: 1, time: 1, give: { wasser: 3 } }, scheune: { name: 'Scheune', tool: 1, time: 1.8, give: { essen: 5, holz: 5, saat: 2, stoff: 2 } },
   tresor: { name: 'Tresorgebäude', tool: 4, time: 3, give: { teile: 9, essen: 5, metall: 10 } },
 };
 // Bauwerke in deiner Basis
@@ -30,12 +38,13 @@ export const NEAR = 9, BUNKER_COST = { holz: 14, metall: 12, stoff: 4 };
 export let S; export const events = [];
 const say = t => events.push(t);
 export function reset(seed = 1 + Math.floor(Math.random() * 1e6)) {
-  S = { v: 1, seed, day: 1, hunger: 85, durst: 85, schutz: 100, tool: 1, sack: 0, gear: {}, wear: null, bag: { holz: 6, wasser: 2, essen: 3 }, base: null, bunkers: [], looted: {}, done: {}, x: 0, z: 2 };
+  S = { v: 1, seed, day: 1, hunger: 85, durst: 85, schutz: 100, tool: 1, sack: 0, gear: {}, wear: null, bag: { holz: 6, wasser: 2, essen: 3 }, map: 2, base: null, bunkers: [], looted: {}, done: {}, x: 0, z: 2 };
 }
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ohne Speichern weiter */ } };
 export function load() { cache = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; } if (S?.v !== 1) { reset(); return false; } migrate(); return true; }
 // Alte quadratische Mauer in einzelne Stücke umwandeln, damit nichts verloren geht
 function migrate() {
+  if (S.map !== 2) { S.map = 2; S.looted = {}; }
   for (const b of S.bunkers) b.furn = b.furn || furniture();
   const b = S.base; if (!b || b.walls) return; b.walls = {};
   if (b.wall) for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) if (Math.max(Math.abs(i), Math.abs(j)) === 5) b.walls[(b.x / 2 + i) + ',' + (b.z / 2 + j)] = { l: b.wall, g: !i || !j };
@@ -88,13 +97,13 @@ export const weak = () => S.durst <= 0 || S.hunger <= 0;
 
 // ---------- Umwelt: wird mit den Tagen feindlicher ----------
 export const threat = (day = S.day) => 1 + Math.floor((day - 1) / 4);
-export const danger = (zone, dist) => zone === 'stadt' ? Math.floor((threat() - 1) / 4) : 1 + Math.max(0, Math.floor((dist - 30) / 18)) + Math.floor((threat() - 1) / 3);
-export const protect = zone => (S.gear[S.wear] && (GEAR[S.wear].zone === zone || zone === 'stadt') ? S.gear[S.wear] : 0);
+export const danger = (zone, dist) => ZONES[zone].haz ? 1 + Math.max(0, Math.floor((dist - CITY) / 45)) + Math.floor((threat() - 1) / 3) : Math.floor((threat() - 1) / 4);
+export const protect = zone => !S.gear[S.wear] ? 0 : !ZONES[zone].haz || GEAR[S.wear].zone === ZONES[zone].haz ? S.gear[S.wear] : 0;
 export const sheltered = (x, z) => !!bunkerAt(x, z) || region().inside.has(cell(x, z));
 export function exposure(zone, x, z, dt) {
   const dist = Math.hypot(x, z), fog = evening(), need = danger(zone, dist) + (fog ? Math.max(1, Math.floor((threat() + 1) / 2)) : 0);
   if (sheltered(x, z) || !need) { S.schutz = Math.min(100, S.schutz + dt * 8); return 0; }
-  const p = fog && zone === 'stadt' ? (S.gear[S.wear] || 0) : protect(zone), rate = p >= need ? .4 : p > 0 && p >= need - 1 ? 2 : zone === 'stadt' ? 2.2 : 9;
+  const gap = need - protect(zone), rate = gap <= 0 ? .4 : gap === 1 ? 2.5 : 8;
   S.schutz = Math.max(0, S.schutz - rate * dt); return rate;
 }
 export function faint() {
@@ -108,9 +117,9 @@ export function loot(id, type, x, z, rand = Math.random) {
   if (S.looted[id]) return false;
   if (S.tool < L.tool) return say(`🔒 Dafür brauchst du: ${toolName(L.tool)}`), false;
   if (!room()) return say('🎒 Rucksack voll. Lade in der Basis oder einem Bunker ab.'), false;
-  const got = [], bonus = 1 + dist / 80 + (S.tool - L.tool) * .15;
+  const got = [], bonus = 1 + dist / 160 + (S.tool - L.tool) * .15;
   for (const [k, v] of Object.entries(L.give)) { const n = Math.min(Math.floor(v * bonus * (.6 + rand() * .8) + rand()), room()); if (n > 0) { S.bag[k] = (S.bag[k] || 0) + n; got.push(`+${n} ${MAT[k]}`); } }
-  if (rand() < .03 + dist / 1500 && room() >= 3) { S.bag.teile = (S.bag.teile || 0) + 3; got.push('🎁 Versteck! +3 ⚙️'); }
+  if (rand() < .03 + dist / 3000 && room() >= 3) { S.bag.teile = (S.bag.teile || 0) + 3; got.push('🎁 Versteck! +3 ⚙️'); }
   S.looted[id] = S.day; spend(1.5); count('loot'); say(got.join('  ') || 'Leer.'); return true;
 }
 

@@ -57,7 +57,7 @@ function findPath(G, ax, az, bx, bz) {
   const push = (f, i) => { heap.push([f, i]); let c = heap.length - 1; while (c) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let p = 0; for (;;) { let c = p * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; p = c; } } return top; };
   const gx = goal % n, gz = Math.floor(goal / n); let best = start, bestH = Infinity, seen = 0;
-  while (heap.length && seen++ < 9000) {
+  while (heap.length && seen++ < 90000) {
     const [, i] = pop(), x = i % n, z = Math.floor(i / n), h = Math.hypot(x - gx, z - gz);
     if (h < bestH) { bestH = h; best = i; }
     if (i === goal) break;
@@ -74,62 +74,147 @@ function findPath(G, ax, az, bx, bz) {
   return path;
 }
 
-// ---------- Stadt ----------
-const HALF = 80, HATCH = [0, 0];
-const zoneAt = (x, z) => Math.hypot(x, z) < 30 ? 'stadt' : Math.abs(x) > Math.abs(z) ? (x > 0 ? 'strahlung' : 'gift') : (z < 0 ? 'kalt' : 'stadt');
-let town, townGrid, things = [], snow, decor = [];
+// ---------- Die Welt: Stadt in der Mitte, vier Gebiete ringsum ----------
+const HALF = 200, LAKE = { x: 135, z: 0, a: 34, b: 52 };
+const zoneAt = (x, z) => Math.hypot(x, z) < R.CITY ? 'stadt' : Math.abs(x) > Math.abs(z) ? (x > 0 ? 'see' : 'wald') : (z > 0 ? 'industrie' : 'felder');
+const lakeD = (x, z) => Math.hypot((x - LAKE.x) / LAKE.a, (z - LAKE.z) / LAKE.b);
+let town, townGrid, things = [], snow, decor = [], chunks = [], mapImage;
 function seeded(seed) { let s = seed % 2147483647 || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; }
-function paintGround(rnd) {
-  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), px = v => (v + HALF + 10) / (HALF * 2 + 20) * 1024, sc = 1024 / (HALF * 2 + 20);
-  const colors = { stadt: '#8d9468', gift: '#8c9a3c', kalt: '#cfd9df', strahlung: '#a08a78' };
-  for (let y = 0; y < 1024; y += 8) for (let x = 0; x < 1024; x += 8) { const wx = x / sc - HALF - 10, wz = y / sc - HALF - 10; g.fillStyle = colors[zoneAt(wx + (rnd() - .5) * 5, wz + (rnd() - .5) * 5)]; g.fillRect(x, y, 8, 8); }
-  for (let i = 0; i < 9000; i++) { g.fillStyle = rnd() < .5 ? '#0000001a' : '#ffffff14'; g.beginPath(); g.arc(rnd() * 1024, rnd() * 1024, 1 + rnd() * 6, 0, 7); g.fill(); }
-  for (let r = -64; r <= 64; r += 32) for (const v of [0, 1]) { // Straßen
-    const at = r + 16, w = (a, b, col, dash) => { g.strokeStyle = col; g.lineWidth = b * sc; g.setLineDash(dash || []); g.beginPath(); v ? (g.moveTo(px(at), 0), g.lineTo(px(at), 1024)) : (g.moveTo(0, px(at)), g.lineTo(1024, px(at))); g.stroke(); };
-    w(0, 8.6, '#9d978b'); w(0, 8.2, '#b3ad9f'); w(0, 6.4, '#77736b'); w(0, 5, '#4a4b4f'); w(0, .18, '#d9c978', [2 * sc, 2 * sc]);
+
+// Eigene Modelle aus einem Stück: ein Zeichenaufruf je Baum, damit auch Wälder flüssig bleiben
+function merged(parts) {
+  const pos = [], nor = [], col = [], c = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (const [geo, color, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0] of parts) {
+    const g = (geo.index ? geo.toNonIndexed() : geo.clone()); m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)); g.applyMatrix4(m); g.computeVertexNormals();
+    c.set(color); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
   }
-  g.setLineDash([]);
-  for (let i = 0; i < 700; i++) { const x = rnd() * 1024, y = rnd() * 1024, r2 = 4 + rnd() * 16, gr = g.createRadialGradient(x, y, 0, x, y, r2); gr.addColorStop(0, rnd() < .6 ? '#3d352555' : '#e8d9a833'); gr.addColorStop(1, '#0000'); g.fillStyle = gr; g.fillRect(x - r2, y - r2, r2 * 2, r2 * 2); }
-  for (let i = 0; i < 260; i++) { g.strokeStyle = '#00000055'; g.lineWidth = 1; let x = rnd() * 1024, y = rnd() * 1024; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) g.lineTo(x += rnd() * 24 - 12, y += rnd() * 24 - 12); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return out;
 }
-function makeBush() { const g = new THREE.Group(), ico = new THREE.IcosahedronGeometry(.5, 0); [[0, .45, 0, 1], [.45, .3, .1, .75], [-.4, .3, -.15, .8], [.05, .3, .42, .65]].forEach(([x, y, z, s], i) => { const m = new THREE.Mesh(ico, mat(i % 2 ? '#56722f' : '#6b8a38', { flatShading: true })); m.position.set(x, y, z); m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; g.add(m); }); for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(ico, mat('#c2423a')); b.position.set(Math.cos(i) * .45, .4 + (i % 3) * .15, Math.sin(i * 1.7) * .45); b.scale.setScalar(.13); g.add(b); } g.userData.size = new THREE.Vector3(1.6, 1.1, 1.4); return g; }
-const PROPS = { box: ['box_A', 1.1], trash: ['trash_A', 1.2], tree: ['dead', 3.4], bush: ['tree', 1.9], dumpster: ['dumpster', 2.2], car: ['car_sedan', 3], hydrant: ['firehydrant', .7] };
+const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 });
+const CON = new THREE.ConeGeometry(1, 1, 7), ICO = new THREE.IcosahedronGeometry(1, 0), CY = new THREE.CylinderGeometry(1, 1, 1, 7), BX = new THREE.BoxGeometry(1, 1, 1);
+const around = (n, f) => Array.from({ length: n }, (_, i) => f(i, i * 6.283 / n));
+const SHAPE = {
+  pine: merged([[CY, '#5a3d26', 0, .6, 0, .18, 1.2, .18], [CON, '#2f5a38', 0, 1.7, 0, 1.15, 1.6, 1.15], [CON, '#3a6b40', 0, 2.6, 0, .9, 1.4, .9, 0, .5, 0], [CON, '#467a48', 0, 3.4, 0, .6, 1.2, .6, 0, 1, 0]]),
+  oak: merged([[CY, '#6b4a2c', 0, .8, 0, .2, 1.6, .2], [ICO, '#5f7f32', 0, 2.1, 0, 1.1, .95, 1.1], [ICO, '#74953c', .5, 2.5, .2, .75, .65, .75], [ICO, '#547330', -.55, 1.9, -.2, .7, .6, .7]]),
+  bush: merged([[ICO, '#6b8a38', 0, .45, 0, .55, .5, .55], [ICO, '#56722f', .45, .3, .1, .4, .36, .4], [ICO, '#56722f', -.4, .3, -.15, .42, .38, .42], ...around(6, (i, a) => [ICO, '#c2423a', Math.cos(a) * .45, .45 + (i % 3) * .13, Math.sin(a) * .45, .08, .08, .08])]),
+  pilze: merged(around(5, (i, a) => [[CY, '#efe4cc', Math.cos(a) * .45, .18, Math.sin(a) * .45, .09, .36, .09], [CON, i % 2 ? '#c8452f' : '#d9872f', Math.cos(a) * .45, .46, Math.sin(a) * .45, .3, .25, .3]]).flat()),
+  stapel: merged([[-.6, .25], [0, .25], [.6, .25], [-.3, .72], [.3, .72], [0, 1.18]].flatMap(([x, y]) => [[CY, '#8a5a34', x, y, 0, .27, 2, .27, Math.PI / 2], [CY, '#d9ab72', x, y, 1.02, .22, .03, .22, Math.PI / 2]])),
+  acker: merged(around(24, i => { const x = (i % 6 - 2.5) * .55, z = (Math.floor(i / 6) - 1.5) * .7; return [[CON, '#c9a43c', x, .45, z, .14, .9, .14], [ICO, '#e6c25a', x, .95, z, .1, .18, .1]]; }).flat()),
+  fass: merged([[CY, '#3f6f62', 0, .6, 0, .45, 1.2, .45], [CY, '#c9902c', 0, .35, 0, .47, .08, .47], [CY, '#c9902c', 0, .85, 0, .47, .08, .47]]),
+  boot: merged([[BX, '#8a3f30', 0, .35, 0, 1.3, .5, 3], [CON, '#8a3f30', 0, .35, 1.85, .65, .9, .25, Math.PI / 2], [BX, '#c9b48a', 0, .65, -.1, 1.05, .12, 2.4], [BX, '#e8ddc4', 0, 1, -.7, .9, .7, .9], [CY, '#5a3d26', 0, 1.5, .5, .07, 1.8, .07, 0, 0, .25]]),
+  fisch: merged([[BX, '#8a6a42', 0, .12, 0, 1.2, .12, 2.4], ...[-.55, .55].flatMap(x => [-1.1, 1.1].map(z => [CY, '#5a3d26', x, .1, z, .1, .5, .1])), [CY, '#c9a36b', .3, 1, .6, .03, 1.9, .03, .7], [CY, '#3f6f8f', -.3, .4, -.5, .25, .45, .25]]),
+  ufer: merged([...around(7, (i, a) => [CY, '#7c8c3a', Math.cos(a) * .5, .4, Math.sin(a) * .4, .05, .8 + (i % 3) * .2, .05]), ...around(4, (i, a) => [CY, '#5a3d26', Math.cos(a) * .5, .95, Math.sin(a) * .4, .09, .28, .09])]),
+  reed: merged(around(9, (i, a) => [CON, '#8c9a44', Math.cos(a) * .3, .4, Math.sin(a) * .3, .06, .8 + (i % 4) * .15, .06])),
+  tank: merged([[CY, '#b9b2a2', 0, 1.6, 0, 1.6, 3.2, 1.6], [CON, '#8a5b3c', 0, 3.7, 0, 1.7, 1, 1.7], [CY, '#8a3f30', 0, 2.2, 0, 1.63, .35, 1.63]]),
+  chimney: merged([[CY, '#8d5340', 0, 3.5, 0, .7, 7, .7], [CY, '#d8d0c0', 0, 6.4, 0, .73, .6, .73], [BX, '#6f665a', 0, .6, 0, 2.4, 1.2, 2.4]]),
+};
+function solidMesh(shape, scale = 1) { const g = new THREE.Group(), m = new THREE.Mesh(SHAPE[shape], PAINT); m.castShadow = m.receiveShadow = true; m.scale.setScalar(scale); g.add(m); SHAPE[shape].computeBoundingBox(); g.userData.size = SHAPE[shape].boundingBox.getSize(new THREE.Vector3()).multiplyScalar(scale); return g; }
+const makeBush = () => solidMesh('bush', 1.2);
+
+// Boden in 16 Kacheln, alles in Metern gezeichnet
+function paintGround(g, seed) {
+  const rnd = seeded(seed + 7), blob = (x, z, r, c) => { const gr = g.createRadialGradient(x, z, 0, x, z, r); gr.addColorStop(0, c); gr.addColorStop(1, c.slice(0, 7) + '00'); g.fillStyle = gr; g.fillRect(x - r, z - r, r * 2, r * 2); };
+  const colors = { stadt: '#8a8c66', felder: '#a89a52', wald: '#56683a', see: '#8d9c72', industrie: '#8f8376' };
+  for (let z = -HALF - 10; z < HALF + 10; z += 2) for (let x = -HALF - 10; x < HALF + 10; x += 2) { g.fillStyle = colors[zoneAt(x + (rnd() - .5) * 7, z + (rnd() - .5) * 7)]; g.fillRect(x, z, 2.05, 2.05); }
+  for (let i = 0; i < 9000; i++) blob((rnd() * 2 - 1) * HALF, (rnd() * 2 - 1) * HALF, 1 + rnd() * 5, rnd() < .6 ? '#3d352540' : '#efe0a830');
+  for (let i = 0; i < 40; i++) { const x = (rnd() * 2 - 1) * 110, z = -70 - rnd() * 125, w = 9 + rnd() * 10, h = 7 + rnd() * 9; if (zoneAt(x, z) !== 'felder') continue; g.fillStyle = rnd() < .5 ? '#8a6a3c' : '#c4a64a'; g.fillRect(x, z, w, h); g.fillStyle = '#00000026'; for (let a = .6; a < w; a += 1.4) g.fillRect(x + a, z, .45, h); }
+  for (let i = 0; i < 260; i++) { const x = (rnd() * 2 - 1) * 150, z = 65 + rnd() * 130; if (zoneAt(x, z) !== 'industrie') continue; g.fillStyle = rnd() < .5 ? '#a8a297' : '#77706a'; g.fillRect(Math.round(x / 6) * 6, Math.round(z / 6) * 6, 5.8, 5.8); }
+  const oval = (k, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(LAKE.x, LAKE.z, LAKE.a * k, LAKE.b * k, 0, 0, 7); g.fill(); };
+  oval(1.13, '#c9b681'); oval(1.04, '#a9976a'); oval(1, '#2f6f86'); oval(.7, '#285d76');
+  const road = (ax, az, bx, bz, w, c, dash) => { g.strokeStyle = c; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); g.moveTo(ax, az); g.lineTo(bx, bz); g.stroke(); };
+  const lines = []; for (const v of [-48, -16, 16, 48]) lines.push([v, -58, v, 58], [-58, v, 58, v]); lines.push([16, -HALF, 16, -55], [-16, 55, -16, HALF], [-HALF, -16, -55, -16], [55, 16, LAKE.x - LAKE.a - 4, 16]);
+  for (const l of lines) { road(...l, 8.6, '#9d978b'); road(...l, 6.4, '#77736b'); }
+  for (const l of lines) { road(...l, 5, '#47484d'); road(...l, .2, '#d9c978', [2, 2]); }
+  g.setLineDash([]); g.lineWidth = .15; g.strokeStyle = '#00000050'; for (let i = 0; i < 700; i++) { let x = (rnd() * 2 - 1) * 70, z = (rnd() * 2 - 1) * 70; g.beginPath(); g.moveTo(x, z); for (let k = 0; k < 4; k++) g.lineTo(x += rnd() * 4 - 2, z += rnd() * 4 - 2); g.stroke(); }
+}
+function buildGround(seed) {
+  const size = (HALF + 10) * 2 / 4;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), x0 = -HALF - 10 + i * size, z0 = -HALF - 10 + j * size;
+    g.scale(512 / size, 512 / size); g.translate(-x0, -z0); paintGround(g, seed);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: 1 })); m.position.set(x0 + size / 2, 0, z0 + size / 2); m.receiveShadow = true; town.add(m);
+  }
+  mapImage = document.createElement('canvas'); mapImage.width = mapImage.height = 700; const g = mapImage.getContext('2d'); g.scale(700 / (HALF * 2), 700 / (HALF * 2)); g.translate(HALF, HALF); paintGround(g, seed);
+}
+const PROPS = { box: ['box_A', 1.1], trash: ['trash_A', 1.2], tree: ['dead', 3.4], bush: ['bush', 1], dumpster: ['dumpster', 2.2], car: ['car_sedan', 3], hydrant: ['firehydrant', .7], brunnen: ['well', 2.2], fracht: ['cargo', 3.6], solar: ['solar', 3] };
+const OWN = { bush: 1.2, kiefer: ['pine', 1.15], stapel: ['stapel', 1], pilze: ['pilze', 1.1], acker: ['acker', 1], fass: ['fass', 1], boot: ['boot', 1.2], fisch: ['fisch', 1.2], ufer: ['ufer', 1.1] };
 function buildTown() {
   const rnd = seeded(S.seed), pick = a => a[Math.floor(rnd() * a.length)];
-  town = makeScene('#c9b79c', '#cfe0f5', '#6a5336', 1.25, 3.3); town.fog = new THREE.Fog('#c9b79c', 34, 75); townGrid = makeGrid(HALF); things = []; decor = [];
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2 + 20, HALF * 2 + 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: paintGround(rnd), roughness: 1 })); ground.receiveShadow = true; town.add(ground);
-  const taken = [[0, 0, 4]], room = (x, z, r) => taken.every(([a, b, c]) => Math.hypot(a - x, b - z) > r + c);
-  const chunks = {}, chunk = (x, z) => { const k = Math.floor(x / 24) + ',' + Math.floor(z / 24); if (!chunks[k]) town.add(chunks[k] = new THREE.Group()); return chunks[k]; };
+  town = makeScene('#c9b79c', '#cfe0f5', '#6a5336', 1.25, 3.3); town.fog = new THREE.Fog('#c9b79c', 34, 75); townGrid = makeGrid(HALF); things = []; decor = []; chunks = [];
+  buildGround(S.seed);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f8fa8', roughness: .12, metalness: .35, transparent: true, opacity: .72 })); water.scale.set(LAKE.a, 1, LAKE.b); water.position.set(LAKE.x, .05, LAKE.z); water.receiveShadow = true; town.add(water);
+  for (let x = LAKE.x - LAKE.a; x <= LAKE.x + LAKE.a; x += .5) for (let z = -LAKE.b; z <= LAKE.b; z += .5) if (lakeD(x, z) < .99) { const i = townGrid.idx(x, z); if (i >= 0) townGrid.block[i] = 1; }
+  const map = new Map(), chunk = (x, z) => { const cx = Math.floor(x / 32), cz = Math.floor(z / 32), k = cx + ',' + cz; let c = map.get(k); if (!c) { c = { g: new THREE.Group(), x: cx * 32 + 16, z: cz * 32 + 16 }; map.set(k, c); chunks.push(c); town.add(c.g); } return c.g; };
+  const taken = new Map(), tkey = (x, z) => Math.floor(x / 12) + ',' + Math.floor(z / 12);
+  const room = (x, z, r) => { if (Math.hypot(x, z) < 4 + r || lakeD(x, z) < 1.08 || Math.abs(x) > HALF - 3 || Math.abs(z) > HALF - 3) return false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [p, q, s] of taken.get(tkey(x + a * 12, z + b * 12)) || []) if (Math.hypot(p - x, q - z) < r + s) return false; return true; };
+  const take = (x, z, r) => { const k = tkey(x, z); if (!taken.has(k)) taken.set(k, []); taken.get(k).push([x, z, r]); };
   const thing = (type, key, size, x, z, rot) => {
-    let g; if (type === 'bush') { g = makeBush(); g.position.set(x, 0, z); g.rotation.y = rot; chunk(x, z).add(g); } else g = put(chunk(x, z), key, size, x, z, rot); const d = g.userData.size, turned = Math.abs(Math.sin(rot)) > .7;
-    const w = type === 'tree' ? .6 : turned ? d.z : d.x, dp = type === 'tree' ? .6 : turned ? d.x : d.z;
-    townGrid.fill(x, z, w, dp); taken.push([x, z, Math.max(w, dp) / 2]);
+    let g; const own = type && OWN[type];
+    if (own) { g = type === 'bush' ? makeBush() : solidMesh(own[0], own[1]); g.position.set(x, 0, z); g.rotation.y = rot; chunk(x, z).add(g); }
+    else g = put(chunk(x, z), key, size, x, z, rot);
+    const d = g.userData.size, turned = Math.abs(Math.sin(rot)) > .7, slim = type === 'tree' || type === 'kiefer';
+    const w = slim ? .7 : turned ? d.z : d.x, dp = slim ? .7 : turned ? d.x : d.z;
+    townGrid.fill(x, z, w, dp); take(x, z, Math.max(w, dp) / 2);
     if (type) things.push({ id: 'l' + things.length, type, x, z, w, d: dp, h: Math.min(d.y, 4), g });
-    return g;
   };
-  // Häuserblöcke entlang der Straßen
-  for (let bx = -64; bx <= 64; bx += 32) for (let bz = -64; bz <= 64; bz += 32) for (const [dx, dz, rot] of [[-7, -7, 0], [7, -7, -Math.PI / 2], [-7, 7, Math.PI / 2], [7, 7, Math.PI]]) {
-    const x = bx + dx, z = bz + dz, dist = Math.hypot(x, z); if (dist < 12 || rnd() < .18 || Math.abs(x) > HALF - 5 || Math.abs(z) > HALF - 5) continue;
-    const type = dist < 34 ? (rnd() < .8 ? 'haus' : 'laden') : dist < 56 ? pick(['haus', 'laden', 'laden', 'werkhalle']) : pick(['laden', 'werkhalle', 'werkhalle', 'tresor']);
-    const key = { haus: pick(['building_A', 'building_B', 'building_C']), laden: pick(['building_D', 'building_E']), werkhalle: pick(['building_F', 'building_G']), tresor: 'building_H' }[type];
-    thing(type, key, 7.5, x, z, rot);
+  // zufällige Plätze in einem Gebiet
+  const scatter = (zone, count, fn, r = 1.2) => { for (let n = 0, tries = 0; n < count && tries < count * 40; tries++) { const x = (rnd() * 2 - 1) * HALF, z = (rnd() * 2 - 1) * HALF; if (zoneAt(x, z) !== zone || !room(x, z, r)) continue; fn(x, z); n++; } };
+  const loot = (zone, type, count, r) => scatter(zone, count, (x, z) => { const [k, s] = PROPS[type] || [null, 0]; const key = type === 'car' ? pick(['car_sedan', 'car_hatchback', 'car_taxi', 'car_police', 'car_stationwagon']) : type === 'box' && rnd() < .5 ? 'box_B' : type === 'trash' && rnd() < .5 ? 'trash_B' : k; thing(type, key, s, x, z, rnd() * 6.28); }, r);
+  const house = (type, key, size, x, z, rot) => { thing(type, key, size, x, z, rot); };
+  // Altstadt: Häuserblöcke an den Straßen
+  for (const bx of [-32, 0, 32]) for (const bz of [-32, 0, 32]) for (const [dx, dz, rot] of [[-7, -7, 0], [7, -7, -Math.PI / 2], [-7, 7, Math.PI / 2], [7, 7, Math.PI]]) {
+    const x = bx + dx, z = bz + dz, dist = Math.hypot(x, z); if (dist < 12 || rnd() < .25 || dist > R.CITY) continue;
+    const type = dist < 30 ? (rnd() < .8 ? 'haus' : 'laden') : pick(['haus', 'laden', 'laden', 'werkhalle']);
+    house(type, pick({ haus: ['building_A', 'building_B', 'building_C'], laden: ['building_D', 'building_E'], werkhalle: ['building_F', 'building_G'] }[type]), 7.5, x, z, rot);
   }
-  const scatter = (type, count, near = 7, far = HALF - 3) => { for (let i = 0, tries = 0; i < count && tries < count * 30; tries++) { const x = (rnd() * 2 - 1) * far, z = (rnd() * 2 - 1) * far, [k, s] = PROPS[type]; if (Math.hypot(x, z) < near || !room(x, z, s / 2 + .6)) continue; const key = type === 'car' ? pick(['car_sedan', 'car_hatchback', 'car_taxi', 'car_police', 'car_stationwagon']) : type === 'box' && rnd() < .5 ? 'box_B' : type === 'trash' && rnd() < .5 ? 'trash_B' : k; thing(type, key, s, x, z, rnd() * 6.28); i++; } };
-  scatter('box', 8, 5, 20); scatter('tree', 6, 6, 20); // Startgebiet: immer etwas zu tun
-  scatter('car', 60); scatter('dumpster', 36); scatter('box', 90); scatter('trash', 60); scatter('tree', 110); scatter('bush', 60); scatter('hydrant', 26, 8);
-  for (let i = 0; i < 90; i++) { const x = (rnd() * 2 - 1) * (HALF - 2), z = (Math.floor(rnd() * 5) - 2) * 32 + 16 + (rnd() < .5 ? -3.3 : 3.3); if (Math.abs(z) < HALF && room(x, z, .4)) thing(null, i % 3 ? 'streetlight' : 'bench', i % 3 ? 3.2 : 1.6, x, z, 0); }
-  for (let i = 0; i < 260; i++) { const a = rnd() * 6.28, r = 6 + rnd() * 74, x = Math.cos(a) * r, z = Math.sin(a) * r; if (room(x, z, .3)) decor.push(put(chunk(x, z), 'rock', .4 + rnd() * .6, x, z, a)); }
+  for (const [type, n] of [['box', 45], ['trash', 35], ['car', 30], ['dumpster', 20], ['hydrant', 14], ['tree', 25], ['bush', 20]]) loot('stadt', type, n);
+  // Ackerland: Höfe, Felder, Brunnen
+  scatter('felder', 14, (x, z) => house('scheune', pick(['barn', 'house', 'hut']), 6.5, x, z, Math.floor(rnd() * 4) * 1.5708), 5);
+  scatter('felder', 3, (x, z) => thing(null, 'mill', 7, x, z, 0), 5);
+  for (const [type, n, r] of [['acker', 90, 2.2], ['brunnen', 16, 2], ['bush', 50], ['box', 25], ['tree', 20], ['car', 8]]) loot('felder', type, n, r);
+  // Sporenwald
+  for (const [type, n, r] of [['kiefer', 420, 1.3], ['pilze', 80], ['stapel', 30, 1.6], ['bush', 60]]) loot('wald', type, n, r);
+  scatter('wald', 10, (x, z) => house('huette', pick(['hut', 'lumber']), 6, x, z, Math.floor(rnd() * 4) * 1.5708), 5);
+  // Seenland: Ufer, Stege, Boote
+  for (const [type, n, k] of [['ufer', 30, 1.1], ['fisch', 22, 1.12], ['boot', 14, 1.17]]) for (let i = 0; i < n; i++) { const a = (i + rnd() * .5) * 6.283 / n + (type === 'fisch' ? .1 : type === 'boot' ? .22 : 0), x = LAKE.x + Math.cos(a) * LAKE.a * k, z = LAKE.z + Math.sin(a) * LAKE.b * k; thing(type, null, 0, x, z, Math.atan2(LAKE.x - x, LAKE.z - z)); }
+  scatter('see', 7, (x, z) => house('haus', pick(['house', 'hut']), 6, x, z, Math.floor(rnd() * 4) * 1.5708), 5);
+  for (const [type, n] of [['box', 30], ['tree', 30], ['bush', 25]]) loot('see', type, n);
+  // Industriegebiet
+  scatter('industrie', 16, (x, z) => house(Math.hypot(x, z) > 130 && rnd() < .4 ? 'tresor' : 'werkhalle', pick(['building_F', 'building_G', 'building_H']), 9, x, z, Math.floor(rnd() * 4) * 1.5708), 6);
+  for (const [type, n, r] of [['fracht', 40, 2.5], ['fass', 80], ['solar', 18, 2], ['dumpster', 30], ['car', 25]]) loot('industrie', type, n, r);
+  // Kulisse je Gebiet
+  const scenery = (zone, count, shape, lo, hi, r = .9, block) => { const spots = new Map(); scatter(zone, count, (x, z) => { const c = chunk(x, z); if (!spots.has(c)) spots.set(c, []); spots.get(c).push([x, z, lo + rnd() * (hi - lo), rnd() * 6.28]); take(x, z, r * .7); if (block) townGrid.fill(x, z, block, block); }, r);
+    for (const [c, list] of spots) { const m = new THREE.InstancedMesh(SHAPE[shape], PAINT, list.length), o = new THREE.Object3D(); list.forEach(([x, z, s, a], i) => { o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.y = a; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; c.add(m); decor.push({ mesh: m, list }); } };
+  scenery('wald', 1500, 'pine', .8, 1.7, 1.1, .5); scenery('wald', 250, 'oak', .8, 1.4, 1.2, .5); scenery('see', 180, 'oak', .7, 1.3, 1.2, .5); scenery('see', 120, 'pine', .8, 1.4, 1.2, .5); scenery('felder', 90, 'oak', .8, 1.4, 1.5, .5);
+  scenery('industrie', 14, 'tank', .9, 1.4, 3, 3.6); scenery('industrie', 10, 'chimney', .9, 1.3, 2.5, 2.6); scenery('see', 90, 'reed', .8, 1.3, .6);
+  for (let i = 0; i < 420; i++) { const a = rnd() * 6.28, rr = 8 + rnd() * 185, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (room(x, z, .4)) put(chunk(x, z), 'rock', .4 + rnd() * .7, x, z, a); }
+  for (let i = 0; i < 90; i++) { const x = (rnd() * 2 - 1) * 56, z = pick([-48, -16, 16, 48]) + pick([-3.6, 3.6]); if (room(x, z, .4)) thing(null, i % 3 ? 'streetlight' : 'bench', i % 3 ? 3.2 : 1.6, x, z, 0); }
   staticBlock = townGrid.block.slice();
-  { // Grasbüschel überall abseits der Straßen
-    const blade = new THREE.ConeGeometry(.07, .42, 4).translate(0, .2, 0), N = 5200, grass = new THREE.InstancedMesh(blade, mat('#ffffff'), N), o = new THREE.Object3D(), col = new THREE.Color(); let n = 0;
-    const onRoad = v => Math.abs(((v - 16) % 32 + 48) % 32 - 16) < 4.4;
-    while (n < N) { const x = (rnd() * 2 - 1) * HALF, z = (rnd() * 2 - 1) * HALF; if (onRoad(x) || onRoad(z)) continue; const zone = zoneAt(x, z); for (let k = 0; k < 4 && n < N; k++) { o.position.set(x + (rnd() - .5) * .5, 0, z + (rnd() - .5) * .5); o.scale.setScalar(.6 + rnd() * .9); o.rotation.set((rnd() - .5) * .4, rnd() * 6, (rnd() - .5) * .4); o.updateMatrix(); grass.setMatrixAt(n, o.matrix); grass.setColorAt(n, col.set({ stadt: rnd() < .5 ? '#7d8a3c' : '#a39a4e', gift: '#93a82a', kalt: '#e4edf2', strahlung: '#b09260' }[zone])); n++; } }
-    grass.receiveShadow = true; town.add(grass);
+  { // Gras in allen Gebieten
+    const blade = new THREE.ConeGeometry(.07, .42, 4).translate(0, .2, 0), o = new THREE.Object3D(), col = new THREE.Color(), per = new Map();
+    const tone = { stadt: ['#7d8a3c', '#a39a4e'], felder: ['#c2ab4e', '#a3a044'], wald: ['#3f6a30', '#587a34'], see: ['#7a9a48', '#a8a860'], industrie: ['#8a8458', '#a89868'] };
+    for (let n = 0; n < 9000;) { const x = (rnd() * 2 - 1) * HALF, z = (rnd() * 2 - 1) * HALF; if (lakeD(x, z) < 1.1 || (Math.hypot(x, z) < R.CITY && Math.abs(((z - 16) % 32 + 48) % 32 - 16) < 4.6) || (Math.hypot(x, z) < R.CITY && Math.abs(((x - 16) % 32 + 48) % 32 - 16) < 4.6)) continue; const c = chunk(x, z); if (!per.has(c)) per.set(c, []); const zone = zoneAt(x, z); for (let k = 0; k < 4; k++, n++) per.get(c).push([x + (rnd() - .5) * .6, z + (rnd() - .5) * .6, .6 + rnd() * .9, rnd() * 6, tone[zone][rnd() < .5 ? 0 : 1]]); }
+    for (const [c, list] of per) { const m = new THREE.InstancedMesh(blade, mat('#ffffff'), list.length); list.forEach(([x, z, s, a, hue], i) => { o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.set(0, a, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.set(hue)); }); m.receiveShadow = true; c.add(m); }
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: 900 }, (_, i) => i % 3 === 1 ? Math.random() * 8 : Math.random() * 30 - 15), 3));
   snow = new THREE.Points(sg, new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, transparent: true, opacity: .8 })); snow.frustumCulled = false; town.add(snow);
 }
+// Nur die Umgebung zeichnen
+function cull() { for (const c of chunks) c.g.visible = Math.hypot(c.x - cam.x, c.z - cam.z) < 62; }
+// Ein geplündertes Ding einzeln wegräumen (schneller als alles neu zu bauen)
+function emptied(t) { if (t.w > 4) glow(dyn, '#5ee08a', t.x, t.h + 1.5, t.z, .6); else { t.g.visible = false; townGrid.fill(t.x, t.z, t.w, t.d, 0); } }
+// Karte: antippen, um hinzulaufen
+function mapSheet() {
+  sheet(() => `<h3>Karte</h3><canvas id="map" width="700" height="700"></canvas><p class="hint">Antippen, um dorthin zu laufen. Gelb du · Rot Basis · Weiß Bunker</p><p>Stadt: Häuser und Autos · Acker: Essen und Saat · Wald (Atemschutz): Holz und Pilze · See (Mantel): Fisch und Wasser · Industrie (Bleiweste): Metall und Teile</p>`);
+  const c = $('map'), g = c.getContext('2d'), px = v => (v + HALF) / (HALF * 2) * 700; g.drawImage(mapImage, 0, 0);
+  const dot = (x, z, col, r) => { g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 3; g.beginPath(); g.arc(px(x), px(z), r, 0, 7); g.fill(); g.stroke(); };
+  g.font = '700 26px Nunito,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#000a'; g.fillStyle = '#fff';
+  for (const [n, x, z] of [['Altstadt', 0, -40], ['Ackerland', 0, -140], ['Sporenwald', -135, 0], ['Seenland', 135, -75], ['Industrie', 0, 140]]) { g.strokeText(n, px(x), px(z)); g.fillText(n, px(x), px(z)); }
+  if (S.base) dot(S.base.x, S.base.z, '#e8583a', 13); for (const b of S.bunkers) dot(b.x, b.z, '#fff', 10); const [x, z] = here(); dot(x, z, '#ffd23a', 11);
+  c.onclick = e => { const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * HALF * 2 - HALF, z = (e.clientY - r.top) / r.height * HALF * 2 - HALF; if (denId !== null) return toast('Geh erst nach draußen.'); close(); if (!walkTo(x, z)) toast('Dahin führt kein Weg.'); else toast('Unterwegs. Antippen hält dich an.'); };
+}
+
 // ---------- Deine Welt: Basis, Mauer, Bunker ----------
 let dyn = new THREE.Group(), staticBlock, spots = [];
 const WALL = [null, ['#a9784a', .9, .25], ['#8a5a34', 1.4, .4], ['#8d98a3', 1.7, .4], ['#b9b6ad', 2, .7], ['#6f7b8a', 2.4, .6]];
@@ -184,7 +269,8 @@ function syncWorld() {
     if (t.g.visible) townGrid.fill(t.x, t.z, t.w, t.d); else townGrid.fill(t.x, t.z, t.w, t.d, 0);
     if (house && empty && !gone) glow(dyn, '#5ee08a', t.x, t.h + 1.5, t.z, .6);
   }
-  for (const o of decor) o.visible = !(S.base && Math.hypot(o.position.x - S.base.x, o.position.z - S.base.z) < 8) && !R.region().inside.has(R.cell(o.position.x, o.position.z)) && !S.base?.walls[R.cell(o.position.x, o.position.z)];
+  // Kulisse (Bäume, Schilf) weicht Basis, Mauer und Bunkern
+  { const o = new THREE.Object3D(); for (const d of decor) { let dirty = false; d.list.forEach(([x, z, sc, a], i) => { const k = R.cell(x, z), gone = !!S.base && (Math.hypot(x - S.base.x, z - S.base.z) < 8 || R.region().inside.has(k) || !!S.base.walls[k]) || S.bunkers.some(b => Math.hypot(x - b.x, z - b.z) < 4); o.position.set(x, 0, z); o.scale.setScalar(gone ? 0 : sc); o.rotation.y = a; o.updateMatrix(); d.mesh.setMatrixAt(i, o.matrix); if (gone) townGrid.fill(x, z, 1, 1, 0); dirty = true; }); if (dirty) d.mesh.instanceMatrix.needsUpdate = true; } }
   if (S.base) { wall(dyn); for (const it of S.base.items) station(dyn, it); }
   for (const b of S.bunkers) {
     cyl(dyn, '#8a8f86', 2, .9, b.x, .45, b.z); cyl(dyn, '#6f756c', 1.4, .5, b.x, 1.1, b.z); box(dyn, '#e59a24', 1.1, .9, .3, b.x, .55, b.z + 1.95); box(dyn, '#333', .12, 1.6, .12, b.x - .8, 2.1, b.z); glow(dyn, '#ff5a3a', b.x - .8, 2.95, b.z, .22);
@@ -233,7 +319,7 @@ function buildDen() {
 }
 function rebuildDen() { buildDen(); den.add(hero); if (!denGrid.free(hero.position.x, hero.position.z)) hero.position.set(-2.5, 0, 2.5); }
 function enter(id, instant) {
-  const f = $('fade'); close(); wallMode(null); path = []; pending = work = null;
+  const f = $('fade'); close(); wallMode(null); planBase(false); path = []; pending = work = null;
   const go = () => { denId = id; S.in = id; if (id === null) { town.add(hero); const b = S.bunkers[S.last]; hero.position.set(b.x, 0, b.z + 3.2); syncWorld(); } else { S.last = id; rebuildDen(); hero.position.set(-2.6, 0, 2.5); hero.rotation.y = Math.PI / 2; } cam.copy(hero.position); ring.removeFromParent(); f.classList.remove('on'); refresh(); };
   if (instant) return go();
   f.textContent = id === null ? 'Nach draußen' : 'In den Bunker'; f.classList.add('on'); beep(200, .3); setTimeout(go, 420);
@@ -273,7 +359,7 @@ function interact(t) {
     return approach(t, () => {
       const L = LOOT[t.type];
       if (S.tool < L.tool || !R.room()) { R.loot(t.id, t.type, t.x, t.z); return refresh(); }
-      work = { t: 0, time: L.time / (1 + (S.tool - L.tool) * .25), done: () => { if (R.loot(t.id, t.type, t.x, t.z)) { syncWorld(); beep(520, .12); } refresh(); nextNearby(t); } };
+      work = { t: 0, time: L.time / (1 + (S.tool - L.tool) * .25), done: () => { if (R.loot(t.id, t.type, t.x, t.z)) { emptied(t); beep(520, .12); } refresh(); nextNearby(t); } };
     });
   }
   return approach(t, () => open(t));
@@ -303,7 +389,7 @@ function packing(store, cap) {
     + `<h4>Dein Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h4>${slots(S.bag, k => { R.move(store, k, -amount, cap); })}<p class="hint">Antippen verschiebt ${amount > 99 ? 'den ganzen Stapel' : amount + ' Stück'}.</p>`;
 }
 function sleepNow() { close(); const f = $('fade'), [x, z] = here(); f.textContent = `Tag ${S.day + 1}`; f.classList.add('on'); setTimeout(() => { R.sleep(x, z); if (denId === null) syncWorld(); else rebuildDen(); refresh(); f.classList.remove('on'); }, 700); }
-const wearList = () => '<h4>Schutz tragen (nur eins)</h4>' + [[null, 'Ohne Schutz'], ...Object.entries(GEAR).filter(([g]) => S.gear[g]).map(([g, G]) => [g, `${G.icon} ${G.name} ${S.gear[g]}`])].map(([g, n]) => btn(`${S.wear === g ? '✅ ' : ''}${n}`, () => { S.wear = g; })).join('');
+const wearList = () => '<h4>Schutz tragen (nur eins)</h4>' + [[null, 'Ohne Schutz'], ...Object.entries(GEAR).filter(([g]) => S.gear[g]).map(([g, G]) => [g, `${G.name} ${S.gear[g]} (gegen ${{ gift: 'Sporen', kalt: 'Kälte', strahlung: 'Strahlung' }[G.zone]})`])].map(([g, n]) => btn(`${S.wear === g ? '✅ ' : ''}${n}`, () => { S.wear = g; })).join('');
 let tab = 'mauer';
 function baseSheet() {
   sheet(() => {
@@ -372,16 +458,28 @@ function open(s) {
 }
 // Ringsum frei? Sonst käme man nicht an die Tür
 function roomFor(x, z) { for (let a = -3; a <= 3; a += .5) for (let b = -3; b <= 3.5; b += .5) if (!townGrid.free(x + a, z + b)) return false; return true; }
+// Vorschau: Umrisse am Boden, bevor du die Basis gründest
+let plan = null;
+function planBase(on) {
+  plan?.removeFromParent(); plan = null; $('plan').hidden = !on;
+  if (!on) return;
+  close(); wallMode(null); plan = new THREE.Group(); town.add(plan);
+  const line = (half, color, w) => { const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, depthTest: false }); for (let a = -half; a < half; a += 2) for (const [x, z, sx, sz] of [[a + .7, -half, 1.3, w], [a + .7, half, 1.3, w], [-half, a + .7, w, 1.3], [half, a + .7, w, 1.3]]) { const s = new THREE.Mesh(CUBE, m); s.scale.set(sx, .06, sz); s.position.set(x, .1, z); s.renderOrder = 5; plan.add(s); } };
+  line(5, '#ffd23a', .28); line(27, '#ffffff', .2);
+  const fill = new THREE.Mesh(CUBE, new THREE.MeshBasicMaterial({ color: '#ffd23a', transparent: true, opacity: .16, depthWrite: false })); fill.scale.set(10, .02, 10); fill.position.y = .06; plan.add(fill);
+  zoom = .8; toast('Gelb wird geräumt. Bis Weiß darfst du mauern. Lauf herum und wähle.');
+}
+$('plan').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) { if (R.found(...here())) { planBase(false); syncWorld(); toast('Jetzt an der Fahne die Mauer ziehen.'); refresh(); } } else planBase(false); };
 function stock() {
   sheet(() => { const g = R.goal(), indoors = denId !== null; return `<h3>Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h3>${slots(S.bag, () => {}, false, 12)}<p>Werkzeug: <b>${R.toolName(S.tool)}</b></p><div class="quest">${ICON.ziel}<span>${g.text}<br><small>${g.have} / ${g.need}</small></span></div>`
-    + (S.base || indoors ? '' : btn('Basis HIER gründen<br><small>Der Platz ist endgültig.</small>', () => { if (R.found(...here())) { syncWorld(); close(); toast('Jetzt an der Fahne die Mauer ziehen.'); } }))
+    + (S.base || indoors ? '' : btn('Basis planen<br><small>Erst Umrisse ansehen, dann gründen.</small>', () => planBase(true)))
     + (indoors ? '' : btn(`Bunker hier bauen<br><small>${cost(R.BUNKER_COST)}</small>`, () => { if (!roomFor(...here())) return toast('Hier ist es zu eng für einen Bunker.'); if (R.buildBunker(...here())) { changed(); close(); } }, !R.can(R.BUNKER_COST, ...here()) || R.inBase(...here()))) + wearList()
-    + `<h4>Deine Orte</h4><p>Basis: ${S.base ? list(S.base.store) : 'noch keine'}</p>${S.bunkers.map((b, i) => `<p>Bunker ${i + 1}: ${list(b.store)}</p>`).join('')}` + btn('Neues Spiel', () => sheet(() => '<h3>Wirklich alles löschen?</h3>' + btn('Ja, neu anfangen', () => { R.reset(); R.save(); location.reload(); }))); });
+    + btn('Karte öffnen', () => mapSheet()) + `<h4>Deine Orte</h4><p>Basis: ${S.base ? list(S.base.store) : 'noch keine'}</p>${S.bunkers.map((b, i) => `<p>Bunker ${i + 1}: ${list(b.store)}</p>`).join('')}` + btn('Neues Spiel', () => sheet(() => '<h3>Wirklich alles löschen?</h3>' + btn('Ja, neu anfangen', () => { R.reset(); R.save(); location.reload(); }))); });
 }
 $('drink').onclick = () => { if (R.consume('wasser', ...here())) beep(600, .1); refresh(); };
 $('eat').onclick = () => { if (R.consume('essen', ...here())) beep(360, .1); refresh(); };
 $('bag').onclick = () => { wallMode(null); placing = null; stock(); };
-$('travel').onclick = () => { wallMode(null); if (denId !== null) return enter(null); if (!S.base) return stock(); if (R.inBase(...here())) { tab = 'bauen'; return baseSheet(); } walkTo(S.base.x, S.base.z); };
+$('travel').onclick = () => { wallMode(null); if (denId !== null) return enter(null); if (!S.base) return planBase(!plan); if (R.inBase(...here())) { tab = 'bauen'; return baseSheet(); } walkTo(S.base.x, S.base.z); };
 
 // ---------- Anzeige ----------
 let audio;
@@ -396,8 +494,8 @@ function hud() {
   const clock = R.evening() ? 'Abend' : S.time > 30 ? 'Mittag' : 'Morgen';
   const where = denId !== null ? 'Im Bunker' : R.bunkerAt(x, z) ? 'Am Bunker' : R.inBase(x, z) ? 'Basis' : ZONES[zone].name;
   const fogNeed = R.evening() ? Math.max(1, Math.floor((R.threat() + 1) / 2)) : 0;
-  const info = `<div class="chip"><b>Tag ${S.day} · ${clock}</b> ${where}</div><div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
-  const nav = denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
+  const info = `<div class="chip"><b>${clock} ${S.day}</b> ${where}</div><div class="chip map">Karte</div><div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
+  const nav = !S.base && denId === null ? ['heim', plan ? 'Abbrechen' : 'Basis'] : denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
   if (h + info + nav === lastHud) return; lastHud = h + info + nav; $('needs').innerHTML = h; $('info').innerHTML = info;
   $('travel').innerHTML = ICON[nav[0]] + `<small>${nav[1]}</small>`;
 }
@@ -409,6 +507,7 @@ function refresh() {
   lastHud = ''; hud(); R.save();
 }
 $('goal').onclick = stock;
+$('info').onclick = e => { if (e.target.closest('.map')) { wallMode(null); mapSheet(); } };
 
 // ---------- Berühren ----------
 const fingers = new Map(); let downAt = 0, moved = 0, holding = false, zoom = 1, repath = 0;
@@ -476,7 +575,7 @@ function step(dt) {
   if (denId !== null) { S.schutz = Math.min(100, S.schutz + dt * 20); return; }
   const x = hero.position.x, z = hero.position.z, zone = zoneAt(x, z); S.x = x; S.z = z;
   if (R.exposure(zone, x, z, dt) && S.schutz <= 0) { R.faint(); path = []; work = pending = null; $('prog').hidden = true; hero.position.set(S.x, 0, S.z); syncWorld(); cam.copy(hero.position); refresh(); }
-  snow.visible = (zone !== 'stadt' || R.evening()) && !R.sheltered(x, z); if (snow.visible) { snow.position.set(x, 0, z); snow.material.color.set({ gift: '#c8ff4a', kalt: '#ffffff', strahlung: '#e2a8ff', stadt: '#cfd6de' }[zone]); const a = snow.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 2; if (y < 0) y = 8; a.setY(i, y); } a.needsUpdate = true; }
+  snow.visible = (!!ZONES[zone].haz || R.evening()) && !R.sheltered(x, z); if (snow.visible) { snow.position.set(x, 0, z); snow.material.color.set({ wald: '#c8ff4a', see: '#ffffff', industrie: '#e2a8ff', stadt: '#cfd6de', felder: '#e8dcb0' }[zone]); const a = snow.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * 2; if (y < 0) y = 8; a.setY(i, y); } a.needsUpdate = true; }
 }
 // Schilder: Raumnamen im Bunker, Gebäude in der Stadt
 const tags = [...Array(10)].map(() => $('tags').appendChild(document.createElement('span'))), tv = new THREE.Vector3();
@@ -508,7 +607,8 @@ function render(dt) {
   const lift = $('sheet').hidden ? 0 : .2; camera.setViewOffset(w, h, 0, h * lift, w, h);
   camera.position.set(cam.x + away * .52, cam.y + away * .68, cam.z + away * .52); camera.lookAt(cam); camera.updateProjectionMatrix();
   const sun = scene().userData.sun; sun.position.set(cam.x - 16, 19, cam.z + 7); sun.target.position.copy(cam);
-  daylight(dt);
+  if (plan) { plan.position.set(Math.round(hero.position.x / 2) * 2, 0, Math.round(hero.position.z / 2) * 2); }
+  daylight(dt); if (denId === null) cull();
   // Pfeil zur Luke
   const far = denId === null && S.base && Math.hypot(hero.position.x - S.base.x, hero.position.z - S.base.z) > 14, arrow = $('arrow'); arrow.hidden = !far;
   if (far) { camera.updateMatrixWorld(); const p = new THREE.Vector3(S.base.x, 0, S.base.z).project(camera), a = Math.atan2(-p.y * h, p.x * w); arrow.style.transform = `translate(-50%,-50%) translate(${Math.cos(a) * w * .42}px,${Math.sin(a) * h * .28}px) rotate(${a}rad)`; }
@@ -530,4 +630,4 @@ loadModels().then(() => {
   if (!hadSave) sheet(() => '<h3>Such dir deinen Platz</h3><p>Lauf herum und plündere. Wo es dir gefällt, tippst du unten auf <b>🚩 Basis</b> – dort baust du deine Mauer.</p><p>Draußen kannst du über <b>🎒 Vorrat</b> Bunker errichten. Sie sind leer, bis du sie füllst.</p>');
 }).catch(e => { console.error(e); $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
-window.game = { roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, zoneAt, step, render, grid: () => grid() }; // für Tests
+window.game = { planBase, mapSheet, zoneAt, cull, chunks: () => chunks, roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, step, render, grid: () => grid() }; // für Tests

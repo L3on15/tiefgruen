@@ -1,6 +1,7 @@
 // Seltene Ausrüstung, Fischsammlung und Geschichte (reine Regeln)
 export const RARITY = [{ name: 'Gewöhnlich', color: '#8a7a66', mult: 1 }, { name: 'Gut', color: '#4a9a3a', mult: 1.6 }, { name: 'Selten', color: '#2a78d0', mult: 2.4 }, { name: 'Episch', color: '#8a46d8', mult: 3.6 }, { name: 'Legendär', color: '#e08a10', mult: 5.5 }];
-export const SLOTS = { waffe: { name: 'Waffe', pic: 't_sword', stat: 'dmg', names: ['Dolch', 'Klinge', 'Speer', 'Großschwert'] }, ruestung: { name: 'Rüstung', pic: 't_heart', stat: 'hp', names: ['Wams', 'Harnisch', 'Mantel', 'Panzer'] }, amulett: { name: 'Glücksbringer', pic: 't_scroll', stat: 'gold', names: ['Ring', 'Talisman', 'Siegel', 'Rune'] } };
+export const SLOTS = { waffe: { name: 'Waffe', pic: 't_sword', stat: 'dmg', names: ['Dolch', 'Klinge', 'Speer', 'Großschwert'] }, ruestung: { name: 'Rüstung', pic: 't_heart', stat: 'hp', names: ['Wams', 'Harnisch', 'Mantel', 'Panzer'] }, amulett: { name: 'Amulett', pic: 't_scroll', stat: 'gold', names: ['Ring', 'Talisman', 'Siegel', 'Rune'] },
+  helm: { name: 'Helm', pic: 't_helm', stat: 'hp', names: ['Kappe', 'Helm', 'Krone', 'Haube'] }, stiefel: { name: 'Stiefel', pic: 't_boot', stat: 'speed', names: ['Sandalen', 'Stiefel', 'Läufer', 'Sporen'] } };
 export const STATS = { dmg: ['% Schaden', 4], hp: [' Leben', 12], gold: ['% Gold', 4], speed: ['% Tempo', 2] };
 export const BAG = 30;
 export const ORE = [1, 2, 4, 8, 16];
@@ -11,7 +12,7 @@ export function forge(S, id) {
 }
 export function smelt(S, id) { const i = S.loot.findIndex(x => x.id === id), it = S.loot[i]; if (!it || S.worn[it.slot] === id) return 0; S.loot.splice(i, 1); const n = ORE[it.rar] + (it.up || 0); S.ore = (S.ore || 0) + n; return n; }
 export function makeItem(power, luck = 0, rnd = Math.random) {
-  const slot = Object.keys(SLOTS)[rnd() * 3 | 0], x = rnd() - luck - power * .008;
+  const keys = Object.keys(SLOTS), slot = keys[rnd() * keys.length | 0], x = rnd() - luck - power * .008;
   const rar = x < .02 ? 4 : x < .09 ? 3 : x < .24 ? 2 : x < .55 ? 1 : 0, R = RARITY[rar], D = SLOTS[slot];
   const val = k => Math.round(STATS[k][1] * R.mult * (1 + power * .18) * (.8 + rnd() * .4));
   const v = { [D.stat]: val(D.stat) };
@@ -29,7 +30,7 @@ export function drop(S, power, luck = 0, rnd = Math.random) {
 }
 export function sell(S, id) { const i = S.loot.findIndex(x => x.id === id), it = S.loot[i]; if (!it || S.worn[it.slot] === id) return 0; S.loot.splice(i, 1); const g = worth(it); S.gold += g; return g; }
 export const worn = (S, slot) => (S.loot || []).find(i => i.id === S.worn?.[slot]);
-export function total(S) { const t = { dmg: 0, hp: 0, gold: 0, speed: 0 }; for (const slot in SLOTS) for (const [k, v] of Object.entries(worn(S, slot)?.v || {})) t[k] += v; return t; }
+export function total(S) { const t = { dmg: 0, hp: 0, gold: 0, speed: 0 }; for (const slot in SLOTS) { const it = worn(S, slot); for (const [k, v] of Object.entries(it?.v || {})) t[k] += v; if (it?.gem && GEMS[it.gem]) t[GEMS[it.gem].stat] += GEMS[it.gem].n; } return t; }
 
 // ---------- Fische: je Welt und Wetter andere ----------
 const fish = (id, name, base, hue, rar = 0, weather = null) => ({ id, name, base, hue, rar, weather });
@@ -76,3 +77,49 @@ export const LEAGUE = [
   { name: 'Champion Rubin', town: 'Liga', team: [['k_drako', 40], ['k_biest', 41], ['k_eulin', 42]] },
 ];
 export const KING = { name: 'Der Mondkönig', town: 'Mondthron', team: [['sturmfuerst', 46], ['glutschwinge', 48], ['moosgrimm', 50]] };
+
+// ---------- Die Schmiede ----------
+export const TIERS = [
+  { name: 'Holzschmiede', cost: { holz: 10, kraut: 6 } }, { name: 'Kupferschmiede', cost: { stein: 10, kupfer: 8 } }, { name: 'Silberschmiede', cost: { eis: 10, silber: 8 } },
+  { name: 'Glutschmiede', cost: { obsidian: 10, glut: 8 } }, { name: 'Sturmschmiede', cost: { sturmglas: 10, titan: 8 } }, { name: 'Dämonenschmiede', cost: { daemonit: 10, sternerz: 8 } },
+];
+const afford = (S, cost) => Object.entries(cost).every(([k, v]) => (S.mats[k] || 0) >= v);
+const take = (S, cost) => { for (const [k, v] of Object.entries(cost)) S.mats[k] -= v; };
+export function craft(S, slot, tier, rnd = Math.random) {
+  const T = TIERS[tier]; setup(S); if (!afford(S, T.cost) || S.loot.length >= BAG) return null;
+  take(S, T.cost);
+  let it; do it = makeItem(1 + tier * 1.6, tier * .03, rnd); while (it.slot !== slot);
+  S.loot.push(it); S.stats.crafted++; return it;
+}
+// Werte neu würfeln: Seltenheit, Stufe und Edelstein bleiben
+export const REROLL = 4;
+export function reroll(S, id, rnd = Math.random) {
+  const it = S.loot.find(x => x.id === id); if (!it || (S.ore || 0) < REROLL) return false;
+  S.ore -= REROLL; const main = SLOTS[it.slot].stat, extra = Object.keys(it.v).length - 1, strength = Math.max(score(it) / (1 + extra * .6), 1) / 1.1 ** (it.up || 0);
+  const roll = (k, f) => Math.max(1, Math.round(STATS[k][1] * strength * f * (.775 + rnd() * .45) * 1.1 ** (it.up || 0)));
+  const v = { [main]: roll(main, 1) };
+  for (let i = 0; i < extra; i++) { const rest = Object.keys(STATS).filter(k => !v[k]), k = rest[rnd() * rest.length | 0]; v[k] = roll(k, .6); }
+  it.v = v; return true;
+}
+export const GEMS = {
+  rubin: { name: 'Rubin', pic: 't_gem_rot', stat: 'dmg', n: 8, cost: { glut: 4, kupfer: 6 } },
+  smaragd: { name: 'Smaragd', pic: 't_gem_gruen', stat: 'hp', n: 30, cost: { kraut: 12, silber: 4 } },
+  topas: { name: 'Topas', pic: 't_gem_gelb', stat: 'gold', n: 8, cost: { kupfer: 8, stein: 8 } },
+  saphir: { name: 'Saphir', pic: 't_gem_blau', stat: 'speed', n: 5, cost: { eis: 8, silber: 4 } },
+};
+export function socket(S, id, gem) {
+  const it = S.loot.find(x => x.id === id), G = GEMS[gem]; if (!it || !G || it.gem === gem || !afford(S, G.cost)) return false;
+  take(S, G.cost); it.gem = gem; return true;
+}
+// Drei gleiche (Fach und Seltenheit) werden zu einem der nächsten Seltenheit
+export const FUSE = 3;
+export const fusable = S => Object.keys(SLOTS).flatMap(slot => [0, 1, 2, 3].map(rar => ({ slot, rar, list: (S.loot || []).filter(i => i.slot === slot && i.rar === rar && S.worn[slot] !== i.id) }))).filter(g => g.list.length >= 3);
+export function fuse(S, slot, rar, rnd = Math.random) {
+  const g = fusable(S).find(g => g.slot === slot && g.rar === rar); if (!g || (S.ore || 0) < FUSE) return null;
+  const use = g.list.sort((a, b) => score(a) - score(b)).slice(0, 3), power = use.reduce((a, i) => a + Math.max(1, score(i)), 0) / 3;
+  S.ore -= FUSE; S.loot = S.loot.filter(i => !use.includes(i));
+  let it; do it = makeItem(Math.min(12, power / RARITY[rar].mult), 0, rnd); while (it.slot !== slot);
+  const scale = RARITY[rar + 1].mult / RARITY[it.rar].mult; it.rar = rar + 1; for (const k in it.v) it.v[k] = Math.max(1, Math.round(it.v[k] * scale));
+  if (it.rar >= 2 && Object.keys(it.v).length < 2) { const k = Object.keys(STATS).find(k => !it.v[k]); it.v[k] = Math.round(STATS[k][1] * RARITY[it.rar].mult * .6); }
+  S.loot.push(it); return it;
+}

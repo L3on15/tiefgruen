@@ -5,7 +5,7 @@ export const DECO = {
   kristall: { name: 'Kristall', cost: 250, src: ['Nature', 2, 14, 1, 1] }, statue: { name: 'Statue', cost: 500, src: ['House', 3, 15, 2, 2] },
 };
 export function initExtras(c) {
-  const { S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, coin, $, g, img, sprite, shadow, W, M, XT, X, roadFree, fight } = c;
+  const { resPic, resName, weapons, earn, S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, coin, $, g, img, sprite, shadow, W, M, XT, X, roadFree, fight } = c;
   const tabBtn = (cur, k, n, set) => btn(n, () => { set(k); refresh(); }, cur === k ? 'on' : '');
   const tint = it => `style="color:${XT.RARITY[it.rar].color}"`;
   const stats = it => Object.entries(it.v).map(([k, v]) => `+${v}${XT.STATS[k][0]}`).join('<br>');
@@ -15,11 +15,45 @@ export function initExtras(c) {
   function bag() {
     open(() => {
       XT.setup(S); const t = XT.total(S), list = S.loot.filter(i => i.slot === slot).sort((a, b) => XT.score(b) - XT.score(a)), on = XT.worn(S, slot);
-      return `<h2>Ausrüstung</h2><p class="hint">Beute von Bossen, Ruinen und Schätzen. Sternerz: <b>${S.ore || 0}</b><br>Angelegt: +${t.dmg} % Schaden · +${t.hp} Leben · +${t.gold} % Gold · +${t.speed} % Tempo</p>
+      return `<h2>Ausrüstung</h2><p class="hint">Beute von Bossen, Ruinen und Schätzen. Mondstaub: <b>${S.ore || 0}</b><br>Angelegt: +${t.dmg} % Schaden · +${t.hp} Leben · +${t.gold} % Gold · +${t.speed} % Tempo</p>
         <div class="tabs">${Object.entries(XT.SLOTS).map(([k, s]) => tabBtn(slot, k, s.name, v => slot = v)).join('')}</div>
-        ${list.length ? `<div class="grid">${list.map(it => `<div class="tile ${on === it ? 'can' : ''}"><i class="icon">${slotPic(it.slot)}</i><b ${tint(it)}>${it.name}${it.up ? ' +' + it.up : ''}</b><small ${tint(it)}>${XT.RARITY[it.rar].name}</small><small>${stats(it)}</small>${btn(on === it ? '✓ Angelegt' : XT.score(it) > XT.score(on) ? 'Anlegen ▲' : 'Anlegen', () => { S.worn[it.slot] = it.id; save(); sound('click'); refresh(); }, on === it ? 'go' : 'buy')}${(it.up || 0) < 10 ? btn(`⚒ +1: ${XT.forgeCost(it).ore} Erz, ${XT.forgeCost(it).gold} ${coin()}`, () => { if (XT.forge(S, it.id)) { save(); hud(); sound('win'); refresh(); } }, 'violet', (S.ore || 0) < XT.forgeCost(it).ore || S.gold < XT.forgeCost(it).gold) : ''}${on === it ? '' : btn(`Zerlegen: ${XT.ORE[it.rar] + (it.up || 0)} Erz`, () => { XT.smelt(S, it.id); save(); sound('click'); refresh(); }, 'link')}${on === it ? '' : btn(`Verkaufen ${XT.worth(it)} ${coin()}`, () => { XT.sell(S, it.id); save(); hud(); sound('coin'); refresh(); }, 'link')}</div>`).join('')}</div>` : '<p>Noch nichts in diesem Fach. Besiege einen Boss!</p>'}`;
+        ${list.length ? `<div class="grid">${list.map(it => `<div class="tile ${on === it ? 'can' : ''}"><i class="icon">${slotPic(it.slot)}</i><b ${tint(it)}>${it.name}${it.up ? ' +' + it.up : ''}</b><small ${tint(it)}>${XT.RARITY[it.rar].name}</small><small>${stats(it)}${gemText(it)}</small>${btn(on === it ? '✓ Angelegt' : XT.score(it) > XT.score(on) ? 'Anlegen ▲' : 'Anlegen', () => { S.worn[it.slot] = it.id; save(); sound('click'); refresh(); }, on === it ? 'go' : 'buy')}${(it.up || 0) < 10 ? btn(`⚒ +1: ${XT.forgeCost(it).ore} Staub, ${XT.forgeCost(it).gold} ${coin()}`, () => { if (XT.forge(S, it.id)) { save(); hud(); sound('win'); refresh(); } }, 'violet', (S.ore || 0) < XT.forgeCost(it).ore || S.gold < XT.forgeCost(it).gold) : ''}${on === it ? '' : btn(`Zerlegen: ${XT.ORE[it.rar] + (it.up || 0)} Staub`, () => { XT.smelt(S, it.id); save(); sound('click'); refresh(); }, 'link')}${on === it ? '' : btn(`Verkaufen ${XT.worth(it)} ${coin()}`, () => { XT.sell(S, it.id); save(); hud(); sound('coin'); refresh(); }, 'link')}</div>`).join('')}</div>` : '<p>Noch nichts in diesem Fach. Besiege einen Boss!</p>'}`;
     });
   }
+  // ---------- Die Schmiede ----------
+  let smithTab = 'neu', tier = 0, pickId = null;
+  const costs = cost => `<span class="cost">${Object.entries(cost).map(([k, v]) => `<i class="${(S.mats[k] || 0) >= v ? '' : 'no'}">${resPic(k, 18)}${S.mats[k] || 0}/${v} <small>${resName(k)}</small></i>`).join('')}</span>`;
+  const has = cost => Object.entries(cost).every(([k, v]) => (S.mats[k] || 0) >= v);
+  const gemText = it => it.gem ? `<br>◆ ${XT.GEMS[it.gem].name}: +${XT.GEMS[it.gem].n}${XT.STATS[XT.GEMS[it.gem].stat][0]}` : '';
+  const line = it => `<b ${tint(it)}>${it.name}${it.up ? ' +' + it.up : ''}</b><small ${tint(it)}>${XT.RARITY[it.rar].name}</small><small>${stats(it)}${gemText(it)}</small>`;
+  const done_ = (ok, msg) => { if (ok) { save(); hud(); sound('chest'); if (msg) toast(msg); } refresh(); };
+  function pages() {
+    XT.setup(S);
+    if (smithTab === 'waffen') return weapons();
+    if (smithTab === 'neu') {
+      const T = XT.TIERS[tier];
+      return `<div class="tiers">${XT.TIERS.map((t, i) => btn(String(i + 1), () => { tier = i; refresh(); }, tier === i ? 'violet' : has(t.cost) ? 'go' : '')).join('')}</div>
+        <div class="detail center"><b>${T.name}</b>${costs(T.cost)}<small>Höhere Schmieden machen stärkere Stücke.</small></div>
+        <div class="grid">${Object.entries(XT.SLOTS).map(([k, s]) => `<div class="tile"><i class="icon">${slotPic(k)}</i><b>${s.name}</b><small>vor allem ${{ dmg: 'Schaden', hp: 'Leben', gold: 'Gold', speed: 'Tempo' }[s.stat]}</small>${btn('Schmieden', () => { const it = XT.craft(S, k, tier); if (it) { earn('handwerker', Object.values(T.cost).reduce((a, b) => a + b, 0)); done_(true, `${XT.RARITY[it.rar].name}: ${it.name}`); } }, 'go', !has(T.cost) || S.loot.length >= XT.BAG)}</div>`).join('')}</div>${S.loot.length >= XT.BAG ? '<p class="hint">Dein Beutel ist voll. Zerlege oder verkaufe etwas.</p>' : ''}`;
+    }
+    if (smithTab === 'fusion') {
+      const groups = XT.fusable(S);
+      return `<p class="hint">Drei Stücke desselben Fachs und derselben Seltenheit werden zu einem besseren. Die schwächsten drei werden genommen, angelegte nie. Kostet ${XT.FUSE} Mondstaub.</p>${groups.map(g => row(slotPic(g.slot), `3× ${XT.RARITY[g.rar].name} ${XT.SLOTS[g.slot].name}`, `ergibt ${XT.RARITY[g.rar + 1].name} · du hast ${g.list.length}`, btn('Verschmelzen', () => { const it = XT.fuse(S, g.slot, g.rar); if (it) done_(true, `${XT.RARITY[it.rar].name}: ${it.name}`); }, 'violet', (S.ore || 0) < XT.FUSE))).join('') || '<p>Noch keine drei gleichen. Schmiede oder sammle mehr.</p>'}`;
+    }
+    const list = [...S.loot].sort((a, b) => (S.worn[b.slot] === b.id) - (S.worn[a.slot] === a.id) || XT.score(b) - XT.score(a)), it = S.loot.find(i => i.id === pickId) || list[0];
+    if (!it) return '<p>Noch nichts zum Veredeln. Schmiede zuerst ein Stück.</p>';
+    pickId = it.id; const f = XT.forgeCost(it), up = it.up || 0;
+    return `<div class="detail center"><i class="icon">${slotPic(it.slot)}</i>${line(it)}${S.worn[it.slot] === it.id ? '<small>angelegt</small>' : btn('Anlegen', () => { S.worn[it.slot] = it.id; done_(true); }, 'link')}
+        ${up < 10 ? btn(`⚒ Stärken auf +${up + 1}: ${f.ore} Staub, ${f.gold} ${coin()}`, () => done_(XT.forge(S, it.id)), 'wide go', (S.ore || 0) < f.ore || S.gold < f.gold) : '<small>Höchste Stufe</small>'}
+        ${btn(`🎲 Werte neu würfeln: ${XT.REROLL} Staub`, () => done_(XT.reroll(S, it.id)), 'wide buy', (S.ore || 0) < XT.REROLL)}</div>
+      <h3>Edelstein einsetzen</h3><div class="grid">${Object.entries(XT.GEMS).map(([k, g]) => `<div class="tile ${it.gem === k ? 'can' : ''}"><i class="icon">${slotGem(g)}</i><b>${g.name}</b><small>+${g.n}${XT.STATS[g.stat][0]}</small>${costs(g.cost)}${btn(it.gem === k ? '✓ Sitzt' : 'Einsetzen', () => done_(XT.socket(S, it.id, k), `${g.name} eingesetzt`), 'violet', it.gem === k || !has(g.cost))}</div>`).join('')}</div>
+      <h3>Anderes Stück wählen</h3><div class="pickrow">${list.map(i => btn(slotPic(i.slot), () => { pickId = i.id; refresh(); }, `pick ${i.id === it.id ? 'on' : ''}`)).join('')}</div>`;
+  }
+  const slotGem = g => `<img class="item" src="${img[g.pic].src}" style="height:34px">`;
+  function smithy() {
+    open(() => { XT.setup(S); return `<h2>Schmiede</h2><p class="hint">Mondstaub: <b>${S.ore || 0}</b> (durch Zerlegen, Meteore und Dungeons)</p><div class="tabs">${[['neu', 'Neu'], ['veredeln', 'Veredeln'], ['fusion', 'Fusion'], ['waffen', 'Waffen']].map(([k, n]) => btn(n, () => { smithTab = k; refresh(); }, smithTab === k ? 'on' : '')).join('')}</div>${pages()}`; });
+  }
+
   // ---------- Geschichte ----------
   function story() {
     open(() => {
@@ -81,5 +115,5 @@ export function initExtras(c) {
     own.forEach((id, i) => { const a = now * .35 + i * 1.7, x = spots[i][0] + Math.sin(a) * 14, y = spots[i][1] + Math.cos(a * .7) * 4, dir = Math.cos(a) > 0 ? 3 : 2;
       things.push([y + 6, () => { shadow(x, y + 6, 5); sprite('m_' + M.petSprite(id, S.pets[id].lvl), dir * 16, (now * 4 + i | 0) % 4 * 16, 16, 16, x, y); }]); });
   }
-  return { bag, story, league, matchEnd, hooked, aquarium, decoShop, decoTap, farmThings, stop };
+  return { smithy, bag, story, league, matchEnd, hooked, aquarium, decoShop, decoTap, farmThings, stop };
 }

@@ -28,7 +28,7 @@ let scene; // Welten und Haus
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 // ---------- Bilder ----------
-const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'Water', 'Ruins', 'h_Ross', 'h_Rappe', 't_hammer', 't_pickaxe', 't_axe', 't_sword', 't_heart', 't_scroll', 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
+const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'Water', 'Ruins', 'h_Ross', 'h_Rappe', 't_helm', 't_boot', 't_gem_rot', 't_gem_gruen', 't_gem_gelb', 't_gem_blau', 't_hammer', 't_pickaxe', 't_axe', 't_sword', 't_heart', 't_scroll', 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
 const img = {}, white = {};
 const load = () => Promise.all(NAMES.map(n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(img[n] = i); i.onerror = () => no(n); i.src = `a/${n}.png`; })));
 const flashImg = n => white[n] ||= (() => { const c = document.createElement('canvas'), i = img[n]; c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c; })();
@@ -535,7 +535,7 @@ function meet(w, E) {
 }
 function endWild(w) {
   const giant = w.giant && scene.exploring?.world && (battle.over === 'won' || battle.over === 'caught');
-  if (giant) setTimeout(() => { const it = XT.drop(S, 4, .3); S.ore = (S.ore || 0) + 8; save(); toast(`Riese bezwungen: +8 Sternerz, ${XT.RARITY[it.rar].name}: ${it.name}`); }, 1500);
+  if (giant) setTimeout(() => { const it = XT.drop(S, 4, .3); S.ore = (S.ore || 0) + 8; save(); toast(`Riese bezwungen: +8 Mondstaub, ${XT.RARITY[it.rar].name}: ${it.name}`); }, 1500);
   const res = W.finishWild(S, battle), name = M.SPECIES[res.id].names[M.stage(res.lvl)]; battle = null;
   if (res.over === 'won' || res.over === 'caught') scene.removeWild(w);
   else Object.assign(hero, { y: hero.y + 26, to: null, then: null });
@@ -613,6 +613,10 @@ function gate() {
   const open3 = blood.ready();
   return `<h2>Wohin?</h2>${btn(open3 ? `Tagestafel: ${open3} × Belohnung abholen` : `Tagestafel: ${blood.board().filter(x => x.done).length} von 3 erledigt`, () => blood.tasks(), `wide ${open3 ? 'go' : 'violet'}`)}<div class="tabs">${[['jagd', 'Jagd'], ['reisen', 'Reisen'], ['hof', 'Hof'], ['held', 'Held']].map(([k, n]) => btn(n, () => { gateTab = k; refresh(); }, gateTab === k ? 'on' : '')).join('')}</div>${pages[gateTab]()}`;
 }
+const weaponGrid = () => `<p class="hint">Deine Startwaffe für die Jagd leuchtet grün.</p><div class="grid">${Object.entries(R.WEAPONS).map(([k, w]) => {
+  const l = S.weapons[k], c = l ? R.levelCost(l) : w.unlock;
+  return `<div class="tile ${S.weapon === k ? 'can' : ''}"><i class="icon">${wpic(k)}</i><b>${w.name}${l ? ` <u>${l}</u>` : ''}</b><small>${w.info}${l ? ' · +12 % je Stufe' : ''}</small>${l && S.weapon !== k ? btn('Als Startwaffe', () => { S.weapon = k; done(true); }, 'link') : ''}${btn(`${l ? 'Stärken' : 'Freischalten'} ${c} ${coin()}`, () => done(R.buyWeapon(S, k)), 'buy', S.gold < c)}</div>`;
+}).join('')}</div>`;
 const SHEETS = {
 
   hoehle: () => more.cave(),
@@ -656,10 +660,7 @@ const SHEETS = {
     const cards = l => grid(l.map(t => ({ ...t, html: t.can ? t.html.replace('class="tile ', 'class="tile can ') : t.html })));
     return `<h2>Küche</h2><h3>Gerichte für die nächste Jagd</h3>${S.meal ? `<p class="good">Gegessen wird: <b>${R.MEALS[S.meal].name}</b></p>` : ''}${cards(meals)}<h3>Tränke – wirken für immer</h3>${cards(drinks)}`;
   }),
-  schmiede: () => open(() => `<h2>Schmiede</h2><p>Deine Startwaffe leuchtet grün.</p><div class="grid">${Object.entries(R.WEAPONS).map(([k, w]) => {
-    const l = S.weapons[k], c = l ? R.levelCost(l) : w.unlock;
-    return `<div class="tile ${S.weapon === k ? 'can' : ''}"><i class="icon">${wpic(k)}</i><b>${w.name}${l ? ` <u>${l}</u>` : ''}</b><small>${w.info}${l ? ' · +12 % je Stufe' : ''}</small>${l && S.weapon !== k ? btn('Als Startwaffe', () => { S.weapon = k; done(true); }, 'link') : ''}${btn(`${l ? 'Stärken' : 'Freischalten'} ${c} ${coin()}`, () => done(R.buyWeapon(S, k)), 'buy', S.gold < c)}</div>`;
-  }).join('')}</div>`),
+  schmiede: () => ui.smithy(),
   laden: () => open(() => `<h2>Samenhändler</h2>${btn('🌷 Hof schmücken', () => ui.decoShop(), 'wide violet')}<p>„Frisch gesammelt!“ Die gewählte Saat wird als nächstes gesät.</p>${row('<span class="orb">◆</span>', 'Fangsteine ×5', `du hast ${S.stones}`, btn(`Kaufen<br>40 ${coin()}`, () => { const ok = S.gold >= 40; if (ok) { S.gold -= 40; S.stones += 5; } done(ok); }, 'buy', S.gold < 40))}${Object.entries(R.CROPS).map(([k, c]) => { const ok = R.seedOpen(S, k); return `<div class="row ${S.seed === k ? 'on' : ''}">${cropPic(k, 30)}<div><b>${ok ? c.name : '🔒 ' + c.name}</b><small>${ok ? `reift nach ${c.days} Jagd${c.days > 1 ? 'en' : ''} · du hast ${S.seeds[k]}` : `Besiege den Boss im ${R.REGIONS[c.region - 1].name}`}</small>${ok && S.seed !== k ? btn('Diese säen', () => { S.seed = k; done(true); }, 'link') : ''}</div>${btn(`Kaufen<br>${c.price} ${coin()}`, () => done(R.buySeed(S, k)), 'buy', !ok || S.gold < c.price)}</div>`; }).join('')}`),
   tor: () => open(gate),
 };
@@ -791,7 +792,7 @@ load().then(() => {
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });
 // Alles für unterwegs speichern und einmal Bescheid sagen
 navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (!localStorage.getItem(KEY + '-offline')) { localStorage.setItem(KEY + '-offline', '1'); toast('✓ Gespeichert: Mondhof läuft jetzt auch ohne Internet.'); } }).catch(() => {});
-const ui = initExtras({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, coin, $, g, img, sprite, shadow, W, M, R, XT, X, roadFree: (x, y) => !solids().some(([a, b, c, d]) => x > a - 8 && x < c + 8 && y > b && y < d + 8) && !(x > 68 && x < 124) && !(x > 24 && x < 176 && y > 164 && y < 262) && y > 34 && y < FH - 40 && x > 10 && x < FW - 10,
+const ui = initExtras({ resPic, resName, weapons: weaponGrid, earn, S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, coin, $, g, img, sprite, shadow, W, M, R, XT, X, roadFree: (x, y) => !solids().some(([a, b, c, d]) => x > a - 8 && x < c + 8 && y > b && y < d + 8) && !(x > 68 && x < 124) && !(x > 24 && x < 176 && y > 164 && y < 262) && y > 34 && y < FH - 40 && x > 10 && x < FW - 10,
   fight: (foe, id) => { battle = W.startMatch(S, foe, id); close(); fightSheet(); } });
 const adv = initAdventure({ S, g, img, sprite, shadow, text, drawHero, hero, view: { room: viewRoom }, walk, meet, toast, banner, sound, save, hud, open, close, btn, row, refresh, coin, mpic, setMode, scene: () => scene });
 const blood = initBlood({ S, open, close, btn, row, refresh, save, hud, sound, toast, coin, mpic, fight: B => { battle = B; fightSheet(); } });

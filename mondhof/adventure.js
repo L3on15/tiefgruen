@@ -55,7 +55,7 @@ export function initAdventure(c) {
   function openChest(E, ch) {
     E.room.chests.splice(E.room.chests.indexOf(ch), 1); const gold = 40 + 30 * E.depth, ore = 1 + (Math.random() * (2 + E.depth / 3) | 0); S.gold += gold; S.ore = (S.ore || 0) + ore;
     const it = Math.random() < .45 ? XT.drop(S, Math.min(8, E.region + 1), E.depth * .006) : null;
-    toast(`+${gold} Gold, +${ore} Sternerz${it ? `, ${XT.RARITY[it.rar].name}: ${it.name}` : ''}`); sound('coin'); save(); hud();
+    toast(`+${gold} Gold, +${ore} Mondstaub${it ? `, ${XT.RARITY[it.rar].name}: ${it.name}` : ''}`); sound('coin'); save(); hud();
   }
   function descend(E) {
     if (!E.key || !E.seal) return toast(E.key ? 'Ein Siegel hält die Treppe verschlossen.' : 'Die Treppe ist verschlossen. Du brauchst den Schlüssel.');
@@ -98,7 +98,7 @@ export function initAdventure(c) {
   function dungeon() {
     if (!S.team.length) return toast('Du brauchst zuerst einen Mondling.');
     const best = S.dungeon || 1, go = d => { enterScene(level(d), W_ / 2, H_ - 40); banner(`Dungeon · Ebene ${d}`); };
-    open(() => `<h2>Dungeon</h2><p>Finde den Schlüssel beim Wächter und löse das Runenrätsel, dann führt die Treppe tiefer. Tiefer gibt es bessere Beute und Sternerz.</p>${best > 1 ? btn(`Weiter ab Ebene ${best}`, () => go(best), 'wide go') : ''}${btn('Von Ebene 1 beginnen', () => go(1), best > 1 ? 'wide' : 'wide go')}`);
+    open(() => `<h2>Dungeon</h2><p>Finde den Schlüssel beim Wächter und löse das Runenrätsel, dann führt die Treppe tiefer. Tiefer gibt es bessere Beute und Mondstaub.</p>${best > 1 ? btn(`Weiter ab Ebene ${best}`, () => go(best), 'wide go') : ''}${btn('Von Ebene 1 beginnen', () => go(1), best > 1 ? 'wide' : 'wide go')}`);
   }
 
   // ---------- Tierhof ----------

@@ -34,7 +34,7 @@ export function use(S, p, region, rnd = Math.random) {
   if (p.done) return null;
   const mats = Object.keys(W.MATS).filter(k => W.MATS[k].region === region && !W.MATS[k].fish), some = () => mats[rnd() * mats.length | 0];
   if (p.k === 'hoehle') return { cave: true };
-  if (p.k === 'meteor') { p.done = true; const n = 2 + (rnd() * 3 | 0); S.ore = (S.ore || 0) + n; const gold = 40 + 20 * region; S.gold += gold; return { text: `Meteor: +${n} Sternerz, +${gold} Gold` }; }
+  if (p.k === 'meteor') { p.done = true; const n = 2 + (rnd() * 3 | 0); S.ore = (S.ore || 0) + n; const gold = 40 + 20 * region; S.gold += gold; return { text: `Meteor: +${n} Mondstaub, +${gold} Gold` }; }
   if (p.k === 'wanderer') {
     if (S.mats[p.want] < p.n) return { text: `${p.who[1]}: „Bring mir ${p.n}× ${W.MATS[p.want].name}.“ Du hast ${S.mats[p.want]}.` };
     const gold = 60 + 45 * region + 12 * p.n; S.mats[p.want] -= p.n; S.gold += gold; S.stones += 2; p.done = true;

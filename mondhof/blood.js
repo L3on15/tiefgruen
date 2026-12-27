@@ -32,7 +32,7 @@ export function initBlood(c) {
   }
   function loot(r, gold, ore, item) {
     const g = Math.round(gold * mult(r)), o = Math.round(ore * (r.omen === 'gier' ? 2 : 1)); r.gold += g; r.ore += o;
-    let out = `+${g} Gold${o ? `, +${o} Sternerz` : ''}`;
+    let out = `+${g} Gold${o ? `, +${o} Mondstaub` : ''}`;
     if (item) { const it = XT.makeItem(Math.min(9, 1 + r.depth / 2), r.depth * .02 + (r.omen === 'jagd' ? .15 : 0)); r.items.push(it); out += `, ${XT.RARITY[it.rar].name}: ${it.name}`; }
     return out;
   }
@@ -67,7 +67,7 @@ export function initBlood(c) {
   function home() {
     const r = run(); XT.setup(S); S.gold += r.gold; S.ore = (S.ore || 0) + r.ore; for (const it of r.items) S.loot.push(it);
     while (S.loot.length > XT.BAG) XT.sell(S, S.loot.filter(i => S.worn[i.slot] !== i.id).sort((a, b) => XT.score(a) - XT.score(b))[0].id);
-    const text = `${r.depth} Stationen · +${r.gold} Gold · +${r.ore} Sternerz · ${r.items.length} Fundstücke`; S.blood = null; save(); hud(); sound('win');
+    const text = `${r.depth} Stationen · +${r.gold} Gold · +${r.ore} Mondstaub · ${r.items.length} Fundstücke`; S.blood = null; save(); hud(); sound('win');
     open(() => `<h2 class="gold">Heil zurück!</h2><p>${text}</p><p class="hint">Deine tiefste Tour: ${S.bloodBest || 0} Stationen</p>${btn('Weiter', close, 'wide go')}`, true);
   }
   function fallen() {
@@ -82,7 +82,7 @@ export function initBlood(c) {
     open(() => `<h2>Station ${r.depth + 1}</h2><p class="hint"><b>${O.name}:</b> ${O.text}</p><div class="moon">${Array.from({ length: 10 }, (_, i) => `<i class="${i < r.depth ? 'on' : ''}"></i>`).join('')}</div>
       <p class="good">${r.log}</p>
       <div class="teamrow">${Object.entries(r.hp).filter(([id]) => S.pets[id]).map(([id, h]) => `<div>${mpic(id, S.pets[id].lvl, 36)}<span class="xpline"><i style="width:${h * 100}%"></i></span></div>`).join('')}<div><b>${r.potions}</b><small>Tränke</small></div></div>
-      <div class="detail center"><small>Rucksack</small><b>${r.gold} ${coin()} · ${r.ore} Erz · ${r.items.length} Fundstücke</b></div>
+      <div class="detail center"><small>Rucksack</small><b>${r.gold} ${coin()} · ${r.ore} Mondstaub · ${r.items.length} Fundstücke</b></div>
       <h3>Tiefer gehen</h3>${r.ways.map(w => btn(`<b>${WAYS[w][0]}</b><small>${WAYS[w][1]}</small>`, () => choose(w), `wide ${w === 'elite' ? 'violet' : ''}`)).join('')}
       ${btn('Heimkehren und Beute sichern', home, 'wide go', !r.depth)}`);
   }
@@ -107,12 +107,12 @@ export function initBlood(c) {
   }
   const ready = () => board().filter(x => !x.done && x.have >= x.need).length;
   function claim(x) {
-    const gold = 120 + 40 * (Math.min(20, S.boards || 0)); x.t.done = true; S.gold += gold; S.ore = (S.ore || 0) + 2; let msg = `+${gold} Gold, +2 Sternerz`;
+    const gold = 120 + 40 * (Math.min(20, S.boards || 0)); x.t.done = true; S.gold += gold; S.ore = (S.ore || 0) + 2; let msg = `+${gold} Gold, +2 Mondstaub`;
     if (S.board.list.every(t => t.done)) { S.boards = (S.boards || 0) + 1; const it = XT.drop(S, Math.min(8, 2 + S.boards / 3), .15); msg = `Tafel geschafft! ${XT.RARITY[it.rar].name}: ${it.name}`; }
     save(); hud(); sound('win'); toast(msg); refresh();
   }
   function tasks() {
-    open(() => `<h2>Tagestafel</h2><p class="hint">Schaffst du alle drei, gibt es ein Fundstück und sofort eine neue Tafel. Erledigt: ${S.boards || 0}</p>${board().map(x => row(`<span class="orb">${x.done ? '✓' : `${x.have}/${x.need}`}</span>`, x.name, 'Belohnung: Gold und Sternerz', btn(x.done ? '✓' : 'Abholen', () => claim(x), 'go', x.done || x.have < x.need))).join('')}`);
+    open(() => `<h2>Tagestafel</h2><p class="hint">Schaffst du alle drei, gibt es ein Fundstück und sofort eine neue Tafel. Erledigt: ${S.boards || 0}</p>${board().map(x => row(`<span class="orb">${x.done ? '✓' : `${x.have}/${x.need}`}</span>`, x.name, 'Belohnung: Gold und Mondstaub', btn(x.done ? '✓' : 'Abholen', () => claim(x), 'go', x.done || x.have < x.need))).join('')}`);
   }
   return { expedition: show, fightEnd, choose, home, tasks, ready, board, claim };
 }

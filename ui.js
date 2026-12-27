@@ -1,6 +1,6 @@
 import * as R from './rules.js';
 import * as V from './view.js';
-const { ITEMS, FLOORS, WALLS, MAT } = R;
+const { ITEMS, FLOORS, WALLS, MAT, GEAR, ZONES, HAZ, SLOTS } = R;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const cost = o => Object.entries(o).map(([k, v]) => `<span class="${R.S.mat[k] >= v ? '' : 'no'}">${v} ${MAT[k]}</span>`).join(' · ');
@@ -22,9 +22,9 @@ function refresh() {
   const S = R.S, l = R.level();
   $('title').innerHTML = `<b>${esc(S.name)}</b><span>Stufe ${l} · Ebene ${S.d + 1} · 🪙 ${S.marken}</span>`;
   $('xp').style.width = (S.xp - R.xpFor(l)) / (R.xpFor(l + 1) - R.xpFor(l)) * 100 + '%';
-  $('res').innerHTML = ['holz', 'stein', 'erde', 'schrott', 'wasser', 'kupfer', 'kristall', 'kern'].filter(k => S.mat[k] || !['kupfer', 'kristall', 'kern'].includes(k)).map(k => `<span class="c-${k}">${MAT[k]} <b>${S.mat[k]}</b></span>`).join('') + `<span>Satt <b>${Math.round(S.satt)}%</b>${S.satt > 50 ? ' +25%' : ''}</span>`;
+  $('res').innerHTML = ['holz', 'stein', 'erde', 'schrott', 'stoff', 'wasser', 'teile', 'kupfer', 'kristall', 'kern'].filter(k => S.mat[k] || !['teile', 'kupfer', 'kristall', 'kern'].includes(k)).map(k => `<span class="c-${k}">${MAT[k]} <b>${S.mat[k]}</b></span>`).join('') + `<span>Satt <b>${Math.round(S.satt)}%</b>${S.satt > 50 ? ' +25%' : ''}</span>`;
   $('up').disabled = !S.d; $('lvl').innerHTML = `Ebene<b>${S.d + 1}</b>`;
-  V.rebuild(); R.save();
+  drawTrip(); V.rebuild(); R.save();
 }
 
 // ---------- Blatt unten ----------
@@ -82,7 +82,9 @@ function tap(i) {
   if (c.k) {
     if (!R.reachable(i)) return;
     close(); setTool(null); V.select(i);
-    return V.walkTo(i, () => { V.swing(); const res = R.dig(i); beep(res === 'open' ? 180 : res === 'water' ? 620 : 120 + Math.random() * 40, res === 'open' ? .18 : .07, res === 'water' ? 'sine' : 'square'); refresh(); });
+    if (c.k === 'wasser') return V.walkTo(i, () => sheet(() => R.grid()[i].k !== 'wasser' ? '<h3>Trockengelegt</h3>' : '<h3>💧 Wasserader</h3>'
+      + btn('Wasser schöpfen', () => { R.dig(i); beep(620, .1, 'sine'); }) + btn('Trockenlegen (4 Stein)', () => { R.drain(i); if (!R.grid()[i].k) close(); }, !R.can({ stein: 4 }))));
+    return V.walkTo(i, () => { V.swing(); const res = R.dig(i); if (res !== 'locked') beep(res === 'open' ? 180 : res === 'water' ? 620 : 120 + Math.random() * 40, res === 'open' ? .18 : .07, res === 'water' ? 'sine' : 'square'); refresh(); });
   }
   if (tool) {
     if (tool.kind === 'item') { if (!c.i && R.place(i, tool.t)) beep(330); }
@@ -98,10 +100,42 @@ function tap(i) {
   close(); V.walkTo(i);
 }
 
+const loadout = {};
+let zone = 0;
+const hazards = z => ZONES[z].haz.map(h => `<span class="haz ${R.protection(loadout, h) >= R.danger(z) ? 'ok' : 'no'}">${HAZ[h]} ${R.protection(loadout, h)}/${R.danger(z)}</span>`).join(' ');
 function outside() {
-  sheet(() => '<h3>🥾 Nach draußen</h3><p><small>Immer möglich. Mit Essen im Gepäck bringst du 50% mehr mit. Höhere Stufe öffnet neue Gebiete.</small></p>'
-    + Array.from({ length: R.zones() }, (_, j) => R.zones() - j).slice(0, 8).map(z => btn(`${R.zoneName(z)} <small>Zone ${z}</small>`, () => { R.explore(z); beep(440, .2, 'sine'); })).join(''));
+  for (const s in loadout) if (!R.S.gear[loadout[s]]) delete loadout[s];
+  sheet(() => `<h3>🥾 Beutezug</h3>`
+    + '<div class="tabs">' + ZONES.map((z, j) => btn(z.name, () => { zone = j; }, false, j === zone ? 'on' : '')).join('') + '</div>'
+    + `<p><b>${ZONES[zone].name}</b> · Gefahr ${R.danger(zone)} · Beute: ${ZONES[zone].loot.map(m => MAT[m]).join(', ')}</p><p>${hazards(zone)}</p>`
+    + Object.entries(SLOTS).map(([slot, name]) => `<p><small>${name}</small></p>` + (Object.entries(GEAR).filter(([k, g]) => g.slot === slot && R.S.gear[k]).map(([k, g]) => btn(`${g.name} ${R.S.gear[k]}<br><small>${g.info || g.prot.map(h => HAZ[h]).join(' ')}</small>`, () => { loadout[slot] = loadout[slot] === k ? undefined : k; }, false, loadout[slot] === k ? 'on' : '')).join('') || '<small>noch nichts gebaut</small>')).join('')
+    + `<p><small>Verschleiß je Abschnitt: <b>${R.wear(zone, loadout)}</b> von 100. Sechs Abschnitte und heil zurück schalten die nächste Gefahrenstufe frei.</small></p>`
+    + btn('Losziehen', () => { R.startTrip(zone, loadout); if (R.S.trip) close(); }, !loadout.koerper && !loadout.kopf, 'go')
+    + btn('🧰 Ausrüstung bauen', gearShop));
 }
+function gearShop() {
+  sheet(() => `<h3>🧰 Werkbank</h3>` + (R.hasBench() ? '' : '<p class="no">Stell zuerst unter „Bauen“ eine Werkbank auf.</p>')
+    + Object.entries(SLOTS).map(([slot, name]) => `<p><b>${name}</b></p>` + Object.entries(GEAR).filter(([, g]) => g.slot === slot).map(([k, g]) => btn(`${g.name} → Stufe ${(R.S.gear[k] || 0) + 1}<br><small>${g.info || g.prot.map(h => HAZ[h]).join(' ')}</small><br><small>${cost(R.gearCost(k))}</small>`, () => { R.craft(k); beep(520, .2); }, !R.hasBench() || !R.can(R.gearCost(k)))).join('')).join('')
+    + '<hr>' + btn('← Zum Beutezug', outside));
+}
+// Unterwegs: eigener Vollbildschirm
+function drawTrip() {
+  const t = R.S.trip, el = $('trip');
+  el.hidden = !t; if (!t) return;
+  const z = ZONES[t.z], e = t.event && R.eventText(t.event), pct = Math.max(0, t.hp / t.max * 100);
+  el.style.background = `radial-gradient(circle at 50% 18%, ${z.sky[0]}, ${z.sky[1]} 75%)`;
+  el.innerHTML = `<div class="sun"></div><div class="hill h1"></div><div class="hill h2"></div><div class="card2"><h3>${z.name}</h3><p><small>Gefahr ${R.danger(t.z)} · Abschnitt ${t.step}</small></p>
+    <p>Schutz ${Math.max(0, Math.round(t.hp))}</p><div class="bar big"><u style="width:${pct}%;background:${pct > 50 ? '#9fe06a' : pct > 25 ? '#f6b04a' : '#ff5a45'}"></u></div>
+    <p><small>Gepäck ${R.carried()}/${t.cap}: ${Object.entries(t.bag).map(([m, n]) => `${n} ${MAT[m]}`).join(', ') || 'leer'}</small></p>
+    <p class="story">${e ? e[0] : t.text}</p>`
+    + (e ? `<button data-t="safe">${e[1]}</button><button data-t="risk" class="go">${e[2]}</button>`
+      : `<button data-t="on" class="go">Weiter vordringen <small>(−${Math.round(R.wear(t.z, t.load) * (1 + (t.step + 1) * .08))} Schutz)</small></button><button data-t="home">Umkehren mit Beute</button>${t.patch ? '<button data-t="fix">🩹 Flicken</button>' : ''}`) + '</div>';
+}
+$('trip').onclick = e => {
+  const a = e.target.closest('button')?.dataset.t; if (!a) return;
+  ({ on: R.advance, home: () => R.endTrip(true), safe: () => R.choose(false), risk: () => R.choose(true), fix: R.repair })[a]();
+  beep(a === 'home' ? 620 : 240, .15, 'sine'); refresh();
+};
 function cook(pot) {
   sheet(() => `<h3>🍲 Kochtopf</h3><p>${pot.map(k => esc(R.S.sorten[k].name)).join(' + ') || 'Bis zu 3 Zutaten. Abwechslung lohnt sich.'}</p>`
     + Object.entries(R.S.essen).map(([k, n]) => [k, n - pot.filter(x => x === k).length]).filter(x => x[1] > 0).map(([k, n]) => btn(`${esc(R.S.sorten[k].name)} ×${n}`, () => cook([...pot, k]), pot.length >= 3)).join('')
@@ -119,7 +153,7 @@ function stock() {
     + '<p><small>Saat</small></p><p>' + Object.entries(R.S.saat).filter(e => e[1] > 0).map(([k, n]) => `${esc(R.S.sorten[k].name)} ×${n}`).join(' · ') + '</p>');
 }
 function book() {
-  sheet(() => `<h3>📓 Buch</h3><p>⛏️ <b>Werkzeug Stufe ${R.S.pick}</b></p>` + btn(`Verbessern<br><small>${cost(R.pickCost())}</small>`, () => { R.upgrade(); beep(520, .3); }, !R.can(R.pickCost()))
+  sheet(() => `<h3>📓 Buch</h3><p>⛏️ <b>${R.toolName(R.S.pick)}</b></p><p><small>Gräbt bis Ebene ${R.S.pick * 3}. Teile findest du auf Beutezügen.</small></p>` + btn(`${R.toolName(R.S.pick + 1)} bauen<br><small>${cost(R.pickCost())}</small>`, () => { R.upgrade(); beep(520, .3); }, !R.can(R.pickCost()))
     + '<p><b>🏆 Meilensteine</b></p>' + R.GOALS.map(R.goal).map(g => btn(`${g.name} <small>${Math.min(g.have, g.need)}/${g.need} · 🪙${g.reward}</small>`, () => R.claim(g.k), g.have < g.need)).join('')
     + `<p><b>🧬 Sorten</b> <small>${Object.keys(R.S.sorten).length}</small></p><p>` + Object.values(R.S.sorten).sort((a, b) => R.score(b) - R.score(a)).slice(0, 30).map(p => `${esc(p.name)} ${badge(p)}`).join('<br>') + '</p>'
     + `<p><small>Name des Bunkers</small></p><input id="in" maxlength="30" value="${esc(R.S.name)}">` + btn('Speichern', () => { R.S.name = $('in').value.trim() || R.S.name; })

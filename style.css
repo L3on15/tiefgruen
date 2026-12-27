@@ -52,3 +52,15 @@ em{font-style:normal;font-size:12px;font-weight:700}.r0{color:#b3a98f}.r1{color:
 .load{width:180px;margin-bottom:18px}
 #go{font-size:18px;padding:13px 34px;background:linear-gradient(#f6d27a,#d98b35);color:#1d1205}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+button.go{background:linear-gradient(#f6d27a,#d98b35);color:#1d1205}
+button.go small{color:#1d1205}
+.haz{display:inline-block;border-radius:20px;padding:2px 10px;font-weight:700;font-size:13px}.haz.ok{background:#2f5a2a}.haz.no{background:#6a2a24;color:#fff}
+#trip{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;justify-content:flex-end;padding:12px 12px calc(env(safe-area-inset-bottom) + 14px);overflow:hidden}
+.sun{position:absolute;top:12%;left:58%;width:90px;height:90px;border-radius:50%;background:#fff3d0;box-shadow:0 0 80px 30px #fff0c066;opacity:.8}
+.hill{position:absolute;left:-10%;right:-10%;bottom:30%;height:30%}
+.h1{background:#0006;clip-path:polygon(0 100%,0 60%,8% 58%,10% 25%,17% 30%,19% 62%,34% 55%,40% 8%,44% 14%,46% 50%,62% 68%,70% 30%,73% 36%,78% 22%,82% 60%,100% 45%,100% 100%)}
+.h2{background:#000b;bottom:0;height:58%;clip-path:polygon(0 100%,0 45%,15% 38%,28% 50%,45% 34%,60% 48%,75% 36%,88% 46%,100% 32%,100% 100%)}
+.card2{position:relative;max-width:520px;width:100%;margin:auto auto 0;background:#0d1017e6;border:1px solid #d8b4733d;border-radius:22px;padding:16px;text-align:center}
+.card2 button{display:block;width:100%;margin:7px 0 0;padding:12px}
+.bar.big{height:12px;border-radius:6px}
+.story{font:600 17px Fraunces,serif;min-height:48px}

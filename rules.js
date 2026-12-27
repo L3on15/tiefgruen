@@ -1,8 +1,8 @@
 // Spielregeln. Keine Echtzeit: Die Welt bewegt sich nur, wenn du etwas tust („Takt“).
 export const N = 12; // Felder je Seite und Ebene
-const KEY = 'tiefgruen4';
+const KEY = 'tiefgruen5';
 export const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
-export const MAT = { erde: 'Erde', stein: 'Stein', schrott: 'Schrott', holz: 'Holz', kupfer: 'Kupfer', kristall: 'Kristall', kern: 'Glutkern', wasser: 'Wasser' };
+export const MAT = { erde: 'Erde', stein: 'Stein', schrott: 'Schrott', holz: 'Holz', kupfer: 'Kupfer', kristall: 'Kristall', kern: 'Glutkern', teile: 'Teile', stoff: 'Stoff', wasser: 'Wasser' };
 export const ROCK = { // name, Härte, Ausbeute, Farbe
   erde: ['Erde', 1, { erde: 2 }, '#4a3020'], stein: ['Stein', 2, { stein: 2 }, '#55555c'], schrott: ['Schrott', 2, { schrott: 2 }, '#5a3f34'],
   wurzel: ['Wurzeln', 1, { holz: 3 }, '#3f3f22'], wasser: ['Wasserader', 0, {}, '#1d4a66'], truhe: ['Verschütteter Vorrat', 2, {}, '#4a3020'],
@@ -12,7 +12,9 @@ export const ROCK = { // name, Härte, Ausbeute, Farbe
 const it = (cat, name, model, cost, lvl = 1, extra = {}) => ({ cat, name, model, cost, lvl, ...extra });
 export const ITEMS = {
   beet: it('Nutzen', 'Beet', null, { erde: 4, holz: 2 }, 1, { bed: 1 }),
-  lampe: it('Nutzen', 'Wachstumslampe', null, { schrott: 3 }, 1, { light: '#c46bff', grow: 1 }),
+  becken: it('Nutzen', 'Wasserbecken', null, { stein: 8, schrott: 2 }, 1),
+  werkbank: it('Nutzen', 'Werkbank', 'table_long_decorated_A', { holz: 8, stein: 4 }, 1),
+  lampe: it('Nutzen', 'Wachstumslampe', null, { schrott: 3 }, 1, { light: '#ffc9e8', grow: 1 }),
   brunnen: it('Nutzen', 'Brunnen', 'barrel_large', { stein: 6, holz: 2 }, 2),
   kueche: it('Nutzen', 'Kochtisch', 'table_medium_decorated_A', { holz: 6, stein: 2 }, 2),
   handel: it('Nutzen', 'Handelskiste', 'box_stacked', { schrott: 8, holz: 4 }, 3),
@@ -83,19 +85,20 @@ function rock(d) {
 }
 function makeLevel(d) {
   const g = Array.from({ length: N * N }, () => ({ k: rock(d) }));
-  for (let x = 4; x <= 7; x++) for (let z = 4; z <= 7; z++) g[z * N + x] = { f: d ? 0 : 1, w: 0 };
+  for (let x = 4; x <= 7; x++) for (let z = 4; z <= 7; z++) g[z * N + x] = { f: 1, w: 0 };
   return g;
 }
 export function reset() {
-  S = { v: 4, levels: [makeLevel(0)], d: 0, takt: 0, xp: 0, pick: 1, marken: 0, satt: 100, name: 'Mein Bunker', stats: {}, orders: [], ms: {},
-    mat: { erde: 12, stein: 6, schrott: 6, holz: 16, kupfer: 0, kristall: 0, kern: 0, wasser: 10 }, sorten: structuredClone(BASE), saat: { knoll: 4, bleich: 2 }, essen: {} };
+  S = { v: 5, gear: {}, danger: {}, trip: null, levels: [makeLevel(0)], d: 0, takt: 0, xp: 0, pick: 1, marken: 0, satt: 100, name: 'Mein Bunker', stats: {}, orders: [], ms: {},
+    mat: { erde: 12, stein: 6, schrott: 6, holz: 16, kupfer: 0, kristall: 0, kern: 0, teile: 0, stoff: 6, wasser: 10 }, sorten: structuredClone(BASE), saat: { knoll: 4, bleich: 2 }, essen: {} };
   const g = S.levels[0];
   g[4 * N + 4].i = { t: 'bett', r: 0 }; g[4 * N + 7].i = { t: 'fackel', r: 0 }; g[6 * N + 5].i = { t: 'beet', r: 0 }; g[6 * N + 7].i = { t: 'lampe', r: 0 };
+  g[4 * N + 5].i = { t: 'kerzen', r: 0 }; g[7 * N + 4].i = { t: 'kisten', r: 0 }; g[5 * N + 4].i = { t: 'teppich', r: 0 }; g[7 * N + 7].i = { t: 'faesser', r: 0 }; g[4 * N + 6].i = { t: 'werkbank', r: 0 };
   g[4 * N + 3] = { k: 'erde' }; g[3 * N + 5] = { k: 'wurzel' };
 }
 export function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
-  if (S?.v !== 4) { reset(); return false; }
+  if (S?.v !== 5) { reset(); return false; }
   return true;
 }
 export const grid = () => S.levels[S.d];
@@ -132,6 +135,7 @@ export function tick(n = 1) {
       const t = c.i?.t; if (!t) return;
       if (c.i.p && c.i.p.g < S.sorten[c.i.p.s].t) c.i.p.g += speed(g, i);
       if (t === 'brunnen' && S.takt % 5 === 0) S.mat.wasser++;
+      if (t === 'becken' && S.takt % 8 === 0) S.mat.wasser++;
       if (t === 'bohrer' && S.takt % 8 === 0) { const k = d >= 9 ? pick(['kern', 'kristall', 'kupfer']) : d >= 5 ? pick(['kristall', 'kupfer', 'stein']) : d >= 2 ? pick(['kupfer', 'stein', 'schrott']) : pick(['stein', 'schrott', 'holz']); S.mat[k] += 1 + rnd(2); }
       if (t === 'drohne' && S.takt % 6 === 0) g.forEach((o, j) => {
         if (o.i?.p && o.i.p.g >= S.sorten[o.i.p.s].t && Math.abs(j % N - i % N) <= 2 && Math.abs((j / N | 0) - (i / N | 0)) <= 2) { const k = o.i.p.s; collect(o); if (S.saat[k] > 0) { S.saat[k]--; o.i.p = { s: k, g: 0 }; } }
@@ -139,10 +143,16 @@ export function tick(n = 1) {
     }));
   }
 }
-export const hits = c => Math.max(1, Math.ceil(ROCK[c.k][1] * (1 + S.d * .35) / S.pick));
+const HARD = { erde: 1, wurzel: 1, schrott: 1, stein: 1, truhe: 1, wasser: 1, kupfer: 2, kristall: 3, kern: 4 };
+export const TOOLS = ['Klappspaten', 'Spitzhacke', 'Stahlhacke', 'Presslufthammer', 'Kristallfräse', 'Glutschneider'];
+export const toolName = n => TOOLS[n - 1] || `Glutschneider ${n - 4}`;
+export const levelNeed = d => 1 + Math.floor(d / 3);
+export const needTool = c => Math.max(HARD[c.k], levelNeed(S.d));
+export const hits = c => Math.max(1, ROCK[c.k][1] + 1 - (S.pick - needTool(c)));
 export function dig(i) {
   const c = grid()[i];
   if (c.k === 'wasser') { S.mat.wasser += 3 + S.d; say(`+${3 + S.d} Wasser`); tick(); return 'water'; }
+  if (S.pick < needTool(c)) { say(`🔒 Zu hart. Du brauchst: ${toolName(needTool(c))}`); return 'locked'; }
   c.hit = (c.hit || 0) + 1; tick();
   if (c.hit < hits(c)) return 'hit';
   const k = c.k, deep = 1 + S.d * .15;
@@ -155,9 +165,16 @@ export function dig(i) {
   }
   return 'open';
 }
+// Wasserader trockenlegen: Danach ist es ein ganz normales Feld
+export function drain(i) {
+  if (!can({ stein: 4 })) return say('Zum Trockenlegen brauchst du 4 Stein.');
+  S.mat.stein -= 4; grid()[i] = { f: 1, w: 0 }; count('dug'); xp(3); tick();
+  say('Wasserader trockengelegt. Ein Wasserbecken kannst du hinstellen, wo du willst.');
+}
 export function goto(d) {
   if (d < 0) return;
   if (d >= S.levels.length) {
+    if (S.pick < levelNeed(d)) return say(`🔒 Für Ebene ${d + 1} brauchst du: ${toolName(levelNeed(d))}`);
     const open = grid().filter(isOpen).length, need = 30;
     if (open < need) return say(`Für die nächste Ebene erst ${need} Felder auf dieser freigraben (${open}/${need}).`);
     S.levels.push(makeLevel(d)); xp(40 + d * 10); say(`🕳️ Ebene ${d + 1} entdeckt!`);
@@ -216,24 +233,104 @@ export function orders() {
 }
 export function deliver(j) { const o = S.orders[j]; if ((S.essen[o.s] || 0) < o.n) return; S.essen[o.s] -= o.n; S.marken += o.pay; S.orders.splice(j, 1); count('orders'); xp(15 + o.n); say(`+${o.pay} Marken`); }
 export function sell(k) { S.marken += S.essen[k] * price(S.sorten[k]); S.essen[k] = 0; }
-export const SHOP = [['10 Holz', 25, () => S.mat.holz += 10], ['10 Stein', 30, () => S.mat.stein += 10], ['5 Kupfer', 80, () => S.mat.kupfer += 5], ['2 Kristall', 160, () => S.mat.kristall += 2], ['Saatpaket', 90, () => add(S.saat, pick(['bohne', 'glut', 'frost', 'sonne']), 2)]];
+export const SHOP = [['10 Holz', 25, () => S.mat.holz += 10], ['4 Stoff', 30, () => S.mat.stoff += 4], ['10 Stein', 30, () => S.mat.stein += 10], ['5 Kupfer', 80, () => S.mat.kupfer += 5], ['2 Kristall', 160, () => S.mat.kristall += 2], ['Saatpaket', 90, () => add(S.saat, pick(['bohne', 'glut', 'frost', 'sonne']), 2)]];
 export function buy(j) { const [, p, f] = SHOP[j]; if (S.marken >= p) { S.marken -= p; f(); } }
-// Endlose Gebiete: jede Zone ist gefährlicher und lohnender als die davor
-export const zoneName = z => ['Trümmerfeld', 'Toter Wald', 'Alte Gärtnerei', 'Versunkene Stadt', 'Kupferhalde', 'Glaswüste', 'Der Krater'][(z - 1) % 7] + (z > 7 ? ' ' + Math.ceil(z / 7) : '');
-export const zones = () => 1 + Math.floor(level() / 2);
-export function explore(z) {
-  const food = Object.keys(S.essen).find(k => S.essen[k] > 0); if (food) S.essen[food]--;
-  const f = (1 + z * .4) * (food ? 1.5 : 1), got = {};
-  const mats = ['holz', 'schrott', 'stein', ...(z >= 3 ? ['kupfer'] : []), ...(z >= 5 ? ['kristall'] : []), ...(z >= 7 ? ['kern'] : [])];
-  for (let k = 0; k < 3; k++) { const m = pick(mats); add(got, m, amount((1 + rnd(4)) * f * (m === 'kristall' || m === 'kern' ? .3 : 1)) || 1); }
-  for (const m in got) S.mat[m] += got[m];
-  let extra = '';
-  if (Math.random() < .5) { const s = pick(Object.keys(BASE).slice(0, 2 + z)); add(S.saat, s, 1 + rnd(2)); extra = `, Saat ${S.sorten[s].name}`; }
-  count('trips'); xp(6 + z * 2); tick(5);
-  say(`${zoneName(z)}: ${Object.entries(got).map(([m, n]) => `${n} ${MAT[m]}`).join(', ')}${extra}`);
+// ---------- Beutezüge: Die Umwelt ist der Gegner ----------
+export const HAZ = { staub: '🌪️ Staub', gift: '☣️ Gift', kalt: '❄️ Kälte', hitze: '🔥 Hitze', strahlung: '☢️ Strahlung' };
+export const SLOTS = { koerper: 'Anzug', kopf: 'Kopf', gurt: 'Gurt' };
+const gr = (slot, name, cost, prot = [], info = '') => ({ slot, name, cost, prot, info });
+export const GEAR = {
+  regen: gr('koerper', 'Ölmantel', { stoff: 4, schrott: 4 }, ['staub']),
+  gummi: gr('koerper', 'Gummianzug', { stoff: 6, holz: 6 }, ['gift']),
+  thermo: gr('koerper', 'Thermoanzug', { stoff: 10, schrott: 6 }, ['kalt']),
+  hitze: gr('koerper', 'Hitzeschild', { stoff: 8, stein: 16, teile: 3 }, ['hitze']),
+  blei: gr('koerper', 'Bleimantel', { schrott: 20, kupfer: 8, teile: 5 }, ['strahlung'], 'schwer: 6 weniger Traglast'),
+  tuch: gr('kopf', 'Staubmaske', { stoff: 3 }, ['staub']),
+  filter: gr('kopf', 'Atemfilter', { stoff: 4, schrott: 8, teile: 2 }, ['gift']),
+  muetze: gr('kopf', 'Isolierhelm', { stoff: 6, schrott: 4 }, ['kalt']),
+  kuehl: gr('kopf', 'Kühlhaube', { stoff: 6, kupfer: 6, teile: 3 }, ['hitze']),
+  visier: gr('kopf', 'Bleivisier', { schrott: 10, kristall: 2, teile: 4 }, ['strahlung']),
+  sack: gr('gurt', 'Rucksack', { stoff: 5, holz: 4 }, [], '+12 Traglast je Stufe'),
+  flick: gr('gurt', 'Flickzeug', { stoff: 6, holz: 2 }, [], 'Unterwegs einmal reparieren'),
+  sonde: gr('gurt', 'Suchsonde', { schrott: 12, teile: 3 }, [], 'Mehr Beute je Abschnitt'),
+};
+// Jedes Gebiet hat eigene Gefahren und eigene Beute
+export const ZONES = [
+  { name: 'Trümmerfeld', haz: ['staub'], loot: ['schrott', 'stein', 'stoff'], seed: ['knoll'], sky: ['#8a6a48', '#2a1d14'] },
+  { name: 'Toter Wald', haz: ['gift'], loot: ['holz', 'erde', 'stoff'], seed: ['bleich', 'bohne'], sky: ['#4c6a3a', '#111b10'] },
+  { name: 'Frostbecken', haz: ['kalt', 'staub'], loot: ['teile', 'schrott', 'stoff'], seed: ['frost'], sky: ['#6f90b8', '#131c2c'] },
+  { name: 'Glaswüste', haz: ['hitze', 'staub'], loot: ['kupfer', 'stein', 'teile'], seed: ['glut'], sky: ['#d08a3c', '#2c140a'] },
+  { name: 'Giftsumpf', haz: ['gift', 'kalt'], loot: ['teile', 'kristall', 'holz'], seed: ['sonne', 'glut'], sky: ['#6f7a2a', '#14150a'] },
+  { name: 'Reaktorruine', haz: ['strahlung', 'hitze', 'gift'], loot: ['kristall', 'kern', 'teile'], seed: ['sonne'], sky: ['#3f8a6a', '#0a1a16'] },
+];
+export const hasBench = () => S.levels.some(g => g.some(c => c.i?.t === 'werkbank'));
+export const gearCost = k => { const l = S.gear[k] || 0, f = 1.7 ** l, c = Object.fromEntries(Object.entries(GEAR[k].cost).map(([m, v]) => [m, Math.round(v * f)])); if (l >= 1) c.teile = (c.teile || 0) + 2 * l; return c; };
+export function craft(k) {
+  if (!hasBench()) return say('Stell zuerst eine Werkbank auf.');
+  const c = gearCost(k); if (!can(c)) return;
+  pay(c); S.gear[k] = (S.gear[k] || 0) + 1; xp(12); say(`🧰 ${GEAR[k].name} Stufe ${S.gear[k]}`);
 }
-export const pickCost = () => { const p = S.pick, f = 1.5 ** (p - 1); return Object.fromEntries(Object.entries(p < 2 ? { stein: 12, schrott: 8 } : p < 5 ? { stein: 8, schrott: 6, kupfer: 4 } : { kupfer: 4, kristall: 2, stein: 8 }).map(([k, v]) => [k, Math.round(v * f)])); };
-export function upgrade() { const c = pickCost(); if (!can(c)) return; pay(c); S.pick++; xp(20); say(`⛏️ Werkzeug Stufe ${S.pick}`); }
+export const danger = z => S.danger[z] || 1;
+export const protection = (load, h) => Object.values(load).reduce((s, k) => s + (GEAR[k]?.prot.includes(h) ? S.gear[k] : 0), 0);
+// Verlust an Schutz pro Abschnitt: wenig, wenn die Ausrüstung mithält, sonst viel
+export const wear = (z, load) => ZONES[z].haz.reduce((s, h) => s + 5 + 17 * Math.max(0, danger(z) - protection(load, h)), 0);
+const capacity = load => 24 + (load.gurt === 'sack' ? 12 * S.gear.sack : 0) - (load.koerper === 'blei' ? 6 : 0);
+export function startTrip(z, load) {
+  if (!load.koerper && !load.kopf) return say('Ohne Schutzausrüstung gehst du nicht raus.');
+  const food = Object.keys(S.essen).find(k => S.essen[k] > 0); if (food) S.essen[food]--;
+  S.trip = { z, load: { ...load }, hp: food ? 120 : 100, max: food ? 120 : 100, step: 0, bag: {}, seeds: {}, cap: capacity(load), patch: load.gurt === 'flick' ? S.gear.flick : 0, text: food ? 'Gestärkt ziehst du los.' : 'Mit leerem Proviantbeutel ziehst du los.', event: null };
+}
+export const carried = () => Object.values(S.trip.bag).reduce((a, b) => a + b, 0);
+function find(f) {
+  const t = S.trip, z = ZONES[t.z], got = [];
+  for (let k = 0; k < 2; k++) {
+    const m = pick(z.loot), rare = ['teile', 'kristall', 'kern'].includes(m);
+    const n = Math.min(t.cap - carried(), Math.max(1, Math.round((2 + rnd(3) + t.step * .5) * f * (1 + (danger(t.z) - 1) * .4) * (t.load.gurt === 'sonde' ? 1 + .2 * S.gear.sonde : 1) * (rare ? .4 : 1))));
+    if (n > 0) { add(t.bag, m, n); got.push(`${n} ${MAT[m]}`); }
+  }
+  if (Math.random() < .15 * f) { const s = pick(z.seed); add(t.seeds, s, 1); got.push(`Saat ${S.sorten[s].name}`); }
+  return got.length ? got.join(', ') : 'nichts mehr – dein Gepäck ist voll';
+}
+const EVENTS = {
+  staub: ['Eine Staubwand rollt heran.', 'Unterschlupf suchen', 'Hindurchmarschieren'],
+  gift: ['Gelber Nebel steht in einer Senke, darin glänzen Kisten.', 'Umgehen', 'Hinabsteigen'],
+  kalt: ['Der Wind dreht, die Temperatur stürzt.', 'Feuer machen', 'Weiterlaufen'],
+  hitze: ['Über einem Lagerhaus flimmert die Luft.', 'Im Schatten warten', 'Hineingehen'],
+  strahlung: ['Dein Zähler knattert neben einem offenen Tresor.', 'Abstand halten', 'Tresor plündern'],
+};
+export function advance() {
+  const t = S.trip; t.step++; tick(2);
+  t.hp -= Math.round(wear(t.z, t.load) * (1 + t.step * .08));
+  if (t.hp <= 0) return endTrip(false);
+  t.text = `Du findest ${find(1)}.`;
+  t.event = Math.random() < .35 ? pick(ZONES[t.z].haz) : null;
+}
+export const eventText = h => EVENTS[h];
+export function choose(risky) {
+  const t = S.trip, h = t.event; t.event = null;
+  if (!risky) { t.hp -= 4; t.text = 'Du spielst auf Nummer sicher.'; }
+  else { t.hp -= Math.max(3, 20 * (danger(t.z) + 1 - protection(t.load, h))); if (t.hp <= 0) return endTrip(false); t.text = `Gewagt und gewonnen: ${find(1.8)}.`; }
+  if (t.hp <= 0) endTrip(false);
+}
+export function repair() { const t = S.trip; if (t.patch > 0) { t.patch--; t.hp = Math.min(t.max, t.hp + 40); t.text = 'Du flickst deinen Anzug.'; } }
+export function endTrip(safe = true) {
+  const t = S.trip, keep = safe ? 1 : .4, got = [];
+  for (const m in t.bag) { const n = Math.floor(t.bag[m] * keep); if (n) { S.mat[m] += n; got.push(`${n} ${MAT[m]}`); } }
+  for (const s in t.seeds) if (safe) add(S.saat, s, t.seeds[s]);
+  if (safe && t.step >= 6 && danger(t.z) === (S.danger[t.z] || 1)) { S.danger[t.z] = danger(t.z) + 1; say(`⚠️ ${ZONES[t.z].name}: Gefahrenstufe ${S.danger[t.z]} freigeschaltet`); }
+  count('trips'); xp(5 + t.step * 3 * danger(t.z));
+  say(safe ? `Heil zurück: ${got.join(', ') || 'nichts'}` : `Dein Schutz hat versagt. Gerettet: ${got.join(', ') || 'nichts'}`);
+  S.trip = null;
+}
+export const pickCost = () => {
+  const p = S.pick;
+  if (p === 1) return { stein: 14, schrott: 10, holz: 8 };
+  if (p === 2) return { stein: 30, kupfer: 10, teile: 4 };
+  if (p === 3) return { kupfer: 24, kristall: 6, teile: 10 };
+  const f = 1.6 ** (p - 4);
+  return { kupfer: Math.round(30 * f), kristall: Math.round(14 * f), teile: Math.round(18 * f), ...(p > 4 ? { kern: Math.round(5 * f) } : {}) };
+};
+export function upgrade() { const c = pickCost(); if (!can(c)) return; pay(c); S.pick++; xp(20); say(`⛏️ Neues Werkzeug: ${toolName(S.pick)}`); }
 // Meilensteine ohne Ende: jedes Ziel wächst nach dem Abholen
 export const GOALS = [['dug', 'Felder graben', 20], ['harvest', 'Pflanzen ernten', 10], ['cross', 'Sorten züchten', 2], ['built', 'Dinge aufstellen', 8], ['orders', 'Aufträge erfüllen', 3], ['trips', 'Ausflüge', 5], ['cooked', 'Mahlzeiten', 5]];
 export const goal = ([k, name, base]) => { const step = S.ms[k] || 0; return { k, name, step, have: S.stats[k] || 0, need: base * (step + 1) * (step + 2) / 2, reward: 30 * (step + 1) }; };

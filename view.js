@@ -10,11 +10,12 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#07090d');
 const camera = new THREE.PerspectiveCamera(24, 1, 1, 400);
-const hemi = new THREE.HemisphereLight('#8aa0d0', '#3a2414', .9); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#b8ccff', 1.3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.001;
+const hemi = new THREE.HemisphereLight('#ffd9b0', '#24140c', .55); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffdcae', 1.15); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.001;
 Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, far: 60 }); scene.add(sun, sun.target);
 const composer = new THREE.EffectComposer(renderer);
 composer.addPass(new THREE.RenderPass(scene, camera));
+const ao = new THREE.GTAOPass(scene, camera, 256, 256); ao.updateGtaoMaterial({ radius: .9, samples: 8 }); composer.addPass(ao); // weiche Schatten in Ecken
 composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), .5, .5, .86));
 composer.addPass(new THREE.OutputPass());
 // Feste Anzahl Lichter, die zu den nächsten Lampen wandern (vermeidet ständiges Neuübersetzen)
@@ -34,7 +35,12 @@ export async function loadAll(progress) {
   let done = 0;
   await Promise.all(names.map(async n => {
     const g = await parse(n);
-    g.scene.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+    g.scene.traverse(m => {
+      if (!m.isMesh) return; m.castShadow = m.receiveShadow = true;
+      // Die Steintöne der Pakete sind blaugrau: Böden und Wände warm einfärben
+      if (/^floor_dirt/.test(n)) { m.material = m.material.clone(); m.material.color.set('#b98a62'); }
+      else if (/^(floor_tile|wall)/.test(n)) { m.material = m.material.clone(); m.material.color.set('#d9bfa0'); }
+    });
     lib[n] = g.scene; progress(.5 + .5 * ++done / (names.length + 1));
   }));
   const h = await parse('hero');
@@ -61,8 +67,9 @@ const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s
 
 // Eigene Modelle für Dinge, die in den Paketen fehlen
 const BUILT = {
+  becken(g, anims) { add(g, CYL(.8, .9, .3, 20), std('#8d8478'), 0, .15); const w = add(g, CYL(.66, .66, .03, 20), std('#3fa8d8', { emissive: '#16607f', emissiveIntensity: .8, roughness: .15 }), 0, .31); anims.push(t => { w.position.y = .31 + Math.sin(t * 2) * .012; }); },
   beet(g) { for (const d of [-.72, .72]) { add(g, BOX(1.62, .34, .14), std('#6b4428'), 0, .17, d); add(g, BOX(.14, .4, 1.5), std('#54331d'), d, .2, 0); } add(g, BOX(1.4, .26, 1.4), std('#24150c'), 0, .14, 0); },
-  lampe(g) { for (const x of [-.8, .8]) add(g, CYL(.035, .035, 1.7), std('#3a3f45', { metalness: .7 }), x, .85, -.7); add(g, BOX(1.7, .07, .24), std('#2a2d31', { metalness: .7, roughness: .4 }), 0, 1.72, -.7); add(g, BOX(1.55, .03, .16), std('#000000', { emissive: '#d070ff', emissiveIntensity: 3 }), 0, 1.67, -.7); },
+  lampe(g) { for (const x of [-.8, .8]) add(g, CYL(.035, .035, 1.7), std('#3a3f45', { metalness: .7 }), x, .85, -.7); add(g, BOX(1.7, .07, .24), std('#2a2d31', { metalness: .7, roughness: .4 }), 0, 1.72, -.7); add(g, BOX(1.55, .03, .16), std('#000000', { emissive: '#ffb8e0', emissiveIntensity: 1.6 }), 0, 1.67, -.7); },
   drohne(g, anims) { add(g, CYL(.5, .6, .1, 16), std('#3a3f45', { metalness: .7 }), 0, .05); const d = new THREE.Group(); g.add(d); add(d, BALL, std('#c9b990', { metalness: .4 })).scale.set(.3, .22, .3); add(d, BALL, std('#000000', { emissive: '#8fe0ff', emissiveIntensity: 3 }), 0, 0, .28).scale.setScalar(.08); for (const x of [-.45, .45]) add(d, BOX(.45, .02, .08), std('#dddddd'), x, .18); anims.push(t => { d.position.set(Math.sin(t) * .2, 1.2 + Math.sin(t * 2.4) * .12, Math.cos(t * .8) * .2); }); },
   bohrer(g, anims) { for (const x of [-.7, .7]) add(g, BOX(.14, 1.5, .14), std('#3a3f45', { metalness: .7 }), x, .75); add(g, BOX(1.6, .34, .5), std('#c4832a', { metalness: .5 }), 0, 1.55); const b = add(g, CYL(.3, 0, .9, 6), std('#a4aab0', { metalness: .9, roughness: .3 }), 0, .7); anims.push(t => { b.rotation.y = t * 8; b.position.y = .7 + Math.sin(t * 3) * .12; }); },
 };
@@ -125,14 +132,14 @@ export function rebuild() {
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = i % N + dx, nz = (i / N | 0) + dz;
       if (nx >= 0 && nz >= 0 && nx < N && nz < N && !g[nz * N + nx].k) continue;
-      const w = lib[WALLS[c.w][1]].clone(); w.scale.set(.5, .5, .4); w.position.set(dx * 1.08, 0, dz * 1.08); w.rotation.y = Math.atan2(-dx, -dz);
+      const w = lib[WALLS[c.w][1]].clone(); w.scale.set(.5, .8, .5); w.position.set(dx * 1.08, 0, dz * 1.08); w.rotation.y = Math.atan2(-dx, -dz);
       cell.add(w); walls.push({ o: w, n: new THREE.Vector3(-dx, 0, -dz) });
     }
     if (!c.i) return;
     const item = ITEMS[c.i.t], m = model(c.i.t, anims); m.rotation.y = c.i.r * Math.PI / 2;
     if (item.wall) { const a = c.i.r * Math.PI / 2; m.position.set(-Math.sin(a) * .82, item.wall, -Math.cos(a) * .82); }
     cell.add(m);
-    if (item.light) lights.push({ x, y: item.wall ? item.wall + .4 : 1.5, z: z + (item.grow ? -.4 : 0), color: item.light, power: item.grow ? 4.5 : 13 });
+    if (item.light) lights.push({ x, y: item.wall ? item.wall + .4 : 1.5, z: z + (item.grow ? -.4 : 0), color: item.light, power: item.grow ? 3 : 15 });
     if (c.i.p) {
       const p = R.S.sorten[c.i.p.s], f = Math.min(1, c.i.p.g / p.t);
       plant(cell, p, f, i, anims);
@@ -192,9 +199,9 @@ function moveHero(dt) {
 
 // ---------- Kamera und Gesten ----------
 const target = new THREE.Vector3(), eased = new THREE.Vector3();
-let yaw = Math.PI / 4, yawNow = yaw, dist = 34;
+let yaw = Math.PI / 4, yawNow = yaw, dist = 29;
 export const turn = () => { yaw += Math.PI / 2; };
-export const home = () => { target.set(0, 0, 0); dist = 34; };
+export const home = () => { target.set(0, 0, 0); dist = 29; };
 const reach = () => dist * Math.max(1, .72 / camera.aspect);
 const fingers = new Map(); let moved = 0;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -237,7 +244,7 @@ function frame(t, dt) {
   camera.position.set(eased.x + Math.sin(yawNow) * d * .72, d * .72, eased.z + Math.cos(yawNow) * d * .72); camera.lookAt(eased);
   sun.position.set(eased.x + 7, 16, eased.z + 9); sun.target.position.copy(eased);
   const view = camera.position.clone().sub(eased);
-  for (const w of walls) w.o.scale.y = w.n.dot(view) > 0 ? .5 : .09; // Wände zur Kamera hin absenken
+  for (const w of walls) w.o.scale.y = w.n.dot(view) > 0 ? .8 : .1; // Wände zur Kamera hin absenken
   const near = lights.slice().sort((a, b) => Math.hypot(a.x - eased.x, a.z - eased.z) - Math.hypot(b.x - eased.x, b.z - eased.z));
   pool.forEach((l, i) => { const s = near[i]; l.intensity = s ? s.power * (1 + Math.sin(t * 7 + i * 3) * .04) : 0; if (s) { l.position.set(s.x, s.y, s.z); l.color.set(s.color); } });
   marker.visible = sel >= 0; if (sel >= 0) { const [x, z] = pos(sel); marker.position.set(x, .16 + Math.sin(t * 5) * .04, z); }

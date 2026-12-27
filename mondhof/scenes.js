@@ -52,6 +52,7 @@ export function initScenes(x) {
     if (r.cave) return x.cave();
     sound(q.done ? 'chest' : 'click'); if (q.done) burst(q.x, q.y - 8, '#ffe27a', 22);
     toast(r.bonus || r.text);
+    if (q.done) { const gold = Town.tip(S, 'entdecker', E.region); if (gold) float(`+${gold} Gold (Beruf)`, q.x, q.y - 24, '#ffd23a'); }
     if (r.ambush) { E.wild.push({ ...X.wildNow(S, E.region), shiny: true, x: q.x + 26, y: q.y + 20, hx: q.x + 26, hy: q.y + 20, t: 0 }); toast(r.text + ' – etwas Schillerndes kriecht hervor!'); }
     save(); hud();
   }

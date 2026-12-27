@@ -17,6 +17,11 @@ export const JOBS = {
   bergmann: { name: 'Bergmann', icon: '⛏️', work: 'Erz schlagen', perk: 'pro Abbau mehr Rohstoffe und Gold', helpers: ['wuehli', 'knochi', 'zyklo'] },
   fischer: { name: 'Fischer', icon: '🎣', work: 'Netze einholen', perk: 'pro Fang mehr Fisch und Gold', helpers: ['blubbi', 'okto', 'flossi'] },
   jaeger: { name: 'Jäger', icon: '🏹', work: 'Fährten lesen', perk: 'mehr Schaden und Gold auf der Jagd', helpers: ['zuendel', 'geistel', 'drako'] },
+  koch: { name: 'Koch', icon: '🍲', work: 'Suppe abschmecken', perk: 'Gold beim Kochen und Brauen', helpers: ['pilzling', 'glibber', 'larvi'] },
+  handwerker: { name: 'Handwerker', icon: '🔨', work: 'Nägel einschlagen', perk: 'Gold für alles, was du an der Werkbank baust', helpers: ['bambi', 'wuehli', 'larvi'] },
+  entdecker: { name: 'Entdecker', icon: '🧭', work: 'Karten zeichnen', perk: 'Gold für jeden entdeckten Ort', helpers: ['eulin', 'pieps', 'falter'] },
+  trainer: { name: 'Trainer', icon: '🥊', work: 'Kämpfe vormachen', perk: 'Gold für gewonnene Kämpfe und Fänge', helpers: ['echsi', 'biest', 'spinni'] },
+  haendler: { name: 'Händler', icon: '💰', work: 'Ware feilschen', perk: 'mehr Gold für Aufträge', helpers: ['zischel', 'glubsch', 'okto'] },
 };
 export const rank = S => Math.min(10, 1 + Math.floor(S.shifts.n / 5));
 // Arbeitspartner: ein passendes Monster, das du besitzt
@@ -28,7 +33,8 @@ export const power = S => S.job ? 1 + (partner(S) ? 1 : 0) + (rank(S) >= 5 ? 1 :
 export const extra = (S, id) => S.job?.id === id ? power(S) : 0;
 
 // Jeder Beruf verdient bei seiner eigenen Arbeit: Gold pro Ernte, Abbau oder Fang
-const TIP = { gaertner: price => price * .3, bergmann: region => 1 + region * .5, fischer: region => 2 + region };
+const TIP = { gaertner: price => price * .3, bergmann: region => 1 + region * .5, fischer: region => 2 + region,
+  koch: value => value, handwerker: parts => parts, entdecker: region => 8 + 5 * region, trainer: level => 5 + level * 1.5, haendler: gold => gold * .2 };
 export function tip(S, id, value) { if (S.job?.id !== id) return 0; const gold = Math.round(power(S) * TIP[id](value)); S.gold += gold; return gold; }
 export const HUNT_GOLD = .06; // Jäger: Anteil zusätzliches Gold je Buff-Stufe
 

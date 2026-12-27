@@ -382,7 +382,10 @@ function open(render, locked = false) {
 const refresh = () => { if (current) open(current.render, current.locked); hud(); };
 function close() { $('sheet').hidden = true; current = null; fishing = null; }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) acts[+b.dataset.a]?.(); });
+// Berufsgold mit Meldung
+const earn = (id, value) => { const gold = T.tip(S, id, value); if (gold) { toast(`${T.JOBS[id].icon} +${gold} Gold durch deinen Beruf`); save(); hud(); } };
 const done = ok => { if (ok) { sound('chest'); save(); } else sound('click', .3); refresh(); };
+const worth = c => Object.entries(c).reduce((a, [k, v]) => a + R.CROPS[k].price * v, 0);
 const costs = c => Object.entries(c).map(([k, v]) => `<i class="${S.crops[k] >= v ? '' : 'no'}">${cropPic(k, 18)}${S.crops[k]}/${v}</i>`).join('');
 const row = (icon, title, info, right) => `<div class="row">${icon}<div><b>${title}</b><small>${info}</small></div>${right}</div>`;
 
@@ -468,7 +471,7 @@ function workbench() {
     const tabs = [['werk', 'Ausrüstung'], ['moebel', 'Möbel'], ['haus', 'Ausbau'], ['sage', '★ Legenden']];
     let h = `<h2>Werkbank</h2><div class="tabs">${tabs.map(([k, n]) => btn(n, () => { benchTab = k; refresh(); }, benchTab === k ? 'on' : '')).join('')}</div>`;
     const after = ok => { done(ok); houseBar(); };
-    const build = (cost, fn) => btn('Bauen', () => after(fn()), 'buy', !W.can(S, cost));
+    const build = (cost, fn) => btn('Bauen', () => { const ok = fn(); after(ok); if (ok) earn('handwerker', Object.values(cost).reduce((a, b) => a + b, 0)); }, 'buy', !W.can(S, cost));
     if (benchTab === 'werk') {
       const tc = W.toolCost(S), list = [tile_(item('t_pickaxe'), tc ? W.TOOLS[S.tool + 1] : W.TOOLS[S.tool], tc ? 'für die nächste Welt' : 'Bestes Werkzeug', tc, tc && build(tc, () => W.craftTool(S)))];
       for (const [k, x] of Object.entries(W.GEAR)) { const c = W.gearCost(S, k); list.push(tile_(GEAR_PIC[k] ? item(GEAR_PIC[k]) : `<span class="orb" style="background:${x.color}">${x.icon}</span>`, `${x.name} <u>${S.gear[k] || 0}</u>`, x.info, c, c && build(c, () => W.craftGear(S, k)))); }
@@ -514,6 +517,7 @@ function endWild(w) {
   if (res.over === 'won' || res.over === 'caught') scene.removeWild(w);
   else Object.assign(hero, { y: Math.min(hero.y + 26, 46 * 16 - 12), to: null, then: null });
   save(); hud();
+  if (res.over === 'won' || res.over === 'caught') earn('trainer', res.lvl);
   if (res.over === 'fled') return;
   const head = { caught: res.dupe ? `Noch ein ${name}!` : `${name} gefangen!`, won: `${name} besiegt`, lost: 'Niederlage' }[res.over];
   const tail = { caught: res.dupe ? 'Du hattest die Art schon: dein Mondling bekommt 25 Erfahrung extra.' : 'Du findest es im Mondlingstall.', won: 'Besiegte Mondlinge kannst du nicht mehr fangen.', lost: 'Dein Team hat sich zurückgezogen. Füttere oder trainiere es und versuch es noch einmal.' }[res.over];
@@ -530,6 +534,7 @@ function arenaSheet() {
 function fightSheet() { openBattle({ S, B: battle, sound, pic, badge, onEnd: endFight }); }
 function endFight() {
   const res = W.finishBattle(S, battle); battle = null; save(); sound(res.won ? 'win' : 'over'); hud();
+  if (res.won) earn('trainer', 10 + S.arena * 2);
   open(() => `<h2 class="${res.won ? 'gold' : ''}">${res.won ? 'Sieg!' : 'Niederlage'}</h2><p>Dein Team bekommt ${res.xp} Erfahrung.</p>${res.gold ? `<p class="big">+${res.gold} ${coin()}</p>` : ''}${res.extra ? `<p class="good"><b>${res.extra}</b></p>` : ''}${res.up.filter(u => u.to > u.from).map(u => `<p class="good">${u.evolved ? `<b>${M.SPECIES[u.id].names[0]} entwickelt sich zu ${M.SPECIES[u.id].names[1]}!</b>` : `${M.petName(u.id, u.to)} erreicht Stufe ${u.to}`}</p>`).join('')}${btn('Weiter', () => arenaSheet(), 'wide go')}${btn('Zum Hof', close, 'wide')}`, true);
 }
 
@@ -564,7 +569,7 @@ const SHEETS = {
   hoehle: () => more.cave(),
   dorf: () => more.village(),
   arena: () => arenaSheet(),
-  brett: () => open(() => `<h2>Auftragsbrett</h2><p>Liefere, was die Leute brauchen.</p>${W.orders(S).map((o, i) => `<div class="row">${resPic(o.k, 34)}<div><b>${o.who}</b><small>${o.n}× ${resName(o.k)} · du hast ${W.have(S, o.k)}</small><small>Lohn: ${o.gold} Gold${o.stones ? ` + ${o.stones} Fangsteine` : ''}</small>${btn('anderer Auftrag (10 Gold)', () => done(W.skip(S, i)), 'link')}</div>${btn('Liefern', () => { const r = W.deliver(S, i); if (r) sound('win', .5); done(!!r); }, 'buy go', W.have(S, o.k) < o.n)}</div>`).join('')}`),
+  brett: () => open(() => `<h2>Auftragsbrett</h2><p>Liefere, was die Leute brauchen.</p>${W.orders(S).map((o, i) => `<div class="row">${resPic(o.k, 34)}<div><b>${o.who}</b><small>${o.n}× ${resName(o.k)} · du hast ${W.have(S, o.k)}</small><small>Lohn: ${o.gold} Gold${o.stones ? ` + ${o.stones} Fangsteine` : ''}</small>${btn('anderer Auftrag (10 Gold)', () => done(W.skip(S, i)), 'link')}</div>${btn('Liefern', () => { const r = W.deliver(S, i); if (r) sound('win', .5); done(!!r); if (r) earn('haendler', r.gold); }, 'buy go', W.have(S, o.k) < o.n)}</div>`).join('')}`),
   ausruestung: id => open(() => {
     const p = S.pets[id];
     return `<h2>${M.petName(id, p.lvl, p.master)}</h2><p>${mpic(id, p.lvl, 64)}</p><p>Stärke ${M.power(id, p)} · diese Ausrüstung gehört nur ihm.</p>${Object.entries(W.PGEAR).map(([k, part]) => {
@@ -597,8 +602,8 @@ const SHEETS = {
     ${btn(muted ? '🔇 Ton ist aus' : '🔊 Ton ist an', () => { muted = !muted; localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); tune(musicName); refresh(); }, 'wide')}`),
   kueche: () => open(() => {
     const dish = (icon, name, info, cost, label, off, fn) => tile_(icon, name, info, null, `<span class="cost">${costs(cost)}</span>` + btn(label, fn, 'buy', off));
-    const meals = Object.entries(R.MEALS).map(([k, m]) => ({ ...dish(pic(m.icon, 0, 0, 16, 16, 40), m.name, m.info, m.cost, 'Kochen', !!S.meal || !R.can(S, m.cost), () => done(R.cook(S, k))), can: !S.meal && R.can(S, m.cost) }));
-    const drinks = Object.entries(R.ELIXIRS).map(([k, x]) => ({ ...dish(pic('i_Honey', 0, 0, 16, 16, 40), `${x.name} <u>${S.elixir[k]}</u>`, x.info, x.cost(S.elixir[k]), 'Brauen', !R.can(S, x.cost(S.elixir[k])), () => done(R.brew(S, k))), can: R.can(S, x.cost(S.elixir[k])) }));
+    const meals = Object.entries(R.MEALS).map(([k, m]) => ({ ...dish(pic(m.icon, 0, 0, 16, 16, 40), m.name, m.info, m.cost, 'Kochen', !!S.meal || !R.can(S, m.cost), () => { const ok = R.cook(S, k); done(ok); if (ok) earn('koch', worth(m.cost)); }), can: !S.meal && R.can(S, m.cost) }));
+    const drinks = Object.entries(R.ELIXIRS).map(([k, x]) => ({ ...dish(pic('i_Honey', 0, 0, 16, 16, 40), `${x.name} <u>${S.elixir[k]}</u>`, x.info, x.cost(S.elixir[k]), 'Brauen', !R.can(S, x.cost(S.elixir[k])), () => { const cost = x.cost(S.elixir[k]), ok = R.brew(S, k); done(ok); if (ok) earn('koch', worth(cost)); }), can: R.can(S, x.cost(S.elixir[k])) }));
     const cards = l => grid(l.map(t => ({ ...t, html: t.can ? t.html.replace('class="tile ', 'class="tile can ') : t.html })));
     return `<h2>Küche</h2><h3>Gerichte für die nächste Jagd</h3>${S.meal ? `<p class="good">Gegessen wird: <b>${R.MEALS[S.meal].name}</b></p>` : ''}${cards(meals)}<h3>Tränke – wirken für immer</h3>${cards(drinks)}`;
   }),

@@ -6,15 +6,42 @@ import * as X from './more.js';
 import * as Town from './town.js';
 import { AREAS } from './areas.js';
 import * as P from './places.js';
+import * as WL from './wildlands.js';
 import { drawFurn, drawRoom, OY } from './furniture.js';
 
-const T = 16, SIZE = 46 * T;
+const T = 16, BASE = 46 * T;
 export function initScenes(x) {
   const { S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view } = x;
-  let E = null, house = false;
+  let E = null, house = false, SIZE = BASE;
 
   // ---------- Erkunden ----------
+  // Die Wildlande: jede Zone wie ein kleines Gebiet für sich
+  function roam() {
+    SIZE = WL.SIZE; const rnd = Math.random, nodes = [], wild = [], places = [], deco = [], ponds = [], taken = [];
+    for (const z of WL.ZONES) {
+      const spot = r => { for (let i = 0; i < 40; i++) { const p = { x: z.x + 24 + rnd() * (WL.ZONE - 48), y: z.y + 36 + rnd() * (WL.ZONE - 60), r }; if (taken.every(o => Math.hypot(o.x - p.x, o.y - p.y) > o.r + r)) { taken.push(p); return p; } } return null; };
+      const look = z.A || REGIONS[z.base], w = spot(46) || { x: z.x + 90, y: z.y + 90 }; ponds.push({ x: w.x, y: w.y, z });
+      for (let i = 0; i < 80; i++) deco.push({ t: look.deco[rnd() * look.deco.length | 0], x: z.x + rnd() * (WL.ZONE - 16), y: z.y + rnd() * (WL.ZONE - 16) });
+      if (!WL.zoneOpen(S, z)) continue;
+      for (const [mat, t, wd, n] of z.A ? z.A.nodes : W.NODES[z.base]) for (let i = 0; i < n; i++) { const p = spot(wd === 2 ? 20 : 12); if (p) nodes.push({ kind: 'node', mat, t, w: wd, x: p.x, y: p.y, hp: 4, need: mat === 'kraut' ? 0 : W.regionTool(z.base), shake: 0 }); }
+      if (z.A) for (let i = 0; i < 6; i++) { const p = spot(12); if (p) nodes.push({ kind: 'node', mat: z.A.find.id, t: z.A.find.tile, w: 1, x: p.x, y: p.y, hp: 4, need: W.regionTool(z.base), shake: 0, find: true }); }
+      for (let i = 0; i < 2; i++) { const p = spot(12); if (p) nodes.push({ kind: 'chest', x: p.x, y: p.y }); }
+      for (let i = 0; i < 5; i++) { const p = spot(14); if (p) wild.push({ ...WL.creature(z), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
+      places.push(...P.makePlaces(spot, z.base, z.A?.find.id).filter(q => q.k !== 'schatz' || rnd() < .5));
+    }
+    const s = WL.START;
+    E = { world: true, region: 0, area: null, A: null, zone: s, places, nodes, wild, deco, ponds, pond: ponds[s.i], work: null, got: {} };
+    Object.assign(hero, { x: s.x + WL.ZONE / 2, y: s.y + WL.ZONE - 60, to: null, then: null, face: 1 });
+    S.seen_zones ||= {}; S.seen_zones[s.key] = 1;
+  }
+  function enterZone(z) {
+    E.zone = z; E.region = z.base; E.A = z.A; E.area = z.area; E.pond = E.ponds[z.i];
+    if (!S.seen_zones[z.key]) { S.seen_zones[z.key] = 1; S.gold += 50 + 40 * z.base; toast(`${z.name} entdeckt: +${50 + 40 * z.base} Gold`); save(); hud(); } else toast(z.name);
+  }
+  // Verschlossene Zonen halten dich auf
+  const free = (px, py) => !E.world || WL.zoneOpen(S, WL.zoneAt(px, py));
   function explore(region, areaId = null) {
+    SIZE = BASE;
     const A = AREAS[areaId] || null;
     const rnd = Math.random, taken = [{ x: SIZE / 2, y: SIZE - 40, r: 50 }], nodes = [];
     const spot = r => { for (let i = 0; i < 60; i++) { const p = { x: 24 + rnd() * (SIZE - 48), y: 40 + rnd() * (SIZE - 70), r }; if (taken.every(o => Math.hypot(o.x - p.x, o.y - p.y) > o.r + r)) { taken.push(p); return p; } } return null; };
@@ -59,6 +86,7 @@ export function initScenes(x) {
   const nearPond = () => Math.hypot(hero.x - E.pond.x, hero.y - E.pond.y) < 50;
   function tapExplore(px, py) {
     E.work = null;
+    if (!free(px, py)) return toast(`${WL.zoneAt(px, py).name} ist noch versperrt.`);
     const w = E.wild.find(w => Math.hypot(px - w.x, py - w.y) < (M.SPECIES[w.id].legend ? 28 : 16));
     if (w) return x.walk(w.x - 18, w.y + 2, () => x.meet(w, E));
     const n = E.nodes.find(n => n.kind === 'node' && n.w === 2 ? px > n.x - 18 && px < n.x + 18 && py > n.y - 26 && py < n.y + 10 : Math.hypot(px - n.x, py - n.y) < 14);
@@ -71,8 +99,17 @@ export function initScenes(x) {
   }
   function drawExplore(dt, now) {
     const Rg = E.A || REGIONS[E.region], [cx, cy] = view.world(SIZE, SIZE);
-    ground(cx, cy, Rg.floor, Rg.alt);
-    for (const d of E.deco) tile('Nature', d.t[0], d.t[1], d.x, d.y);
+    const near = o => o.x > cx - 60 && o.x < cx + 560 && o.y > cy - 70 && o.y < cy + 960;
+    if (E.world) {
+      const z = WL.zoneAt(hero.x, hero.y); if (z !== E.zone) enterZone(z);
+      // Kachel für Kachel, mit ausgefransten Grenzen zwischen den Zonen
+      for (let ty = Math.floor(cy / 16) - 1; ty * 16 < cy + 920; ty++) for (let tx = Math.floor(cx / 16) - 1; tx * 16 < cx + 480; tx++) {
+        const h = ((tx * 7349 + ty * 9151) % 997 + 997) % 997, q = WL.zoneAt(tx * 16 + 8 + (h % 5 - 2) * 6, ty * 16 + 8 + ((h / 5 | 0) % 5 - 2) * 6), L = q.A || REGIONS[q.base], t = h % 97 < 12 ? L.alt[h % L.alt.length] : L.floor;
+        g.drawImage(img.Floor, t[0] * 16, t[1] * 16, 16, 16, tx * 16, ty * 16, 16.5, 16.5);
+        if (q.A?.tint) { g.fillStyle = q.A.tint; g.fillRect(tx * 16, ty * 16, 16, 16); }
+      }
+    } else ground(cx, cy, Rg.floor, Rg.alt);
+    for (const d of E.deco) if (near(d)) tile('Nature', d.t[0], d.t[1], d.x, d.y);
     const p = E.pond; // Teich zum Angeln
     const [wx, wy] = E.A?.water || [[0, 6], [0, 0], [13, 0], [13, 6], [0, 6], [0, 0], [13, 6]][E.region];
     g.save(); g.beginPath();
@@ -88,23 +125,25 @@ export function initScenes(x) {
       }
     }
     const list = [];
-    for (const q of E.places) list.push([q.k === 'schatz' ? q.y - 20 : q.y + 8, () => P.draw({ g, img, sprite, shadow, text }, q, hero, now)]);
-    for (const n of E.nodes) list.push([n.y + 8, () => {
+    for (const q of E.places) if (near(q)) list.push([q.k === 'schatz' ? q.y - 20 : q.y + 8, () => P.draw({ g, img, sprite, shadow, text }, q, hero, now)]);
+    for (const n of E.nodes) if (near(n)) list.push([n.y + 8, () => {
       const sx = n.shake > 0 ? Math.sin(now * 60) * 1.5 : 0; n.shake -= dt;
       if (n.kind === 'chest') { shadow(n.x, n.y + 7, 8); return sprite('chest', 0, 0, 16, 16, n.x, n.y); }
       if (n.w === 2) tile('Nature', n.t[0], n.t[1], n.x - 16 + sx, n.y - 24, 2, 2); else tile('Nature', n.t[0], n.t[1], n.x - 8 + sx, n.y - 8);
       if ((now * 1.5 + n.x | 0) % 4 === 0) text('✦', n.x + 6, n.y - 8, '#fff6a0', 6);
     }]);
-    for (const w of E.wild) { w.t += dt; const ox = w.x; w.x = w.hx + Math.sin(w.t * .5) * 22; w.y = w.hy + Math.cos(w.t * .37) * 14; const dir = w.x < ox ? 2 : 3;
+    for (const w of E.wild) if (near(w)) { w.t += dt; const ox = w.x; w.x = w.hx + Math.sin(w.t * .5) * 22; w.y = w.hy + Math.cos(w.t * .37) * 14; const dir = w.x < ox ? 2 : 3;
       const big = !!M.SPECIES[w.id].legend; list.push([w.y + 7, () => { if (big) { g.fillStyle = `rgba(255,220,90,${.28 + Math.sin(now * 4) * .1})`; g.beginPath(); g.arc(w.x, w.y, 24 + Math.sin(now * 4) * 2, 0, 7); g.fill(); } shadow(w.x, w.y + (big ? 16 : 6), big ? 13 : 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, big ? 1 : 1.2); text((big ? '★ ' : '') + M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - (big ? 22 : 11), big || w.shiny ? '#ffe27a' : '#fff', big ? 8 : 6); }]); }
-    list.push([hero.y + 8, () => { drawHero(hero.x, hero.y, hero.face, !!hero.to || E.moving, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
+    list.push([hero.y + 8, () => { const ride = S.riding && S.pets[S.riding], moving = !!hero.to || E.moving; if (ride) { shadow(hero.x, hero.y + 8, 10); const fr = moving ? (hero.t * 10 | 0) % 4 : 0, side = { Ross: img.h_Ross, Rappe: img.h_Rappe }[M.petSprite(S.riding, S.pets[S.riding].lvl)];
+        if (side) { const w = side.width / 2, flip = hero.face === 3; g.save(); g.translate(Math.round(hero.x), Math.round(hero.y + 4)); if (flip) g.scale(-1, 1); g.drawImage(side, (fr % 2) * w, 0, w, 16, -w * .75, -12, w * 1.5, 24); g.restore(); } else sprite('m_' + M.petSprite(S.riding, S.pets[S.riding].lvl), hero.face * 16, fr * 16, 16, 16, hero.x, hero.y + 3, 1.6); } drawHero(hero.x, hero.y - (ride ? 7 : 0), hero.face, !ride && moving, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
-    if (E.A?.tint) { g.fillStyle = E.A.tint; g.fillRect(cx - 8, cy - 8, 900, 1400); }
+    if (E.A?.tint && !E.world) { g.fillStyle = E.A.tint; g.fillRect(cx - 8, cy - 8, 900, 1400); }
     if (E.A?.glow) for (let i = 0; i < 40; i++) { const gx = (i * 137.5) % SIZE, gy = (i * 91.3 + now * 6) % SIZE; if ((now * 2 + i | 0) % 3) { g.fillStyle = i % 2 ? '#bfe8ff' : '#ffe9a8'; g.fillRect(Math.round(gx), Math.round(gy), 1, 1); } }
     const next = E.places.filter(q => !q.done && q.k !== 'schatz').sort((a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y))[0];
     if (next && Math.hypot(next.x - hero.x, next.y - hero.y) > 130) { const a = Math.atan2(next.y - hero.y, next.x - hero.x), ax = hero.x + Math.cos(a) * 34, ay = hero.y + Math.sin(a) * 34;
       for (let i = 0; i < 4; i++) { g.fillStyle = i ? '#ffe27a' : '#3a2218'; const s = 5 - i; g.fillRect(Math.round(ax + Math.cos(a) * i * 2 - s / 2), Math.round(ay + Math.sin(a) * i * 2 - s / 2), s, s); }
       text(P.NAMES[next.k], ax, ay - 8, '#ffe27a', 6); }
+    if (E.world) for (const z of WL.ZONES) if (!WL.zoneOpen(S, z)) { g.fillStyle = '#0c0818d8'; g.fillRect(z.x, z.y, WL.ZONE, WL.ZONE); text(`🔒 ${z.name}`, z.x + WL.ZONE / 2, z.y + WL.ZONE / 2, '#c8b8ff', 10); }
     x.sky(now);
   }
 
@@ -179,7 +218,7 @@ export function initScenes(x) {
   function stash() { if (sel < 0) return; W.pickUp(S, sel); sel = -1; held = null; sound('click'); save(); x.houseBar(); }
 
   return {
-    explore, enter, leave: () => { E = null; house = false; edit = false; sel = -1; held = null; },
+    explore, roam, enter, leave: () => { E = null; house = false; edit = false; sel = -1; held = null; },
     get exploring() { return E; }, get inHouse() { return house; },
     get editing() { return house && edit; }, set editing(v) { edit = v; sel = -1; held = null; if (v) hero.to = hero.then = null; },
     get selected() { return sel >= 0 ? S.room.items[sel] : null; }, grab, dragTo, drop, add, stash,
@@ -188,11 +227,12 @@ export function initScenes(x) {
     // Laufen mit dem Finger: bricht Ziel und Arbeit ab, der Teich und der Rand halten dich auf
     steer(dx, dy, dt) {
       const m = Math.hypot(dx, dy); if (!E || m < .15) return false;
-      const k = Math.min(1, m) / m, v = 90 * (1 + W.bonus(S).speed) * dt;
-      E.work = null; hero.to = hero.then = null; hero.t += dt;
+      const k = Math.min(1, m) / m, v = 90 * (1 + W.bonus(S).speed) * (S.riding && S.pets[S.riding] ? 1.8 : 1) * dt;
+      E.work = null; hero.to = hero.then = null; hero.t += dt; const bx = hero.x, by = hero.y;
       hero.x = Math.max(12, Math.min(SIZE - 12, hero.x + dx * k * v)); hero.y = Math.max(24, Math.min(SIZE - 12, hero.y + dy * k * v));
       const ex = (hero.x - E.pond.x) / 36, ey = (hero.y - E.pond.y) / 27, d = Math.hypot(ex, ey);
       if (d < 1 && d > 0) { hero.x = E.pond.x + ex / d * 36; hero.y = E.pond.y + ey / d * 27; }
+      if (!free(hero.x, hero.y)) { toast(`${WL.zoneAt(hero.x, hero.y).name} ist noch versperrt. Besiege mehr Bosse.`); hero.x = bx; hero.y = by; }
       hero.face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0);
       return true;
     },

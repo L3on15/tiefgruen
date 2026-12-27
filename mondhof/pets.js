@@ -39,6 +39,17 @@ legend('moosgrimm', 'Moosgrimm', 'Moosgrimm', 'natur', 'pulse', 0, 'sog', 'Leben
 legend('goldpranke', 'Goldpranke', 'Goldpranke', 'feuer', 'dash', 1, 'brand', 'Sonnenbrand', 'sehr stark, durchbricht jeden Schutz');
 legend('sturmfuerst', 'Sturmfürst', 'Sturmfuerst', 'wasser', 'shot', 2, 'bann', 'Frostbann', 'der Gegner setzt eine Runde aus');
 legend('glutschwinge', 'Glutschwinge', 'Glutschwinge', 'feuer', 'shot', 3, 'doppel', 'Doppelsturm', 'schlägt zweimal zu');
+// Tiere der Wildlande
+for (const a of [['kueki', 'Küki', 'Glucke', 'Kueken', 'Glucke', 'natur', 'dash', 0], ['flausch', 'Flauschi', 'Nachthahn', 'Huhn', 'Hahn', 'feuer', 'dash', 1], ['mauzi', 'Mauzi', 'Tigerle', 'Katze', 'Baerchen', 'feuer', 'dash', 0],
+  ['wuffel', 'Wuffel', 'Mondwolf', 'Hund', 'Wolf', 'natur', 'dash', 1], ['tapsi', 'Tapsi', 'Bandit', 'Teddy', 'Waschbaer', 'natur', 'pulse', 2], ['muhli', 'Muhli', 'Muhkönig', 'Kuh', 'Kuh', 'natur', 'pulse', 1],
+  ['quaki', 'Quaki', 'Quakmeister', 'Frosch', 'Frosch', 'wasser', 'shot', 0], ['blinki', 'Blinki', 'Goldflosse', 'FischW', 'FischG', 'wasser', 'shot', 1], ['koi', 'Koi', 'Glücks-Koi', 'FischR', 'FischR', 'wasser', 'pulse', 2],
+  ['fohli', 'Fohli', 'Nachtross', 'Ross', 'Rappe', 'feuer', 'dash', 2], ['kiki', 'Kiki', 'Silberaffe', 'Affe', 'Silberaffe', 'natur', 'shot', 2], ['schatti', 'Schatti', 'Schattenaffe', 'Nachtaffe', 'Nachtaffe', 'feuer', 'shot', 3],
+  ['grunzi', 'Grunzi', 'Glutborste', 'Ferkel', 'Borste', 'feuer', 'pulse', 1], ['hauer', 'Hauer', 'Wildeber', 'Eber', 'Eber', 'natur', 'dash', 3]]) SPECIES[a[0]] = { ...f(...a), area: true, zone: true };
+// Sternen-Mondlinge: seltene, stärkere Verwandte
+for (const id of ['zuendel', 'blubbi', 'sprossi', 'glibber', 'falter', 'zischel', 'pilzling', 'pieps', 'wuehli', 'echsi', 'knochi', 'geistel', 'eulin', 'schuppi', 'glubsch', 'spinni', 'zyklo', 'biest', 'drako', 'okto']) {
+  const s = SPECIES[id];
+  SPECIES['k_' + id] = { ...s, id: 'k_' + id, names: s.names.map(n => 'Sternen-' + n), sprites: ['K' + s.sprites[0], 'K' + s.sprites[0]], type: { feuer: 'wasser', wasser: 'natur', natur: 'feuer' }[s.type], region: Math.max(0, s.region), rare: true, area: true, zone: true, star: true };
+}
 export const STARTERS = ['zuendel', 'blubbi', 'sprossi'];
 export const EVOLVE = 6, MASTER = 15;
 export const stage = l => l >= EVOLVE ? 1 : 0;

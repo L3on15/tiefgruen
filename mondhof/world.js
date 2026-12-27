@@ -102,12 +102,28 @@ export function startBattle(S, rnd = Math.random) {
   const foes = Array.from({ length: n }, (_, i) => { const sp = all[rnd() * all.length | 0]; return fighter(sp.id, { lvl: Math.max(1, Math.round(floor * 1.1 - (n - 1 - i))), master: floor * 1.1 >= 18 }); });
   return { floor, mine: S.team.map(id => fighter(id, S.pets[id])), foes, a: 0, b: 0, heal: 1, events: [], over: null };
 }
+// Wilde Begegnung beim Erkunden: ein Gegner, den du fangen oder vertreiben kannst
+const WILD_LVL = [1, 5, 10, 15];
+export const LURE = { sonne: .1, mohn: .15, mond: .2, kristall: .35 };
+export function startWild(S, w, region, rnd = Math.random) {
+  const lvl = WILD_LVL[region] + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });
+  return { wild: { rare: M.SPECIES[w.id].rare, lure: 0 }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null };
+}
+export const chance = B => Math.min(.95, M.catchChance(B.foes[0], B.wild.rare) + B.wild.lure);
+export function finishWild(S, B) {
+  const f = B.foes[0], res = { over: B.over, id: f.id, lvl: f.lvl, up: [], xp: 0, dupe: false };
+  if (B.over === 'won' || B.over === 'caught') { res.xp = 6 + f.lvl * 2; res.up = S.team.map(id => ({ id, ...M.giveXp(S, id, res.xp) })); }
+  if (B.over === 'caught') { // Neue Monster behalten ihre wilde Stufe
+    res.dupe = M.addPet(S, f.id, f.shiny).dupe; if (!res.dupe) S.pets[f.id].lvl = f.lvl; S.stats.caught++;
+  }
+  return res;
+}
 export const MOVES = { hit: 'Rempler', guard: 'Schutz', heal: 'Heiltrank' };
 export const ELEMENT = { feuer: 'Glutstoß', wasser: 'Wasserstrahl', natur: 'Rankenhieb' };
 const title = (f, foe) => (foe ? 'Gegner-' : '') + M.SPECIES[f.id].names[M.stage(f.lvl)];
 // Jeder Zug hinterlässt Ereignisse, die der Kampfbildschirm nacheinander zeigt
 function act(B, side, me, foe, move, rnd) {
-  const sp = M.SPECIES[me.id], nm = title(me, side === 'foe');
+  const sp = M.SPECIES[me.id], nm = title(me, side === 'foe' && !B.wild);
   if (move === 'guard') { me.guard = true; me.energy = Math.min(3, me.energy + 1); B.events.push({ kind: 'move', side, move, text: `${nm} geht in Deckung.` }); return; }
   let mult = 1;
   if (move === 'element') { me.energy -= 2; mult = 1.8 * M.effect(sp.type, M.SPECIES[foe.id].type); } else me.energy = Math.min(3, me.energy + 1);
@@ -122,7 +138,17 @@ export function turn(S, B, move, rnd = Math.random) {
   B.events = [];
   if (B.over) return B;
   const me = B.mine[B.a], foe = B.foes[B.b];
-  if (move.startsWith('swap')) {
+  if (move.startsWith('feed:')) { // Füttern kostet keinen Zug
+    const k = move.slice(5); if (!B.wild || !(S.crops[k] > 0)) return B;
+    S.crops[k]--; B.wild.lure += LURE[k]; B.events.push({ kind: 'move', side: 'foe', move: 'guard', text: `${title(foe)} frisst und wird zutraulicher.` }); return B;
+  }
+  if (move === 'stone') {
+    if (!B.wild || S.stones < 1) return B;
+    const ok = rnd() < chance(B); S.stones--;
+    B.events.push({ kind: 'stone', ok, text: 'Du wirfst einen Fangstein …' });
+    if (ok) { B.over = 'caught'; B.events.push({ text: `Geschafft! ${title(foe)} ist gefangen!` }); return B; }
+    B.events.push({ text: `${title(foe)} hat sich befreit!` });
+  } else if (move.startsWith('swap')) {
     const i = +move.slice(4); if (i === B.a || !B.mine[i]?.hp) return B;
     B.events.push({ text: `Komm zurück, ${title(me)}!` }); B.a = i; B.events.push({ kind: 'send', side: 'mine', f: { ...B.mine[i] }, text: `Los, ${title(B.mine[i])}!` });
   } else if (move === 'heal') { if (!B.heal) return B; B.heal = 0; me.hp = Math.min(me.max, me.hp + Math.round(me.max * .6)); B.events.push({ kind: 'move', side: 'mine', move, hp: me.hp, max: me.max, text: `${title(me)} trinkt einen Heiltrank.` }); }
@@ -136,7 +162,7 @@ export function turn(S, B, move, rnd = Math.random) {
       const i = B.mine.findIndex(p => p.hp); if (i < 0) B.over = 'lost'; else { B.a = i; B.events.push({ kind: 'send', side: 'mine', f: { ...B.mine[i] }, text: `Los, ${title(B.mine[i])}!` }); }
     }
   } else {
-    B.events.push({ kind: 'faint', side: 'foe', text: `${title(foe, true)} ist besiegt!` });
+    B.events.push({ kind: 'faint', side: 'foe', text: `${title(foe, !B.wild)} ist besiegt!` });
     if (B.b + 1 < B.foes.length) { B.b++; B.events.push({ kind: 'send', side: 'foe', f: { ...B.foes[B.b] }, text: `${title(B.foes[B.b], true)} kommt ins Feld!` }); } else B.over = 'won';
   }
   return B;

@@ -89,6 +89,13 @@ body[data-mode=house] #toast,body[data-mode=explore] #toast{bottom:auto;top:calc
 .cmd button{font-size:16px}.cmd small{display:block;font-weight:400;font-size:11px}.cmd img{vertical-align:middle}
 .cmd .red,.cmd .feuer{background:linear-gradient(#e0603a,#b83a22)}.cmd .green,.cmd .natur{background:linear-gradient(#6ab83a,#43861f)}.cmd .blue,.cmd .wasser{background:linear-gradient(#4a9ad8,#2a6aa8)}.cmd .yellow{background:linear-gradient(#e0a830,#b07a10)}
 .mon.enter img{animation:enter .45s}.mon.lunge.mine img{animation:lungeA .45s}.mon.lunge.foe img{animation:lungeB .45s}.mon.struck img{animation:struck .5s}.mon.glow img{animation:glow .7s}.mon.faint img{animation:faint .6s forwards}
+.cmd .violet{background:linear-gradient(#8a5ae0,#5a30b0)}.cmd .wide2{grid-column:span 2}.cmd.tight{grid-auto-rows:54px;min-height:200px}
+.stone{position:absolute;width:30px;height:30px;left:25%;bottom:28%;background:#a878ff;border:4px solid #3a2218;border-radius:8px;animation:throw .45s forwards}
+@keyframes throw{50%{transform:translate(80px,-180px) rotate(200deg)}to{left:calc(100% - 115px);bottom:calc(76% - 114px);transform:rotate(360deg)}}
+.stone.wiggle{left:calc(100% - 115px);bottom:auto;top:calc(24% + 84px);animation:wiggle .42s 3}
+@keyframes wiggle{25%{transform:rotate(-28deg)}75%{transform:rotate(28deg)}}
+.mon.sucked img{animation:sucked .35s forwards}
+@keyframes sucked{to{transform:scale(.1);filter:brightness(3);opacity:0}}
 .burst{position:absolute;inset:0;animation:burst .4s forwards;pointer-events:none}
 @keyframes enter{from{transform:scale(.2);filter:brightness(3)}}
 @keyframes lungeA{50%{transform:translate(46px,-34px)}}@keyframes lungeB{50%{transform:translate(-46px,34px)}}

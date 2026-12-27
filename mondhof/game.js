@@ -386,17 +386,19 @@ function fish(region) {
   }, 'wide go')}`);
 }
 function meet(w, E) {
-  const sp = M.SPECIES[w.id]; let chance = sp.rare ? .2 : .4;
-  const show = () => open(() => `<h2>${sp.names[0]}${w.shiny ? ' ✨' : ''}</h2><p>${mpic(w.id, 1, 80)}<br>${badge(w.id)}</p><p>Füttere es, damit es zutraulich wird.</p>
-    <p class="cost center">${Object.keys(R.CROPS).filter(k => S.crops[k] > 0).map(k => btn(`${cropPic(k, 20)} geben`, () => { S.crops[k]--; chance = Math.min(.95, chance + { sonne: .15, mohn: .2, mond: .3, kristall: .5 }[k]); save(); sound('plant'); refresh(); }, 'feed')).join('') || 'Du hast keine Ernte dabei.'}</p>
-    ${btn(`Fangen ${Math.round(chance * 100)} % <small>(${S.stones} Fangsteine)</small>`, () => {
-      if (S.stones < 1) return toast('Keine Fangsteine. Bau welche an der Werkbank.');
-      S.stones--; scene.removeWild(w); close();
-      if (Math.random() < chance) { const x = M.addPet(S, w.id, w.shiny); S.stats.caught++; sound('win'); banner(x.dupe ? `Noch ein ${sp.names[0]}: +25 Erfahrung` : `${sp.names[0]} gefangen!`); }
-      else { sound('hurt'); toast(`${sp.names[0]} ist weggelaufen.`); }
-      save(); hud();
-    }, 'wide go')}`);
-  show();
+  if (!S.team.length) return chooseStarter();
+  close(); drag.on = false; battle = W.startWild(S, w, E.region);
+  openBattle({ S, B: battle, sound, pic, badge, cropPic, onEnd: () => endWild(w) });
+}
+function endWild(w) {
+  const res = W.finishWild(S, battle), name = M.SPECIES[res.id].names[M.stage(res.lvl)]; battle = null;
+  if (res.over === 'won' || res.over === 'caught') scene.removeWild(w);
+  else Object.assign(hero, { y: Math.min(hero.y + 26, 400), to: null, then: null });
+  save(); hud();
+  if (res.over === 'fled') return;
+  const head = { caught: res.dupe ? `Noch ein ${name}!` : `${name} gefangen!`, won: `${name} besiegt`, lost: 'Niederlage' }[res.over];
+  const tail = { caught: res.dupe ? 'Du hattest die Art schon: dein Monster bekommt 25 Erfahrung extra.' : 'Du findest es im Monsterstall.', won: 'Besiegte Monster kannst du nicht mehr fangen.', lost: 'Dein Team hat sich zurückgezogen. Füttere oder trainiere es und versuch es noch einmal.' }[res.over];
+  open(() => `<h2 class="${res.over === 'lost' ? '' : 'gold'}">${head}</h2><p>${mpic(res.id, res.lvl, 80)}</p><p>${tail}</p>${res.xp ? `<p class="good">Dein Team bekommt ${res.xp} Erfahrung.</p>` : ''}${res.up.filter(u => u.to > u.from).map(u => `<p class="good">${u.evolved ? `<b>${M.SPECIES[u.id].names[0]} entwickelt sich zu ${M.SPECIES[u.id].names[1]}!</b>` : `${M.petName(u.id, u.to)} erreicht Stufe ${u.to}`}</p>`).join('')}${btn('Weiter', close, 'wide go')}`);
 }
 
 // ---------- Arena ----------

@@ -21,6 +21,8 @@ export function migrate(S) {
   S.mats ||= {}; for (const k of Object.keys(MATS)) S.mats[k] ||= 0;
   S.tool ||= 1; S.gear ||= {}; S.furn ||= {}; S.room ||= { size: 0, items: [] }; S.orders ||= []; S.arena ||= 0;
   S.stats.gathered ||= 0; S.stats.crafted ||= 0; S.stats.orders ||= 0;
+  S.room.owned ||= {}; S.room.floor ||= 'dielen'; S.room.wall ||= 'holz';
+  S.room.items = S.room.items.filter(it => FURN[it.k]); for (const it of S.room.items) if (FURN[it.k].wall) it.y = 0;
   clearDoor(S);
   return S;
 }
@@ -49,39 +51,74 @@ export const ITEMS = {
 export function craftItem(S, k) { if (!pay(S, ITEMS[k].cost)) return false; ITEMS[k].give(S); S.stats.crafted++; return true; }
 
 // ---------- Haus ----------
-// sheet: Ausschnitt aus dem Häuser-Bild [x, y, Breite, Höhe] in Kacheln, sonst selbst gezeichnet
+// layer: flat = Teppich unter allem, wall = hängt an der Wand, sonst steht es auf dem Boden
 export const FURN = {
   bett: { name: 'Bett', w: 2, h: 2, comfort: 3, cost: { holz: 6, kraut: 4 } },
-  tisch: { name: 'Gedeckter Tisch', w: 3, h: 2, comfort: 3, cost: { holz: 8 } },
+  tisch: { name: 'Esstisch', w: 3, h: 2, comfort: 3, cost: { holz: 8 } },
+  sofa: { name: 'Sofa', w: 3, h: 2, comfort: 4, cost: { holz: 10, kraut: 10 } },
+  regal: { name: 'Bücherregal', w: 2, h: 2, comfort: 3, cost: { holz: 12 } },
+  kommode: { name: 'Kommode', w: 2, h: 1, comfort: 2, cost: { holz: 7 } },
+  herd: { name: 'Teetisch', w: 2, h: 2, comfort: 3, cost: { stein: 8, kupfer: 3 } },
+  kamin: { name: 'Kamin', w: 3, h: 2, comfort: 6, cost: { stein: 20, kupfer: 5 } },
   teppich: { name: 'Teppich', w: 3, h: 2, comfort: 2, cost: { kraut: 8 }, flat: true },
-  fass: { name: 'Tonkrug', w: 1, h: 1, comfort: 1, cost: { holz: 3 }, sheet: [16, 15, 1, 1] },
-  korb: { name: 'Erntekorb', w: 1, h: 1, comfort: 1, cost: { kraut: 3, sonne: 2 }, sheet: [19, 14, 1, 1] },
+  rund: { name: 'Rundteppich', w: 2, h: 2, comfort: 2, cost: { kraut: 6 }, flat: true },
   blume: { name: 'Blumentopf', w: 1, h: 1, comfort: 1, cost: { kraut: 3 } },
-  banner: { name: 'Wandbanner', w: 1, h: 2, comfort: 2, cost: { kraut: 4, holz: 2 }, sheet: [22, 20, 1, 2] },
-  staender: { name: 'Waffenständer', w: 2, h: 2, comfort: 3, cost: { kupfer: 6, holz: 6 }, sheet: [14, 11, 2, 2] },
-  herd: { name: 'Teetisch', w: 2, h: 2, comfort: 3, cost: { stein: 8, kupfer: 3 }, sheet: [29, 8, 2, 2] },
+  palme: { name: 'Zimmerpalme', w: 1, h: 2, comfort: 2, cost: { kraut: 6, holz: 3 } },
+  fass: { name: 'Tonkrug', w: 1, h: 1, comfort: 1, cost: { holz: 3 } },
+  korb: { name: 'Erntekorb', w: 1, h: 1, comfort: 1, cost: { kraut: 3, sonne: 2 } },
+  monsterbett: { name: 'Monsterkissen', w: 2, h: 1, comfort: 3, cost: { kraut: 10, mohn: 3 } },
+  staender: { name: 'Waffenständer', w: 2, h: 2, comfort: 3, cost: { kupfer: 6, holz: 6 } },
   aquarium: { name: 'Aquarium', w: 2, h: 1, comfort: 4, cost: { fisch: 6, stein: 4 } },
-  saeule: { name: 'Säule', w: 1, h: 3, comfort: 2, cost: { stein: 10 }, sheet: [0, 15, 1, 3] },
-  statue: { name: 'Goldstatue', w: 2, h: 3, comfort: 7, cost: { stein: 12, silber: 6 }, sheet: [1, 15, 2, 3] },
-  wache: { name: 'Jadewächter', w: 2, h: 3, comfort: 7, cost: { stein: 12, eis: 8 }, sheet: [1, 19, 2, 3] },
   glutlampe: { name: 'Glutlampe', w: 1, h: 1, comfort: 5, cost: { glut: 4, obsidian: 6 } },
+  saeule: { name: 'Säule', w: 1, h: 3, comfort: 2, cost: { stein: 10 } },
+  statue: { name: 'Goldstatue', w: 2, h: 3, comfort: 7, cost: { stein: 12, silber: 6 } },
+  wache: { name: 'Jadewächter', w: 2, h: 3, comfort: 7, cost: { stein: 12, eis: 8 } },
+  bild: { name: 'Gemälde', w: 2, h: 2, comfort: 3, cost: { holz: 5, mohn: 3 }, wall: true },
+  banner: { name: 'Wandbanner', w: 1, h: 2, comfort: 2, cost: { kraut: 4, holz: 2 }, wall: true },
+  uhr: { name: 'Wanduhr', w: 1, h: 2, comfort: 3, cost: { holz: 6, kupfer: 4 }, wall: true },
+  geweih: { name: 'Geweih', w: 2, h: 2, comfort: 3, cost: { holz: 8, stein: 4 }, wall: true },
 };
 export const ROOMS = [{ w: 9, h: 8 }, { w: 11, h: 10, cost: { holz: 30, stein: 20 } }, { w: 13, h: 12, cost: { stein: 40, silber: 15, eis: 15 } }];
 export function craftFurn(S, k) { if (!pay(S, FURN[k].cost)) return false; S.furn[k] = (S.furn[k] || 0) + 1; S.stats.crafted++; return true; }
 export function grow(S) { const n = ROOMS[S.room.size + 1]; if (!n || !pay(S, n.cost)) return false; S.room.size++; clearDoor(S); return true; }
 export const door = S => ({ x: (ROOMS[S.room.size].w - 3) >> 1, y: ROOMS[S.room.size].h - 1 });
-export const onDoor = (S, it) => { const d = door(S), f = FURN[it.k]; return !f.flat && it.x < d.x + 3 && d.x < it.x + f.w && it.y + f.h > d.y; };
-function clearDoor(S) { S.room.items = S.room.items.filter(it => { if (!onDoor(S, it)) return true; S.furn[it.k] = (S.furn[it.k] || 0) + 1; return false; }); }
+const layer = k => FURN[k].wall ? 'wall' : FURN[k].flat ? 'flat' : 'floor';
+export const onDoor = (S, it) => { const d = door(S), f = FURN[it.k]; return layer(it.k) === 'floor' && it.x < d.x + 3 && d.x < it.x + f.w && it.y + f.h > d.y; };
 const overlap = (a, b) => a.x < b.x + FURN[b.k].w && b.x < a.x + FURN[a.k].w && a.y < b.y + FURN[b.k].h && b.y < a.y + FURN[a.k].h;
-// Teppiche liegen unter allem, alles andere darf sich nicht überschneiden
+// Wunschstelle auf den Raum begrenzen; Wandschmuck bleibt an der Wand
+export function snap(S, k, x, y) {
+  const R = ROOMS[S.room.size], f = FURN[k];
+  return { k, x: Math.max(0, Math.min(R.w - f.w, x)), y: f.wall ? 0 : Math.max(0, Math.min(R.h - f.h, y)) };
+}
+// Werkbank (oben links) und Tür bleiben frei, Gleiches darf sich nicht überschneiden
+export function fits(S, it, skip = -1) {
+  if (it.x < 2 && (FURN[it.k].wall || it.y < 2) && layer(it.k) !== 'flat') return false;
+  if (onDoor(S, it)) return false;
+  return !S.room.items.some((o, i) => i !== skip && layer(o.k) === layer(it.k) && overlap(it, o));
+}
 export function place(S, k, x, y) {
-  const R = ROOMS[S.room.size], f = FURN[k]; if (!S.furn[k]) return false;
-  const it = { k, x: Math.max(0, Math.min(R.w - f.w, x)), y: Math.max(0, Math.min(R.h - f.h, y)) };
-  if (overlap(it, { k: 'staender', x: 0, y: 0 }) || onDoor(S, it)) return false; // Werkbank und Tür bleiben frei
-  if (S.room.items.some(o => !!FURN[o.k].flat === !!f.flat && overlap(it, o))) return false;
+  const it = snap(S, k, x, y); if (!S.furn[k] || !fits(S, it)) return false;
   S.furn[k]--; S.room.items.push(it); return true;
 }
+export function move(S, i, x, y) { const it = snap(S, S.room.items[i].k, x, y); if (!fits(S, it, i)) return false; S.room.items[i] = it; return true; }
+// Freier Platz möglichst in der Raummitte
+export function findSpot(S, k) {
+  const R = ROOMS[S.room.size], f = FURN[k], mx = (R.w - f.w) / 2, my = f.wall ? 0 : (R.h - f.h) / 2, all = [];
+  for (let y = 0; y <= (f.wall ? 0 : R.h - f.h); y++) for (let x = 0; x <= R.w - f.w; x++) all.push([x, y]);
+  return all.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my)).find(([x, y]) => fits(S, { k, x, y })) || null;
+}
 export function pickUp(S, i) { const it = S.room.items.splice(i, 1)[0]; if (it) S.furn[it.k] = (S.furn[it.k] || 0) + 1; return it; }
+// Böden und Wände: einmal bezahlen, danach beliebig wechseln
+export function setStyle(S, kind, id, def) {
+  const key = kind + ':' + id;
+  if (def.cost && !S.room.owned[key]) { if (!pay(S, def.cost)) return false; S.room.owned[key] = 1; S.stats.crafted++; }
+  S.room[kind] = id; return true;
+}
+// Beim Umbau des Hauses: was nicht mehr passt, wandert ins Lager
+function clearDoor(S) {
+  const keep = []; const old = S.room.items; S.room.items = keep;
+  for (const it of old) { const n = snap(S, it.k, it.x, it.y); if (n.x === it.x && n.y === it.y && fits(S, n)) keep.push(it); else S.furn[it.k] = (S.furn[it.k] || 0) + 1; }
+}
 export const comfort = S => S.room.items.reduce((a, i) => a + FURN[i.k].comfort, 0);
 export const bonus = S => ({ hp: Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0), dmg: .08 * (S.gear.amulett || 0), speed: .06 * (S.gear.schuhe || 0), gold: Math.floor(comfort(S) / 5) * .03 });
 

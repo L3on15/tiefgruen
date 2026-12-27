@@ -2,11 +2,12 @@
 import { REGIONS, CROPS } from './rules.js';
 import * as W from './world.js';
 import * as M from './pets.js';
+import { drawFurn, drawRoom, OY } from './furniture.js';
 
 const T = 16, SIZE = 26 * T;
 export function initScenes(x) {
   const { S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view } = x;
-  let E = null, house = false, placing = null;
+  let E = null, house = false;
 
   // ---------- Erkunden ----------
   function explore(region) {
@@ -46,7 +47,7 @@ export function initScenes(x) {
     x.walk(Math.max(12, Math.min(SIZE - 12, px)), Math.max(24, Math.min(SIZE - 12, py)));
   }
   function drawExplore(dt, now) {
-    const Rg = REGIONS[E.region], [cx, cy] = view(SIZE, SIZE);
+    const Rg = REGIONS[E.region], [cx, cy] = view.world(SIZE, SIZE);
     ground(cx, cy, Rg.floor, Rg.alt);
     for (const d of E.deco) tile('Nature', d.t[0], d.t[1], d.x, d.y);
     const p = E.pond; // Teich zum Angeln
@@ -75,71 +76,79 @@ export function initScenes(x) {
 
   // ---------- Das Haus von innen ----------
   const size = () => W.ROOMS[S.room.size];
-  const hsize = () => [size().w * T + 16, size().h * T + 40];
-  function enter() { house = true; placing = null; const [w, h] = hsize(); Object.assign(hero, { x: w / 2, y: h - 16, to: null, then: null, face: 1 }); }
-  function drawFurn(k, px, py, now) {
-    const f = W.FURN[k], w = f.w * T, h = f.h * T;
-    if (f.sheet) return tile('House', f.sheet[0], f.sheet[1], px, py, f.sheet[2], f.sheet[3]);
-    const r = (c, a, b, cw, ch) => { g.fillStyle = c; g.fillRect(px + a, py + b, cw, ch); };
-    if (k === 'bett') { r('#3a2218', 2, 0, 28, 31); r('#8a5a34', 3, 1, 26, 29); r('#f6f0e0', 6, 4, 20, 8); r('#d0485a', 4, 13, 24, 16); r('#f0c060', 4, 13, 24, 3); r('#a83248', 4, 25, 24, 2); }
-    if (k === 'teppich') { r('#8a3050', 1, 2, w - 2, h - 4); r('#e8b860', 4, 5, w - 8, h - 10); r('#3a7a8a', 7, 8, w - 14, h - 16); for (let i = 3; i < w - 3; i += 4) { r('#e8d8b0', i, 0, 2, 2); r('#e8d8b0', i, h - 2, 2, 2); } }
-    if (k === 'tisch') { for (const [a, b] of [[4, 18], [w - 8, 18]]) r('#3a2218', a, b, 4, 12); r('#3a2218', 1, 6, w - 2, 18); r('#c98c58', 2, 7, w - 4, 13); r('#8a5a34', 2, 20, w - 4, 3); r('#f6f0e0', 14, 7, w - 28, 13); r('#d0485a', 14, 12, w - 28, 3); for (const a of [6, w - 12]) { r('#3a2218', a, 9, 7, 7); r('#e8e0d0', a + 1, 10, 5, 5); } r('#3a2218', 21, 2, 6, 9); r('#58b8e0', 22, 3, 4, 7); }
-    if (k === 'blume') { r('#3a2218', 3, 8, 10, 8); r('#c0603a', 4, 9, 8, 6); tile('Nature', 6, 11, px, py - 6); }
-    if (k === 'aquarium') { r('#3a2218', 0, 0, 32, 16); r('#58b8e0', 2, 2, 28, 10); r('#e8c87a', 2, 10, 28, 3); for (let i = 0; i < 3; i++) { const a = (now * .6 + i * .37) % 1; r(['#ff8a3a', '#ffe27a', '#e85a8a'][i], 3 + Math.abs(a * 2 - 1) * 22, 3 + i * 2, 4, 2); } r('#ffffff80', 3, 3, 1, 7); }
-    if (k === 'glutlampe') { g.fillStyle = `rgba(255,150,60,${.22 + Math.sin(now * 5) * .06})`; g.beginPath(); g.arc(px + 8, py + 6, 16, 0, 7); g.fill(); r('#3a2218', 4, 3, 8, 12); r('#ffb040', 5, 4, 6, 8); r('#fff0a0', 7, 6, 2, 4); }
+  const hsize = () => [size().w * T + 16, size().h * T + OY + 8];
+  let edit = false, sel = -1, held = null;
+  function enter() { house = true; edit = false; sel = -1; held = null; const [w, h] = hsize(); Object.assign(hero, { x: w / 2, y: h - 16, to: null, then: null, face: 1 }); }
+  const pos = it => [8 + it.x * T, W.FURN[it.k].wall ? 8 : OY + it.y * T];
+  const cell = (px, py) => [Math.floor((px - 8) / T), Math.floor((py - OY) / T)];
+  // oberstes Stück an der Stelle: stehende Möbel und Wandschmuck vor Teppichen
+  function pick(px, py) {
+    return S.room.items.map((it, i) => ({ it, i, f: W.FURN[it.k] })).filter(o => { const [x, y] = pos(o.it); return px >= x && px < x + o.f.w * T && py >= y && py < y + o.f.h * T; })
+      .sort((a, b) => (a.f.flat ? 1 : 0) - (b.f.flat ? 1 : 0) || (b.it.y + b.f.h) - (a.it.y + a.f.h))[0];
   }
+  function bench() {
+    const r = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(a, b, w, h); };
+    r('#3a2218', 9, OY - 10, 30, 24); r('#8a5a34', 10, OY - 9, 28, 22);
+    r('#d8c8a0', 14, OY - 5, 2, 13); r('#9aa4b0', 12, OY - 6, 6, 4); r('#c8d0d8', 21, OY - 5, 4, 14); r('#6a4428', 21, OY - 7, 4, 4); r('#d8c8a0', 31, OY - 2, 2, 12); r('#9aa4b0', 28, OY - 5, 8, 3);
+    r('#3a2218', 11, OY + 24, 4, 10); r('#3a2218', 33, OY + 24, 4, 10); r('#3a2218', 7, OY + 12, 34, 14); r('#d29a62', 8, OY + 13, 32, 8); r('#8a5a34', 8, OY + 21, 32, 4); r('#9aa4b0', 12, OY + 14, 7, 4); r('#f6dfb4', 24, OY + 15, 10, 3);
+  }
+  function outline(it, ok) { const f = W.FURN[it.k], [x, y] = pos(it); g.fillStyle = ok ? '#ffe27a40' : '#ff404060'; g.fillRect(x, y, f.w * T, f.h * T); g.strokeStyle = ok ? '#ffe27a' : '#ff5a4a'; g.lineWidth = 1.5; g.strokeRect(x, y, f.w * T, f.h * T); }
   function drawHouse(dt, now) {
-    const [w, h] = hsize(), R = size(), [cx, cy] = view(w, h);
-    g.fillStyle = '#1a1018'; g.fillRect(cx, cy, 999, 999);
-    // Wände und Boden
-    g.fillStyle = '#3a2218'; g.fillRect(2, 0, w - 4, h - 4); g.fillStyle = '#c98c58'; g.fillRect(4, 2, w - 8, 30); g.fillStyle = '#a86a40'; for (let i = 10; i < w - 6; i += 12) g.fillRect(i, 2, 1, 30); g.fillStyle = '#6a4028'; g.fillRect(4, 28, w - 8, 4);
-    for (const wx of [w * .3, w * .7]) { g.fillStyle = '#6a4028'; g.fillRect(wx - 9, 6, 18, 16); g.fillStyle = '#8ad0ff'; g.fillRect(wx - 7, 8, 14, 12); g.fillStyle = '#6a4028'; g.fillRect(wx - 1, 8, 2, 12); }
-    for (let row = 0; row < R.h * 2; row++) for (let a = -((row * 19) % 40), n = row; a < R.w * T; a += 40, n++) { // Dielen
-      const from = Math.max(0, a), len = Math.min(40, a + 40 - from, R.w * T - from), py = 32 + row * 8;
-      if (len <= 0) continue;
-      g.fillStyle = ['#b9784a', '#c28253', '#b27246'][(n % 3 + 3) % 3]; g.fillRect(8 + from, py, len, 8);
-      g.fillStyle = '#8a5432'; g.fillRect(8 + from, py + 7, len, 1); g.fillRect(8 + from + len - 1, py, 1, 8);
+    const [w, h] = hsize(), R = size(); view.room(w, h);
+    drawRoom(g, w, R, S.room.floor, S.room.wall);
+    for (const wx of [w * .36, w * .66]) { g.fillStyle = '#6a4028'; g.fillRect(wx - 9, 10, 18, 18); g.fillStyle = '#8ad0ff'; g.fillRect(wx - 7, 12, 14, 14); g.fillStyle = '#e8f8ff'; g.fillRect(wx - 5, 14, 4, 3); g.fillStyle = '#6a4028'; g.fillRect(wx - 1, 12, 2, 14); }
+    const d = W.door(S), dx = 8 + d.x * T;
+    g.fillStyle = '#3a2218'; g.fillRect(dx + 7, h - 22, 34, 11); g.fillStyle = '#4a7a3a'; g.fillRect(dx + 8, h - 21, 32, 9); g.fillStyle = '#1a1018'; g.fillRect(dx + 12, h - 8, 24, 8);
+    if (edit) { g.fillStyle = '#ffffff22'; for (let x = 0; x <= R.w; x++) g.fillRect(8 + x * T, OY, .5, R.h * T); for (let y = 0; y <= R.h; y++) g.fillRect(8, OY + y * T, R.w * T, .5); }
+    else text('Raus', w / 2, h - 14, '#ffe27a', 6);
+    const shown = (it, i) => held && held.i === i ? held.it : it, list = [[OY + 26, bench]];
+    S.room.items.forEach((item, i) => { const it = shown(item, i), f = W.FURN[it.k], [x, y] = pos(it); list.push([f.wall ? -2 : f.flat ? -1 : OY + (it.y + f.h) * T - 4, () => drawFurn(g, img, it.k, x, y, now)]); });
+    if (!edit) {
+      S.team.forEach((id, i) => { const a = now * .3 + i * 2.1, bed = S.room.items.find(o => o.k === 'monsterbett'), nap = bed && !i, px = nap ? pos(bed)[0] + 16 : w / 2 + Math.cos(a) * (w * .28), py = nap ? pos(bed)[1] + 6 : OY + R.h * T * .62 + Math.sin(a * 1.3) * 22; list.push([nap ? pos(bed)[1] + 16 : py + 7, () => { if (!nap) shadow(px, py + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), nap ? 0 : (Math.sin(a) > 0 ? 2 : 3) * 16, nap ? 0 : (now * 4 + i | 0) % 4 * 16, 16, 16, px, py); if (nap) text('z', px + 9, py - 6 - (now % 1) * 4, '#cfe8ff', 7); }]); });
+      list.push([hero.y + 8, () => drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t)]);
     }
-    g.fillStyle = '#00000026'; g.fillRect(8, 32, R.w * T, 4);
-    g.fillStyle = '#3a2218'; g.fillRect(w / 2 - 17, h - 19, 34, 11); g.fillStyle = '#4a7a3a'; g.fillRect(w / 2 - 16, h - 18, 32, 9); g.fillStyle = '#1a1018'; g.fillRect(w / 2 - 12, h - 8, 24, 8);
-    text('Raus', w / 2, h - 11, '#ffe27a', 6);
-    const list = [];
-    // Werkbank steht fest oben links: Werkzeugwand und Tisch
-    list.push([32 + 26, () => {
-      const r = (c, a, b, cw, ch) => { g.fillStyle = c; g.fillRect(a, b, cw, ch); };
-      r('#3a2218', 9, 22, 30, 24); r('#8a5a34', 10, 23, 28, 22);
-      r('#d8c8a0', 14, 27, 2, 13); r('#9aa4b0', 12, 26, 6, 4); // Hammer
-      r('#c8d0d8', 21, 27, 4, 14); r('#6a4428', 21, 25, 4, 4); // Säge
-      r('#d8c8a0', 31, 30, 2, 12); r('#9aa4b0', 28, 27, 8, 3); // Spitzhacke
-      r('#3a2218', 11, 56, 4, 10); r('#3a2218', 33, 56, 4, 10); r('#3a2218', 7, 44, 34, 14); r('#d29a62', 8, 45, 32, 8); r('#8a5a34', 8, 53, 32, 4);
-      r('#9aa4b0', 12, 46, 7, 4); r('#f6dfb4', 24, 47, 10, 3);
-    }]);
-    S.room.items.forEach(it => { const f = W.FURN[it.k]; list.push([f.flat ? -1 : 32 + (it.y + f.h) * T - 4, () => drawFurn(it.k, 8 + it.x * T, 32 + it.y * T, now)]); });
-    S.team.forEach((id, i) => { const a = now * .3 + i * 2.1, px = w / 2 + Math.cos(a) * (w * .28), py = 32 + R.h * T * .62 + Math.sin(a * 1.3) * 22; list.push([py + 7, () => { shadow(px, py + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), (Math.sin(a) > 0 ? 2 : 3) * 16, (now * 4 + i | 0) % 4 * 16, 16, 16, px, py); }]); });
-    list.push([hero.y + 8, () => drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t)]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
-    text('Werkbank', 24, 20, '#fff', 6);
-    if (placing) { g.strokeStyle = '#ffe27a'; g.lineWidth = 1; g.setLineDash([3, 2]); g.strokeRect(8, 32, R.w * T, R.h * T); g.setLineDash([]); }
+    text('Werkbank', 24, 12, '#fff', 6);
+    if (edit && sel >= 0 && S.room.items[sel]) { const it = shown(S.room.items[sel], sel); outline(it, W.fits(S, it, sel)); }
   }
   function tapHouse(px, py) {
-    const R = size(), [w, h] = hsize(), tx = Math.floor((px - 8) / T), ty = Math.floor((py - 32) / T);
-    if (placing) {
-      const f = W.FURN[placing];
-      if (W.place(S, placing, tx - (f.w >> 1), ty - (f.h >> 1))) { sound('plant'); burst(px, py, '#e8d8b0'); save(); if (!S.furn[placing]) placing = null; } else toast('Dort ist kein Platz.');
-      return x.houseBar();
-    }
-    if (py > h - 20 && Math.abs(px - w / 2) < 24) return x.walk(w / 2, h - 12, () => x.leave());
-    if (px < 44 && py < 68) return x.walk(34, 76, () => { sound('click'); x.workbench(); });
-    // oberstes Möbelstück zuerst, Teppiche zuletzt
-    const hit = S.room.items.map((it, i) => ({ it, i, f: W.FURN[it.k] })).filter(o => tx >= o.it.x && tx < o.it.x + o.f.w && ty >= o.it.y && ty < o.it.y + o.f.h).sort((a, b) => (a.f.flat ? 1 : 0) - (b.f.flat ? 1 : 0))[0];
-    if (hit) return x.furniture(hit.i);
-    if (px > 8 && px < w - 8 && py > 32 && py < h) x.walk(px, Math.min(h - 14, Math.max(40, py)));
+    const [w, h] = hsize(), d = W.door(S), dx = 8 + d.x * T;
+    if (py > h - 26 && px > dx && px < dx + 48) return x.walk(w / 2, h - 14, () => x.leave());
+    if (px < 42 && py < OY + 36) return x.walk(34, OY + 44, () => { sound('click'); x.workbench(); });
+    const hit = pick(px, py);
+    if (hit && hit.it.k === 'bett') return x.walk(8 + (hit.it.x + 1) * T, Math.min(h - 14, OY + (hit.it.y + 2) * T + 8), x.rest);
+    if (px > 8 && px < w - 8 && py > OY) x.walk(px, Math.min(h - 14, Math.max(OY + 8, py)));
   }
+  // Einrichten: anfassen, ziehen, loslassen
+  function grab(px, py) {
+    const hit = pick(px, py);
+    if (hit) { sel = hit.i; const [x0, y0] = pos(hit.it); held = { i: hit.i, it: { ...hit.it }, ox: px - x0, oy: py - y0, moved: false }; }
+    else if (sel >= 0 && S.room.items[sel]) { const it = S.room.items[sel], f = W.FURN[it.k], [tx, ty] = cell(px, py); held = { i: sel, it: { ...it }, ox: f.w * T / 2, oy: f.h * T / 2, moved: true }; held.it = W.snap(S, it.k, tx - ((f.w - 1) >> 1), ty - ((f.h - 1) >> 1)); }
+    x.houseBar();
+  }
+  function dragTo(px, py) {
+    if (!held) return;
+    const n = W.snap(S, held.it.k, Math.round((px - held.ox - 8) / T), Math.round((py - held.oy - OY) / T));
+    if (n.x !== held.it.x || n.y !== held.it.y) { held.it = n; held.moved = true; }
+  }
+  function drop() {
+    if (!held) return;
+    const h = held; held = null;
+    if (!h.moved) return;
+    if (W.move(S, h.i, h.it.x, h.it.y)) { sound('plant'); save(); } else toast('Dort ist kein Platz.');
+  }
+  function add(k) {
+    const spot = W.findSpot(S, k); if (!spot) return toast('Kein freier Platz. Räum etwas weg oder vergrößere dein Haus.');
+    if (W.place(S, k, ...spot)) { sel = S.room.items.length - 1; sound('plant'); save(); }
+    x.houseBar();
+  }
+  function stash() { if (sel < 0) return; W.pickUp(S, sel); sel = -1; held = null; sound('click'); save(); x.houseBar(); }
 
   return {
-    explore, enter, leave: () => { E = null; house = false; placing = null; },
+    explore, enter, leave: () => { E = null; house = false; edit = false; sel = -1; held = null; },
     get exploring() { return E; }, get inHouse() { return house; },
-    get placing() { return placing; }, set placing(k) { placing = k; },
+    get editing() { return house && edit; }, set editing(v) { edit = v; sel = -1; held = null; if (v) hero.to = hero.then = null; },
+    get selected() { return sel >= 0 ? S.room.items[sel] : null; }, grab, dragTo, drop, add, stash,
     tap: (px, py) => E ? tapExplore(px, py) : tapHouse(px, py),
     draw: (dt, now) => E ? drawExplore(dt, now) : drawHouse(dt, now),
     // Laufen mit dem Finger: bricht Ziel und Arbeit ab, der Teich und der Rand halten dich auf

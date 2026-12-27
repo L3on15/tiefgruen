@@ -5,6 +5,7 @@ import * as M from './pets.js';
 import * as W from './world.js';
 import { initScenes } from './scenes.js';
 import { openBattle } from './battle.js';
+import { drawFurn, FLOORS, WALLS } from './furniture.js';
 
 const $ = id => document.getElementById(id), KEY = 'mondhof';
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch { /* kaputter Stand */ }
@@ -55,10 +56,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { mus
 const cv = $('cv'), g = cv.getContext('2d');
 let K = 4, VW = 200, VH = 400;
 function resize() {
-  const w = innerWidth, d = Math.min(devicePixelRatio || 1, 3);
-  const gap = navigator.standalone && innerHeight > w ? Math.max(0, Math.min(120, screen.height - innerHeight)) : 0, h = innerHeight + gap;
-  document.documentElement.style.setProperty('--gap', gap + 'px');
-  for (const el of [document.documentElement, document.body]) el.style.height = gap ? h + 'px' : '';
+  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 3);
   cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.width = w + 'px'; cv.style.height = h + 'px';
   K = Math.max(2, Math.floor(Math.min(cv.width / 184, cv.height / 300))); VW = cv.width / K; VH = cv.height / K;
 }
@@ -176,6 +174,12 @@ function farmTap(x, y) {
   if (place) return walk(...place.at, () => { sound('click'); SHEETS[place.id](); });
   walk(Math.max(8, Math.min(FW - 8, x)), Math.max(48, Math.min(FH - 20, y)));
 }
+function viewRoom(w, h) {
+  const d = cv.width / innerWidth, top = ($('top').getBoundingClientRect().bottom + 8) * d, bottom = ($('modebar').getBoundingClientRect().top - 8) * d;
+  const z = Math.max(1, Math.floor(Math.min((cv.width - 8 * d) / w, (bottom - top) / h)));
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1a1018'; g.fillRect(0, 0, cv.width, cv.height);
+  g.setTransform(z, 0, 0, z, Math.round((cv.width - w * z) / 2), Math.round(top + Math.max(0, bottom - top - h * z) / 2)); g.imageSmoothingEnabled = false;
+}
 // Kamera für Welten und Haus: folgt dir, kleine Räume stehen mittig
 function viewBox(w, h) {
   const d = Math.min(devicePixelRatio || 1, 3), top = 60 / K * d, bottom = 90 / K * d;
@@ -279,24 +283,28 @@ function drawHunt(dt, now) {
 cv.addEventListener('pointerdown', e => {
   if (H) { drag.on = true; drag.id = e.pointerId; drag.ox = drag.x = e.clientX; drag.oy = drag.y = e.clientY; return; }
   if (!$('sheet').hidden) return;
+  if (scene.editing) { drag.on = true; drag.house = true; drag.moved = false; drag.id = e.pointerId; drag.sx = drag.x = e.clientX; drag.sy = drag.y = e.clientY; scene.grab(...toWorld(e)); return; }
   // Beim Erkunden: ziehen heißt laufen, kurz antippen heißt benutzen
   if (scene.exploring) { drag.on = true; drag.moved = false; drag.id = e.pointerId; drag.sx = drag.ox = drag.x = e.clientX; drag.sy = drag.oy = drag.y = e.clientY; return; }
   tapWorld(e);
 });
+const toWorld = e => { const d = cv.width / innerWidth, t = g.getTransform(); return [(e.clientX * d - t.e) / t.a, (e.clientY * d - t.f) / t.d]; };
 function tapWorld(e) {
   const d = cv.width / innerWidth / K;
-  if (scene.exploring || scene.inHouse) { const t = g.getTransform(); return scene.tap(e.clientX * d + -t.e / K, e.clientY * d + -t.f / K); }
+  if (scene.exploring || scene.inHouse) return scene.tap(...toWorld(e));
   const [cx, cy] = farmCam(); farmTap(e.clientX * d + cx, e.clientY * d + cy);
 }
 addEventListener('pointermove', e => {
   if (!drag.on || e.pointerId !== drag.id) return;
   drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.house) return scene.dragTo(...toWorld(e));
   if (Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 10) drag.moved = true;
   const dx = drag.x - drag.ox, dy = drag.y - drag.oy, d = Math.hypot(dx, dy);
   if (d > 44) { drag.ox += dx / d * (d - 44); drag.oy += dy / d * (d - 44); }
 });
 const lift = e => {
   if (e.pointerId !== drag.id) return;
+  if (drag.house) { drag.house = drag.on = false; scene.drop(); if (scene.editing) houseBar(); return; }
   const tapped = drag.on && !drag.moved && e.type === 'pointerup' && scene.exploring && !H;
   drag.on = false;
   if (tapped && $('sheet').hidden) tapWorld(e);
@@ -328,17 +336,48 @@ const mat = (k, size = 22) => W.MATS[k].fish ? pic('m_Fish', 0, 0, 16, 16, size)
 const resPic = (k, size = 18) => k in W.MATS ? mat(k, size) : k in R.CROPS ? cropPic(k, size) : coin();
 const resName = k => W.MATS[k]?.name || R.CROPS[k]?.name || 'Gold';
 const need = c => `<span class="cost">${Object.entries(c).map(([k, v]) => `<i class="${W.have(S, k) >= v ? '' : 'no'}" title="${resName(k)}">${resPic(k)}${W.have(S, k)}/${v} <small>${resName(k)}</small></i>`).join('')}</span>`;
-const furnPic = k => { const f = W.FURN[k]; if (f.sheet) return pic('House', f.sheet[0] * 16, f.sheet[1] * 16, f.sheet[2] * 16, f.sheet[3] * 16, 40); return `<span class="orb" style="background:${{ tisch: '#8a5a34', bett: '#d0485a', teppich: '#8a3050', blume: '#5aa02c', aquarium: '#3f9ac8', glutlampe: '#e07a20' }[k]}">${f.comfort}</span>`; };
+// Vorschaubild: genau so gezeichnet wie im Raum
+const furnPic = (k, max = 40) => {
+  const f = W.FURN[k], key = 'f:' + k;
+  if (!thumbs[key]) { const c = document.createElement('canvas'); c.width = f.w * 16; c.height = f.h * 16; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; drawFurn(x, img, k, 0, 0); thumbs[key] = c.toDataURL(); }
+  const z = max / Math.max(f.w, f.h) / 16;
+  return `<img src="${thumbs[key]}" style="width:${f.w * 16 * z}px;height:${f.h * 16 * z}px" alt="">`;
+};
 
 // ---------- Haus und Werkbank ----------
-function goHome() { close(); scene.enter(); setMode('house'); }
+function goHome() { close(); scene.enter(); setMode('house'); hud(); }
 function leave() { scene.leave(); setMode('farm'); Object.assign(hero, { x: 44, y: 92, to: null, then: null, face: 0 }); hud(); }
 function setMode(m) { document.body.dataset.mode = m; if (m === 'house') houseBar(); if (m === 'explore') exploreBar(); }
+let houseTab = 'moebel';
 function houseBar() {
-  const own = Object.entries(S.furn).filter(([, n]) => n > 0), b = W.bonus(S);
-  $('modebar').innerHTML = `<div class="wood info">Gemütlichkeit ${W.comfort(S)} · +${b.hp} Leben · +${Math.round(b.gold * 100)} % Gold</div>
-    <div class="items">${own.map(([k, n]) => `<button data-furn="${k}" class="${scene.placing === k ? 'on' : ''}">${furnPic(k)}<span>${n}</span></button>`).join('') || '<p class="wood info">Noch keine Möbel – bau welche an der Werkbank.</p>'}</div>
-    <div class="actions"><button data-mode="bench">Werkbank</button><button data-mode="info">Vorräte</button><button data-mode="leave" class="go">Zum Hof</button></div>`;
+  const b = W.bonus(S), edit = scene.editing;
+  const price = c => Object.entries(c).map(([k, v]) => `<i class="${W.have(S, k) >= v ? '' : 'no'}">${resPic(k, 14)}${v}</i>`).join('');
+  const bar = $('modebar'), scroll = bar.querySelector('.items')?.scrollLeft || 0;
+  if (!edit) bar.innerHTML = `<div class="wood info">Gemütlichkeit ${W.comfort(S)} · +${b.hp} Leben · +${Math.round(b.gold * 100)} % Gold</div>
+    <div class="actions"><button data-mode="edit" class="violet">Einrichten</button><button data-mode="bench">Werkbank</button><button data-mode="info">Vorräte</button><button data-mode="leave" class="go">Hof</button></div>`;
+  else {
+    let cards;
+    if (houseTab === 'moebel') {
+      const rank = k => S.furn[k] > 0 ? 0 : W.can(S, W.FURN[k].cost) ? 1 : 2;
+      cards = Object.keys(W.FURN).sort((a, b) => rank(a) - rank(b)).map(k => { const f = W.FURN[k], n = S.furn[k] || 0;
+        return `<button data-add="${k}" class="card ${n ? 'own' : ''}">${furnPic(k)}<b>${f.name}</b><small>${n ? `${n} im Lager` : price(f.cost)}</small></button>`; }).join('');
+    } else {
+      const style = (kind, id, d, look) => `<button data-style="${kind}:${id}" class="card ${S.room[kind] === id ? 'on' : ''}"><span class="swatch" style="background:${look}"></span><b>${d.name}</b><small>${S.room[kind] === id ? 'gewählt' : !d.cost || S.room.owned[kind + ':' + id] ? 'nehmen' : price(d.cost)}</small></button>`;
+      cards = Object.entries(WALLS).map(([id, d]) => style('wall', id, d, `linear-gradient(90deg,${d.c} 80%,${d.d} 80%) 0 0/8px 100%`)).join('') + Object.entries(FLOORS).map(([id, d]) => style('floor', id, d, `linear-gradient(${d.c[0]} 85%,${d.line} 85%) 0 0/100% 8px`)).join('');
+    }
+    const sel = scene.selected;
+    bar.innerHTML = `<div class="wood info">${sel ? `<b>${W.FURN[sel.k].name}</b> – mit dem Finger ziehen` : 'Tippe unten ein Stück an oder zieh eins im Raum.'} · Gemütlichkeit ${W.comfort(S)}</div>
+      <div class="tabs">${[['moebel', 'Möbel'], ['stil', 'Wand & Boden']].map(([k, n]) => `<button data-tab="${k}" class="${houseTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="items">${cards}</div>
+      <div class="actions"><button data-mode="stash" ${sel ? '' : 'disabled'}>Ins Lager</button><button data-mode="done" class="go">Fertig</button></div>`;
+    bar.querySelector('.items').scrollLeft = scroll;
+  }
+}
+// einmal am Tag im Bett ausruhen
+function rest() {
+  if (S.rested === S.day) return toast('Heute seid ihr schon ausgeruht.');
+  S.rested = S.day; const up = S.team.map(id => ({ id, ...M.giveXp(S, id, 6) })); save(); sound('win', .4);
+  toast(`Ausgeruht: dein Team bekommt 6 Erfahrung.${up.some(u => u.to > u.from) ? ' Stufenaufstieg!' : ''}`);
 }
 function exploreBar() {
   const E = scene.exploring;
@@ -347,9 +386,16 @@ function exploreBar() {
     <div class="actions"><button data-mode="leave" class="go">Zurück zum Hof</button></div>`;
 }
 $('modebar').addEventListener('click', e => {
-  const f = e.target.closest('[data-furn]'), m = e.target.closest('[data-mode]')?.dataset.mode;
-  if (f) { scene.placing = scene.placing === f.dataset.furn ? null : f.dataset.furn; if (scene.placing) toast(`Tippe auf den Boden: ${W.FURN[scene.placing].name}`); houseBar(); }
+  const q = s => e.target.closest(s), m = q('[data-mode]')?.dataset.mode, add = q('[data-add]')?.dataset.add, st = q('[data-style]')?.dataset.style, tab = q('[data-tab]')?.dataset.tab;
+  if (add) {
+    if (!S.furn[add] && !W.craftFurn(S, add)) return toast(`Dafür fehlt dir: ${Object.entries(W.FURN[add].cost).filter(([k, v]) => W.have(S, k) < v).map(([k, v]) => `${v - W.have(S, k)} ${resName(k)}`).join(', ')}`);
+    save(); hud(); scene.add(add);
+  }
+  if (st) { const [kind, id] = st.split(':'); if (W.setStyle(S, kind, id, (kind === 'wall' ? WALLS : FLOORS)[id])) { save(); hud(); sound('plant'); } else toast('Dafür fehlt dir noch Material.'); houseBar(); }
+  if (tab) { houseTab = tab; houseBar(); }
   if (m === 'leave') { sound('click'); leave(); }
+  if (m === 'edit' || m === 'done') { sound('click'); scene.editing = m === 'edit'; houseBar(); }
+  if (m === 'stash') scene.stash();
   if (m === 'bench') workbench();
   if (m === 'info') SHEETS.info();
 });
@@ -365,16 +411,11 @@ function workbench() {
       h += Object.entries(W.GEAR).map(([k, x]) => { const c = W.gearCost(S, k); return row(`<span class="orb" style="background:${x.color}">${x.icon}</span>`, `${x.name} <u>${S.gear[k] || 0}</u>`, `${x.info}${c ? need(c) : ''}`, c ? btn('Bauen', () => after(W.craftGear(S, k)), 'buy', !W.can(S, c)) : ''); }).join('');
       h += Object.entries(W.ITEMS).map(([k, x]) => row('<span class="orb">◆</span>', `${x.name} <u>${k === 'steine' ? S.stones : S.crystals}</u>`, `${x.info}${need(x.cost)}`, btn('Bauen', () => after(W.craftItem(S, k)), 'buy', !W.can(S, x.cost)))).join('');
     }
-    if (benchTab === 'moebel') h += Object.entries(W.FURN).map(([k, f]) => row(furnPic(k), `${f.name}${S.furn[k] ? ` <u>${S.furn[k]}</u>` : ''}`, `Gemütlichkeit +${f.comfort}${need(f.cost)}`, btn('Bauen', () => after(W.craftFurn(S, k)), 'buy', !W.can(S, f.cost)))).join('');
+    if (benchTab === 'moebel') h += Object.entries(W.FURN).map(([k, f]) => row(furnPic(k, 36), `${f.name}${S.furn[k] ? ` <u>${S.furn[k]}</u>` : ''}`, `Gemütlichkeit +${f.comfort}${need(f.cost)}`, btn('Bauen', () => after(W.craftFurn(S, k)), 'buy', !W.can(S, f.cost)))).join('');
     if (benchTab === 'haus') { const n = W.ROOMS[S.room.size + 1]; h += n ? row('<span class="orb">⌂</span>', 'Haus vergrößern', `auf ${n.w} × ${n.h} Felder ${need(n.cost)}`, btn('Bauen', () => after(W.grow(S)), 'buy', !W.can(S, n.cost))) : '<p>Dein Haus hat die volle Größe.</p>'; h += `<p>Je 5 Punkte Gemütlichkeit: +8 Leben und +3 % Gold auf der Jagd.</p>`; }
     return h;
   });
 }
-function furniture(i) {
-  const it = S.room.items[i];
-  open(() => `<h2>${W.FURN[it.k].name}</h2><p>Gemütlichkeit +${W.FURN[it.k].comfort}</p>${btn('Wegräumen', () => { W.pickUp(S, S.room.items.indexOf(it)); save(); sound('click'); close(); houseBar(); }, 'wide')}${it.k === 'bett' ? btn('Ausruhen und Monster kraulen', () => { S.team.forEach(id => M.giveXp(S, id, S.rested === S.day ? 0 : 6)); toast(S.rested === S.day ? 'Heute seid ihr schon ausgeruht.' : 'Ausgeruht: dein Team bekommt Erfahrung.'); S.rested = S.day; save(); close(); }, 'wide go') : ''}`);
-}
-
 // ---------- Erkunden: Angeln und wilde Monster ----------
 function startExplore(region) { close(); scene.explore(region); setMode('explore'); banner(`${R.REGIONS[region].name} erkunden`); }
 let fishing = null;
@@ -550,7 +591,7 @@ function step(dt, now) {
 function chooseStarter() {
   open(() => `<h2 class="gold">Wähle dein Monster</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Monsterstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}`, true);
 }
-scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: viewBox, walk, meet, fish, workbench, furniture, leave, houseBar });
+scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar });
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);
   save();

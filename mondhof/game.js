@@ -12,6 +12,7 @@ import * as Ar from './areas.js';
 import * as WL from './wildlands.js';
 import * as XT from './extras.js';
 import { initExtras } from './extras-ui.js';
+import { initAdventure } from './adventure.js';
 import { cells, drawPath, walkAround } from './paths.js';
 import { initTown } from './town-ui.js';
 import { encode, decode } from './backup.js';
@@ -412,7 +413,7 @@ const furnPic = (k, max = 40) => {
 function legendAppears(id) { sound('boom', .6); banner(`★ ${M.SPECIES[id].names[0]} ist erschienen!`); }
 function goHome() { close(); town.exit(); scene.enter(); setMode('house'); hud(); }
 function leave() { scene.leave(); town.exit(); setMode('farm'); Object.assign(hero, { x: 44, y: 92, to: null, then: null, face: 0 }); hud(); }
-function setMode(m) { document.body.dataset.mode = m; if (m === 'house') houseBar(); if (m === 'explore') exploreBar(); }
+function setMode(m) { document.body.dataset.mode = m; if (m === 'house') houseBar(); if (m === 'explore' && !scene.exploring?.custom) exploreBar(); }
 let houseTab = 'moebel';
 function houseBar() {
   const b = W.bonus(S), edit = scene.editing;
@@ -453,6 +454,8 @@ function exploreBar() {
 $('modebar').addEventListener('click', e => {
   const q = s => e.target.closest(s), m = q('[data-mode]')?.dataset.mode, add = q('[data-add]')?.dataset.add, st = q('[data-style]')?.dataset.style, tab = q('[data-tab]')?.dataset.tab;
   if (m === 'map') return mapSheet();
+  if (m === 'dmap') return adv.roomMap();
+  if (m === 'rshop') return scene.exploring.shop();
   if (m === 'mount') return mountSheet();
   if (add) {
     if (!S.furn[add] && !W.craftFurn(S, add)) return toast(`Dafür fehlt dir: ${Object.entries(W.FURN[add].cost).filter(([k, v]) => W.have(S, k) < v).map(([k, v]) => `${v - W.have(S, k)} ${resName(k)}`).join(', ')}`);
@@ -494,10 +497,10 @@ function workbench() {
 }
 // ---------- Erkunden: Angeln und wilde Monster ----------
 function startExplore(region, area = null) { close(); scene.explore(region, area); setMode('explore'); banner(area ? Ar.AREAS[area].name : `${R.REGIONS[region].name} erkunden`); }
-function startRoam() { close(); scene.roam(); setMode('explore'); gotKey = ''; banner('Die Wildlande'); }
+function startRoam() { close(); scene.roam(); setMode('explore'); gotKey = ''; const ev = scene.exploring.event; banner(`${ev.name}!`); setTimeout(() => toast(`${ev.name} in ${ev.zone.name}. Schau auf die Karte.`), 900); }
 function mapSheet() {
   const E = scene.exploring;
-  open(() => `<h2>Karte der Wildlande</h2><p>Unten ist es leicht, oben gefährlich.</p><div class="map">${WL.ZONES.map(z => { const ok = WL.zoneOpen(S, z), seen = S.seen_zones?.[z.key]; return `<div class="${E?.zone === z ? 'here' : seen ? 'seen' : ok ? '' : 'locked'}">${ok ? (seen ? z.name : '???') : '🔒'}</div>`; }).join('')}</div><p class="hint">Entdeckt: ${Object.keys(S.seen_zones || {}).length} / ${WL.ZONES.length}</p>`);
+  open(() => `<h2>Karte der Wildlande</h2><p>Unten ist es leicht, oben gefährlich.${E?.event ? ` ⭐ ${E.event.name}` : ''}</p><div class="map">${WL.ZONES.map(z => { const ok = WL.zoneOpen(S, z), seen = S.seen_zones?.[z.key], star = E?.event?.zone === z ? '⭐ ' : ''; return `<div class="${E?.zone === z ? 'here' : seen ? 'seen' : ok ? '' : 'locked'}">${star}${ok ? (seen ? z.name : '???') : '🔒'}</div>`; }).join('')}</div><p class="hint">Entdeckt: ${Object.keys(S.seen_zones || {}).length} / ${WL.ZONES.length}</p>`);
 }
 function mountSheet() {
   const own = WL.mounts(S);
@@ -529,6 +532,8 @@ function meet(w, E) {
   openBattle({ S, B: battle, sound, pic, badge, cropPic, onEnd: () => endWild(w) });
 }
 function endWild(w) {
+  const giant = w.giant && scene.exploring?.world && (battle.over === 'won' || battle.over === 'caught');
+  if (giant) setTimeout(() => { const it = XT.drop(S, 4, .3); S.ore = (S.ore || 0) + 8; save(); toast(`Riese bezwungen: +8 Sternerz, ${XT.RARITY[it.rar].name}: ${it.name}`); }, 1500);
   const res = W.finishWild(S, battle), name = M.SPECIES[res.id].names[M.stage(res.lvl)]; battle = null;
   if (res.over === 'won' || res.over === 'caught') scene.removeWild(w);
   else Object.assign(hero, { y: hero.y + 26, to: null, then: null });
@@ -581,6 +586,22 @@ function restoreSheet(back, locked = false) {
 }
 const restoreLink = back => btn('Ich habe schon einen Spielstand-Code', () => restoreSheet(back, true), 'link');
 
+// Das Tor: vier Reiter mit gleich großen Kacheln
+let gateTab = 'jagd';
+function gate() {
+  const icon = (name, x = 0, y = 0, w, h) => pic(name, x, y, w, h, 44), part = (sheet, x, y, w = 1, h = 1) => icon(sheet, x * 16, y * 16, w * 16, h * 16), pet = n => icon('m_' + n, 0, 0, 16, 16);
+  const card = (pict, name, info, onClick, off) => `<div class="tile"><i class="icon">${pict}</i><b>${name}</b><small>${info}</small>${btn('Öffnen', onClick, 'buy', off)}</div>`;
+  const pages = {
+    jagd: () => `<p class="hint">${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>` : 'In der Küche kannst du dich stärken'} · Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b></p><div class="grid">${R.REGIONS.map((r, i) => {
+      const ok = R.regionOpen(S, i), n = 'b_' + r.boss, h = img[n].height;
+      return `<div class="tile"><i class="icon">${pic(n, 0, 0, h, h, 50)}</i><b>${ok ? r.name : '🔒 ' + r.name}</b><small>${ok ? `${r.bossName}${S.cleared[i] ? ` · ★${S.cleared[i]}` : ''}` : `Erst ${R.REGIONS[i - 1].bossName} besiegen`}</small>${ok ? btn('Jagd', () => hunt(i), 'go') + btn('Erkunden', () => startExplore(i), 'buy') : ''}</div>`;
+    }).join('')}</div>`,
+    reisen: () => `<div class="grid">${card(part('Nature', 0, 0, 2, 2), 'Wildlande', 'Die große offene Welt', startRoam)}${card(pet('Skull'), 'Dungeon', 'Räume, Rätsel, Beute', () => adv.dungeon())}${card(part('Nature', 14, 0, 2, 2), 'Entdeckungen', '8 besondere Gebiete', areaSheet)}${card(icon('t_scroll'), 'Expeditionsbuch', 'Funde abliefern', bookSheet)}</div>`,
+    hof: () => `<div class="grid">${card(pet('Kuh'), 'Tierhof', 'Füttern und sammeln', () => adv.ranch())}${card(part('Nature', 1, 11), 'Hof schmücken', 'Zäune, Bäume, Statuen', () => ui.decoShop())}${card(pet('FischG'), 'Aquarium', 'Deine Fischsammlung', () => ui.aquarium())}${card(icon('chest', 0, 0, 16, 16), 'Tauschen', 'Geschenke per Code', () => adv.trade())}</div>`,
+    held: () => `<div class="grid">${card(icon('t_sword'), 'Ausrüstung', 'Anlegen und schmieden', () => ui.bag())}${card(icon('t_scroll'), 'Geschichte', `Kapitel ${Math.min(8, (S.story || 0) + 1)}`, () => ui.story())}${card(pet(M.petSprite('biest', 1)), 'Liga', `${S.badges || 0} von 5 Orden`, () => ui.league(), !S.team.length)}${card(icon('t_heart'), 'Erfolge', 'Stufe und Wetter', () => more.awards())}</div>`,
+  };
+  return `<h2>Wohin?</h2><div class="tabs">${[['jagd', 'Jagd'], ['reisen', 'Reisen'], ['hof', 'Hof'], ['held', 'Held']].map(([k, n]) => btn(n, () => { gateTab = k; refresh(); }, gateTab === k ? 'on' : '')).join('')}</div>${pages[gateTab]()}`;
+}
 const SHEETS = {
 
   hoehle: () => more.cave(),
@@ -616,7 +637,7 @@ const SHEETS = {
   bett: () => goHome(),
   info: () => open(() => `<h2>Dein Haus</h2><p>Tag ${S.day} · ${S.stats.kills} Gegner besiegt · ${S.stats.bosses} Bosse</p>
     <h3>Vorräte</h3>${Object.entries(R.CROPS).map(([k, c]) => row(cropPic(k, 30), c.name, `Saat: ${S.seeds[k]}`, `<em>${S.crops[k]}</em>`)).join('')}
-    ${btn('🎒 Ausrüstung', () => ui.bag(), 'wide')}${btn('🐟 Aquarium', () => ui.aquarium(), 'wide')}${btn('🌷 Hof schmücken', () => ui.decoShop(), 'wide')}${btn(muted ? '🔇 Ton ist aus' : '🔊 Ton ist an', () => { muted = !muted; localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); tune(musicName); refresh(); }, 'wide')}`),
+    ${btn(muted ? '🔇 Ton ist aus' : '🔊 Ton ist an', () => { muted = !muted; localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); tune(musicName); refresh(); }, 'wide')}`),
   kueche: () => open(() => {
     const dish = (icon, name, info, cost, label, off, fn) => tile_(icon, name, info, null, `<span class="cost">${costs(cost)}</span>` + btn(label, fn, 'buy', off));
     const meals = Object.entries(R.MEALS).map(([k, m]) => ({ ...dish(pic(m.icon, 0, 0, 16, 16, 40), m.name, m.info, m.cost, 'Kochen', !!S.meal || !R.can(S, m.cost), () => { const ok = R.cook(S, k); done(ok); if (ok) earn('koch', worth(m.cost)); }), can: !S.meal && R.can(S, m.cost) }));
@@ -629,10 +650,7 @@ const SHEETS = {
     return `<div class="tile ${S.weapon === k ? 'can' : ''}"><i class="icon">${wpic(k)}</i><b>${w.name}${l ? ` <u>${l}</u>` : ''}</b><small>${w.info}${l ? ' · +12 % je Stufe' : ''}</small>${l && S.weapon !== k ? btn('Als Startwaffe', () => { S.weapon = k; done(true); }, 'link') : ''}${btn(`${l ? 'Stärken' : 'Freischalten'} ${c} ${coin()}`, () => done(R.buyWeapon(S, k)), 'buy', S.gold < c)}</div>`;
   }).join('')}</div>`),
   laden: () => open(() => `<h2>Samenhändler</h2>${btn('🌷 Hof schmücken', () => ui.decoShop(), 'wide violet')}<p>„Frisch gesammelt!“ Die gewählte Saat wird als nächstes gesät.</p>${row('<span class="orb">◆</span>', 'Fangsteine ×5', `du hast ${S.stones}`, btn(`Kaufen<br>40 ${coin()}`, () => { const ok = S.gold >= 40; if (ok) { S.gold -= 40; S.stones += 5; } done(ok); }, 'buy', S.gold < 40))}${Object.entries(R.CROPS).map(([k, c]) => { const ok = R.seedOpen(S, k); return `<div class="row ${S.seed === k ? 'on' : ''}">${cropPic(k, 30)}<div><b>${ok ? c.name : '🔒 ' + c.name}</b><small>${ok ? `reift nach ${c.days} Jagd${c.days > 1 ? 'en' : ''} · du hast ${S.seeds[k]}` : `Besiege den Boss im ${R.REGIONS[c.region - 1].name}`}</small>${ok && S.seed !== k ? btn('Diese säen', () => { S.seed = k; done(true); }, 'link') : ''}</div>${btn(`Kaufen<br>${c.price} ${coin()}`, () => done(R.buySeed(S, k)), 'buy', !ok || S.gold < c.price)}</div>`; }).join('')}`),
-  tor: () => open(() => `<h2>Tor zur Wildnis</h2><p>${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>.` : 'Tipp: In der Küche kannst du dich vorher stärken.'} Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b>.</p><div class="pair">${btn('📜 Geschichte', () => ui.story(), 'buy')}${btn('🎒 Ausrüstung', () => ui.bag(), 'buy')}${btn('🌍 Wildlande – die große Welt', startRoam, 'violet')}${btn('🧭 Entdeckungen', areaSheet, 'buy go')}${btn('📖 Expeditionsbuch', bookSheet, 'buy')}</div>${R.REGIONS.map((r, i) => {
-    const ok = R.regionOpen(S, i), n = 'b_' + r.boss, s = img[n].height;
-    return row(pic(n, 0, 0, s, s, 52), `${ok ? '' : '🔒 '}${r.name}${S.cleared[i] ? ` <u>★${S.cleared[i]}</u>` : ''}`, ok ? `Boss: ${r.bossName}${S.cleared[i] ? ' · jetzt stärker, mehr Gold' : ''}` : `Besiege zuerst ${R.REGIONS[i - 1].bossName}`, `<span class="pair">${btn('Jagd', () => hunt(i), 'buy go', !ok)}${btn('Erkunden', () => startExplore(i), 'buy', !ok)}</span>`);
-  }).join('')}`),
+  tor: () => open(gate),
 };
 
 function levelSheet() {
@@ -720,7 +738,7 @@ function frame(t) {
 }
 function step(dt, now) {
   if (fishing) { const n = $('needle'); fishing.t += dt; if (n) n.style.left = Math.abs((fishing.t * fishing.speed) % 2 - 1) * 100 + '%'; }
-  if (scene.exploring && !H) { const k = JSON.stringify(scene.exploring.got) + S.tool + (scene.exploring.zone?.key || ''); if (k !== gotKey) { gotKey = k; exploreBar(); } }
+  if (scene.exploring && !scene.exploring.custom && !H) { const k = JSON.stringify(scene.exploring.got) + S.tool + (scene.exploring.zone?.key || ''); if (k !== gotKey) { gotKey = k; exploreBar(); } }
   if (H) {
     if (!paused) {
       let dx = 0, dy = 0;
@@ -764,4 +782,5 @@ load().then(() => {
 navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (!localStorage.getItem(KEY + '-offline')) { localStorage.setItem(KEY + '-offline', '1'); toast('✓ Gespeichert: Mondhof läuft jetzt auch ohne Internet.'); } }).catch(() => {});
 const ui = initExtras({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, coin, $, g, img, sprite, shadow, W, M, R, XT, X, roadFree: (x, y) => !solids().some(([a, b, c, d]) => x > a - 8 && x < c + 8 && y > b && y < d + 8) && !(x > 68 && x < 124) && !(x > 24 && x < 176 && y > 164 && y < 262) && y > 34 && y < FH - 40 && x > 10 && x < FW - 10,
   fight: (foe, id) => { battle = W.startMatch(S, foe, id); close(); fightSheet(); } });
-window.game = { ui, XT, WL, startRoam, mapSheet, mountSheet, Ar, areaSheet, bookSheet, T, town, X, more, leave, W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };
+const adv = initAdventure({ S, g, img, sprite, shadow, text, drawHero, hero, view: { room: viewRoom }, walk, meet, toast, banner, sound, save, hud, open, close, btn, row, refresh, coin, mpic, setMode, scene: () => scene });
+window.game = { adv, ui, XT, WL, startRoam, mapSheet, mountSheet, Ar, areaSheet, bookSheet, T, town, X, more, leave, W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };

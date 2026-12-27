@@ -29,8 +29,13 @@ export function initScenes(x) {
       for (let i = 0; i < 5; i++) { const p = spot(14); if (p) wild.push({ ...WL.creature(z), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
       places.push(...P.makePlaces(spot, z.base, z.A?.find.id).filter(q => q.k !== 'schatz' || rnd() < .5));
     }
+    // Ein Ereignis pro Ausflug: Meteorschauer oder ein Riesen-Mondling
+    const zones = WL.ZONES.filter(z => WL.zoneOpen(S, z)), z = zones[rnd() * zones.length | 0], type = rnd() < .5 ? 'meteor' : 'riese';
+    const at = () => ({ x: z.x + 50 + rnd() * (WL.ZONE - 100), y: z.y + 60 + rnd() * (WL.ZONE - 110) });
+    if (type === 'meteor') for (let i = 0; i < 6; i++) places.push({ k: 'meteor', ...at(), done: false });
+    else { const p = at(); wild.push({ ...WL.creature(z), x: p.x, y: p.y, hx: p.x, hy: p.y, t: 0, giant: true }); }
     const s = WL.START;
-    E = { world: true, region: 0, area: null, A: null, zone: s, places, nodes, wild, deco, ponds, pond: ponds[s.i], work: null, got: {} };
+    E = { world: true, event: { type, zone: z, name: type === 'meteor' ? 'Meteorschauer' : 'Riesen-Mondling' }, region: 0, area: null, A: null, zone: s, places, nodes, wild, deco, ponds, pond: ponds[s.i], work: null, got: {} };
     Object.assign(hero, { x: s.x + WL.ZONE / 2, y: s.y + WL.ZONE - 60, to: null, then: null, face: 1 });
     S.seen_zones ||= {}; S.seen_zones[s.key] = 1;
   }
@@ -87,7 +92,7 @@ export function initScenes(x) {
   function tapExplore(px, py) {
     E.work = null;
     if (!free(px, py)) return toast(`${WL.zoneAt(px, py).name} ist noch versperrt.`);
-    const w = E.wild.find(w => Math.hypot(px - w.x, py - w.y) < (M.SPECIES[w.id].legend ? 28 : 16));
+    const w = E.wild.find(w => Math.hypot(px - w.x, py - w.y) < (M.SPECIES[w.id].legend || w.giant ? 28 : 16));
     if (w) return x.walk(w.x - 18, w.y + 2, () => x.meet(w, E));
     const n = E.nodes.find(n => n.kind === 'node' && n.w === 2 ? px > n.x - 18 && px < n.x + 18 && py > n.y - 26 && py < n.y + 10 : Math.hypot(px - n.x, py - n.y) < 14);
     if (n) return x.walk(n.x + (hero.x < n.x ? -14 : 14), n.y + 2, () => { hero.face = hero.x < n.x ? 3 : 2; n.kind === 'chest' ? openChest(n) : use(n); });
@@ -133,7 +138,7 @@ export function initScenes(x) {
       if ((now * 1.5 + n.x | 0) % 4 === 0) text('✦', n.x + 6, n.y - 8, '#fff6a0', 6);
     }]);
     for (const w of E.wild) if (near(w)) { w.t += dt; const ox = w.x; w.x = w.hx + Math.sin(w.t * .5) * 22; w.y = w.hy + Math.cos(w.t * .37) * 14; const dir = w.x < ox ? 2 : 3;
-      const big = !!M.SPECIES[w.id].legend; list.push([w.y + 7, () => { if (big) { g.fillStyle = `rgba(255,220,90,${.28 + Math.sin(now * 4) * .1})`; g.beginPath(); g.arc(w.x, w.y, 24 + Math.sin(now * 4) * 2, 0, 7); g.fill(); } shadow(w.x, w.y + (big ? 16 : 6), big ? 13 : 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, big ? 1 : 1.2); text((big ? '★ ' : '') + M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - (big ? 22 : 11), big || w.shiny ? '#ffe27a' : '#fff', big ? 8 : 6); }]); }
+      const big = !!M.SPECIES[w.id].legend || !!w.giant; list.push([w.y + 7, () => { if (big) { g.fillStyle = `rgba(255,220,90,${.28 + Math.sin(now * 4) * .1})`; g.beginPath(); g.arc(w.x, w.y, 24 + Math.sin(now * 4) * 2, 0, 7); g.fill(); } shadow(w.x, w.y + (big ? 16 : 6), big ? 13 : 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, w.giant ? 2.4 : big ? 1 : 1.2); text((big ? '★ ' : '') + M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - (big ? 22 : 11), big || w.shiny ? '#ffe27a' : '#fff', big ? 8 : 6); }]); }
     list.push([hero.y + 8, () => { const ride = S.riding && S.pets[S.riding], moving = !!hero.to || E.moving; if (ride) { shadow(hero.x, hero.y + 8, 10); const fr = moving ? (hero.t * 10 | 0) % 4 : 0, side = { Ross: img.h_Ross, Rappe: img.h_Rappe }[M.petSprite(S.riding, S.pets[S.riding].lvl)];
         if (side) { const w = side.width / 2, flip = hero.face === 3; g.save(); g.translate(Math.round(hero.x), Math.round(hero.y + 4)); if (flip) g.scale(-1, 1); g.drawImage(side, (fr % 2) * w, 0, w, 16, -w * .75, -12, w * 1.5, 24); g.restore(); } else sprite('m_' + M.petSprite(S.riding, S.pets[S.riding].lvl), hero.face * 16, fr * 16, 16, 16, hero.x, hero.y + 3, 1.6); } drawHero(hero.x, hero.y - (ride ? 7 : 0), hero.face, !ride && moving, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
@@ -218,14 +223,16 @@ export function initScenes(x) {
   function stash() { if (sel < 0) return; W.pickUp(S, sel); sel = -1; held = null; sound('click'); save(); x.houseBar(); }
 
   return {
+    custom: e => { E = e; house = false; },
     explore, roam, enter, leave: () => { E = null; house = false; edit = false; sel = -1; held = null; },
     get exploring() { return E; }, get inHouse() { return house; },
     get editing() { return house && edit; }, set editing(v) { edit = v; sel = -1; held = null; if (v) hero.to = hero.then = null; },
     get selected() { return sel >= 0 ? S.room.items[sel] : null; }, grab, dragTo, drop, add, stash,
-    tap: (px, py) => E ? tapExplore(px, py) : tapHouse(px, py),
-    draw: (dt, now) => E ? drawExplore(dt, now) : drawHouse(dt, now),
+    tap: (px, py) => E?.custom ? E.tap(px, py) : E ? tapExplore(px, py) : tapHouse(px, py),
+    draw: (dt, now) => E?.custom ? E.draw(dt, now) : E ? drawExplore(dt, now) : drawHouse(dt, now),
     // Laufen mit dem Finger: bricht Ziel und Arbeit ab, der Teich und der Rand halten dich auf
     steer(dx, dy, dt) {
+      if (E?.custom) return E.steer(dx, dy, dt);
       const m = Math.hypot(dx, dy); if (!E || m < .15) return false;
       const k = Math.min(1, m) / m, v = 90 * (1 + W.bonus(S).speed) * (S.riding && S.pets[S.riding] ? 1.8 : 1) * dt;
       E.work = null; hero.to = hero.then = null; hero.t += dt; const bx = hero.x, by = hero.y;

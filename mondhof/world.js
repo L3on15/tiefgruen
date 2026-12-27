@@ -224,7 +224,7 @@ const WILD_LVL = [1, 5, 10, 15, 21, 27, 33];
 export const LURE = { sonne: .1, mohn: .15, mond: .2, kristall: .35 };
 export function startWild(S, w, region, rnd = Math.random) {
   const boss = !!M.SPECIES[w.id].legend, lvl = boss ? 7 * (region + 1) : WILD_LVL[region] + (M.SPECIES[w.id].area && !boss ? 2 : 0) + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });
-  if (boss) { f.max = f.hp = Math.round(f.max * 2.4); f.atk = Math.round(f.atk * 1); }
+  if (boss || w.giant) { f.max = f.hp = Math.round(f.max * 2.4); f.atk = Math.round(f.atk * 1); }
   return field({ wild: { kompass: !!S.upgrades?.kompass, rare: M.SPECIES[w.id].rare, lure: 0, legend: boss ? w.id : null, sealed: boss && !!S.seals[w.id] }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null }, rnd);
 }
 export const chance = B => B.wild.legend ? B.wild.sealed ? Math.min(.85, .08 + (1 - B.foes[0].hp / B.foes[0].max) * .5 + B.wild.lure) : 0 : Math.min(.95, M.catchChance(B.foes[0], B.wild.rare) + B.wild.lure + (B.wild.kompass ? .15 : 0));

@@ -3,6 +3,13 @@ export const RARITY = [{ name: 'Gewöhnlich', color: '#8a7a66', mult: 1 }, { nam
 export const SLOTS = { waffe: { name: 'Waffe', pic: 't_sword', stat: 'dmg', names: ['Dolch', 'Klinge', 'Speer', 'Großschwert'] }, ruestung: { name: 'Rüstung', pic: 't_heart', stat: 'hp', names: ['Wams', 'Harnisch', 'Mantel', 'Panzer'] }, amulett: { name: 'Glücksbringer', pic: 't_scroll', stat: 'gold', names: ['Ring', 'Talisman', 'Siegel', 'Rune'] } };
 export const STATS = { dmg: ['% Schaden', 4], hp: [' Leben', 12], gold: ['% Gold', 4], speed: ['% Tempo', 2] };
 export const BAG = 30;
+export const ORE = [1, 2, 4, 8, 16];
+export const forgeCost = it => ({ ore: 2 + 2 * (it.up || 0), gold: 50 * ((it.up || 0) + 1) });
+export function forge(S, id) {
+  const it = S.loot.find(x => x.id === id), c = it && forgeCost(it); if (!it || (it.up || 0) >= 10 || (S.ore || 0) < c.ore || S.gold < c.gold) return false;
+  S.ore -= c.ore; S.gold -= c.gold; it.up = (it.up || 0) + 1; for (const k in it.v) it.v[k] = Math.ceil(it.v[k] * 1.1); return true;
+}
+export function smelt(S, id) { const i = S.loot.findIndex(x => x.id === id), it = S.loot[i]; if (!it || S.worn[it.slot] === id) return 0; S.loot.splice(i, 1); const n = ORE[it.rar] + (it.up || 0); S.ore = (S.ore || 0) + n; return n; }
 export function makeItem(power, luck = 0, rnd = Math.random) {
   const slot = Object.keys(SLOTS)[rnd() * 3 | 0], x = rnd() - luck - power * .008;
   const rar = x < .02 ? 4 : x < .09 ? 3 : x < .24 ? 2 : x < .55 ? 1 : 0, R = RARITY[rar], D = SLOTS[slot];

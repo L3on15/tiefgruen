@@ -15,6 +15,7 @@ export function makePlaces(spot, region, areaFind, rnd = Math.random) {
 export const NAMES = { ruine: 'Ruine', hoehle: 'Höhle', schrein: 'Schrein', wanderer: 'Wanderer', schatz: 'Schatz' };
 export function draw(c, p, hero, now) {
   const { g, img, sprite, shadow, text } = c;
+  if (p.k === 'meteor') { if (p.done) return; shadow(p.x, p.y + 5, 9); g.fillStyle = '#3a2a4a'; g.fillRect(p.x - 7, p.y - 6, 14, 11); g.fillStyle = '#c060ff'; g.fillRect(p.x - 4, p.y - 4, 5, 4); g.fillStyle = '#ffd86a'; g.fillRect(p.x + 2, p.y, 3, 3); if ((now * 4 + p.x | 0) % 3 === 0) text('✦', p.x + 6, p.y - 8, '#fff6a0', 8); return text('Meteor', p.x, p.y - 12, '#e0b8ff', 6); }
   if (p.k === 'ruine') { const [sx, w] = p.v ? [11, 3] : [0, 4]; g.globalAlpha = p.done ? .6 : 1; g.drawImage(img.Ruins, sx * 16, 0, w * 16, 48, p.x - w * 8, p.y - 34, w * 16, 48); g.globalAlpha = 1; }
   else if (p.k === 'hoehle') { g.drawImage(img.Nature, 17 * 16, 14 * 16, 64, 48, p.x - 32, p.y - 34, 64, 48); g.fillStyle = '#141b1b'; for (const [w, y] of [[10, 24], [16, 27], [20, 31], [22, 36]]) g.fillRect(p.x - 2 - w / 2, p.y - 34 + y, w, 46 - y); }
   else if (p.k === 'schrein') { g.drawImage(img.House, 3 * 16, 15 * 16, 32, 32, p.x - 16, p.y - 22, 32, 32); if (!p.done && (now * 3 | 0) % 2) { g.fillStyle = '#bfe8ff'; g.fillRect(p.x - 1, p.y - 30, 2, 2); } }
@@ -33,6 +34,7 @@ export function use(S, p, region, rnd = Math.random) {
   if (p.done) return null;
   const mats = Object.keys(W.MATS).filter(k => W.MATS[k].region === region && !W.MATS[k].fish), some = () => mats[rnd() * mats.length | 0];
   if (p.k === 'hoehle') return { cave: true };
+  if (p.k === 'meteor') { p.done = true; const n = 2 + (rnd() * 3 | 0); S.ore = (S.ore || 0) + n; const gold = 40 + 20 * region; S.gold += gold; return { text: `Meteor: +${n} Sternerz, +${gold} Gold` }; }
   if (p.k === 'wanderer') {
     if (S.mats[p.want] < p.n) return { text: `${p.who[1]}: „Bring mir ${p.n}× ${W.MATS[p.want].name}.“ Du hast ${S.mats[p.want]}.` };
     const gold = 60 + 45 * region + 12 * p.n; S.mats[p.want] -= p.n; S.gold += gold; S.stones += 2; p.done = true;

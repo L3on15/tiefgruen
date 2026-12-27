@@ -1,6 +1,7 @@
 // Besondere Orte auf den Erkundungskarten: Ruinen, Höhlen, Wanderer, Schreine und vergrabene Schätze
 import * as W from './world.js';
 import { MEALS } from './rules.js';
+import * as XT from './extras.js';
 
 const PEOPLE = [['n_OldMan', 'Wanderer Bo'], ['n_OldWoman', 'Sammlerin Ute'], ['n_Hunter', 'Spurenleser Kai'], ['n_Villager', 'Händlerin Pia']];
 export function makePlaces(spot, region, areaFind, rnd = Math.random) {
@@ -41,7 +42,8 @@ export function use(S, p, region, rnd = Math.random) {
   if (p.k === 'schrein') { const keys = Object.keys(MEALS), k = keys[rnd() * keys.length | 0]; S.meal = k; return count(S, { text: `Der Schrein stärkt dich für die nächste Jagd: ${MEALS[k].name}` }); }
   if (p.k === 'ruine') {
     const m = some(), n = 4 + (rnd() * 4 | 0), gold = 30 + 25 * region; S.mats[m] += n; S.gold += gold;
-    return count(S, { text: `In der Ruine: ${n}× ${W.MATS[m].name}, ${gold} Gold`, ambush: rnd() < .35 });
+    const it = rnd() < .3 ? XT.drop(S, region, 0, rnd) : null;
+    return count(S, { text: `In der Ruine: ${n}× ${W.MATS[m].name}, ${gold} Gold${it ? ` und ${XT.RARITY[it.rar].name}: ${it.name}` : ''}`, ambush: rnd() < .35 });
   }
   const gold = 50 + 40 * region; S.gold += gold;
   if (rnd() < .12) { S.crystals = (S.crystals || 0) + 1; return count(S, { text: `Vergraben: ${gold} Gold und ein Meisterkristall!` }); }

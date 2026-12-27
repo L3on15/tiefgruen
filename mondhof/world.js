@@ -1,5 +1,6 @@
 // Materialien, Werkbank, Möbel, Aufträge und Arena (reine Regeln)
 import { AREAS, stages } from './areas.js';
+import * as XT from './extras.js';
 import * as M from './pets.js';
 import * as T from './town.js';
 import { CROPS } from './rules.js';
@@ -29,6 +30,7 @@ export const NODES = [
 
 export function migrate(S) {
   while (S.cleared.length < 7) S.cleared.push(0);
+  XT.setup(S);
   S.mats ||= {}; for (const k of Object.keys(MATS)) S.mats[k] ||= 0;
   S.tool ||= 1; S.gear ||= {}; S.furn ||= {}; S.room ||= { size: 0, items: [] }; S.orders ||= []; S.arena ||= 0;
   S.seals ||= {}; S.pity ||= {};
@@ -172,7 +174,12 @@ function clearDoor(S) {
   for (const it of old) { const n = snap(S, it.k, it.x, it.y); if (n.x === it.x && n.y === it.y && fits(S, n)) keep.push(it); else S.furn[it.k] = (S.furn[it.k] || 0) + 1; }
 }
 export const comfort = S => S.room.items.reduce((a, i) => a + FURN[i.k].comfort, 0);
-export const bonus = S => ({ hp: 4 * stages(S) + Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0) + T.levelBonus(S).hp, dmg: .08 * (S.gear.amulett || 0) + (S.village?.schmied ? .1 : 0) + T.levelBonus(S).dmg + .1 * T.extra(S, 'jaeger') + (S.upgrades?.runenklinge ? .2 : 0), speed: .06 * (S.gear.schuhe || 0), gold: T.HUNT_GOLD * T.extra(S, 'jaeger') + Math.floor(comfort(S) / 5) * .03 });
+const base_ = S => ({ hp: 4 * stages(S) + Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0) + T.levelBonus(S).hp, dmg: .08 * (S.gear.amulett || 0) + (S.village?.schmied ? .1 : 0) + T.levelBonus(S).dmg + .1 * T.extra(S, 'jaeger') + (S.upgrades?.runenklinge ? .2 : 0), speed: .06 * (S.gear.schuhe || 0), gold: T.HUNT_GOLD * T.extra(S, 'jaeger') + Math.floor(comfort(S) / 5) * .03 });
+export const bonus = S => { const b = base_(S), t = XT.total(S); return { ...b, hp: b.hp + t.hp, dmg: b.dmg + t.dmg / 100, gold: b.gold + t.gold / 100, speed: (b.speed || 0) + t.speed / 100 }; };
+// Feste Gegner (Liga und Mondkönig)
+export function startMatch(S, foe, id, rnd = Math.random) {
+  return field({ floor: 9, match: id, mine: S.team.map(i => fighter(i, S.pets[i])), foes: foe.team.map(([i, lvl]) => fighter(i, { lvl, master: lvl >= 25 })), a: 0, b: 0, heal: 2, events: [], over: null }, rnd);
+}
 
 // ---------- Aufträge ----------
 const WHO = ['Alte Mira', 'Fischer Tom', 'Schmied Borin', 'Kräuterfrau Ida', 'Wirtin Lene', 'Jäger Falk'];

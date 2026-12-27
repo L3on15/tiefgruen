@@ -5,14 +5,16 @@ import * as T from './town.js';
 
 export const TOWN_W = 12 * 16, TOWN_H = 26 * 16;
 export function initTown(c) {
-  const { S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, need, $, g, img, tile, sprite, shadow, text, drawHero, ground, hero, walk, camera, setMode, goFarm, sky } = c;
+  const { S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, need, $, g, img, tile, sprite, shadow, text, drawHero, ground, hero, walk, camera, setMode, goFarm, farmBottom, sky } = c;
   let id = null;
+  // Jeder Ort liegt am Pfad: Häuser links und rechts, oben geht es zurück, unten weiter
   const HOUSES = {
-    silberhafen: [['elder', 'Rathaus', 64, 56, [12, 0, 4, 3]], ['job', 'Arbeitsamt', 8, 150, [16, 0, 3, 3]], ['work', 'Werkplatz', 124, 150, [19, 0, 3, 3]], ['deco', '', 14, 270, [0, 0, 4, 3]], ['deco', '', 116, 280, [29, 0, 4, 3]]],
-    moorbach: [['elder', 'Kräuterhaus', 64, 80, [16, 0, 3, 3]], ['deco', '', 10, 200, [0, 0, 4, 3]], ['deco', '', 122, 240, [29, 0, 4, 3]]],
-    felsenruh: [['elder', 'Schmiede', 66, 80, [19, 0, 3, 3]], ['deco', '', 12, 220, [29, 0, 4, 3]], ['deco', '', 120, 190, [0, 0, 4, 3]]],
-    sternwacht: [['elder', 'Sternwarte', 62, 70, [12, 0, 4, 3]], ['deco', '', 12, 230, [16, 0, 3, 3]], ['deco', '', 124, 220, [19, 0, 3, 3]]],
+    silberhafen: [['elder', 'Rathaus', 10, 70, [12, 0, 4, 3]], ['job', 'Arbeitsamt', 130, 76, [16, 0, 3, 3]], ['work', 'Werkplatz', 130, 192, [19, 0, 3, 3]], ['deco', '', 8, 196, [0, 0, 4, 3]], ['deco', '', 120, 304, [29, 0, 4, 3]]],
+    moorbach: [['elder', 'Kräuterhaus', 20, 80, [16, 0, 3, 3]], ['deco', '', 120, 140, [0, 0, 4, 3]], ['deco', '', 10, 248, [29, 0, 4, 3]]],
+    felsenruh: [['elder', 'Schmiede', 128, 80, [19, 0, 3, 3]], ['deco', '', 10, 140, [29, 0, 4, 3]], ['deco', '', 120, 250, [0, 0, 4, 3]]],
+    sternwacht: [['elder', 'Sternwarte', 10, 70, [12, 0, 4, 3]], ['deco', '', 128, 150, [16, 0, 3, 3]], ['deco', '', 14, 264, [19, 0, 3, 3]]],
   };
+  const ELDER = { silberhafen: [52, 146], moorbach: [46, 154], felsenruh: [144, 154], sternwacht: [52, 146] };
   // Bewohner, die umherlaufen und etwas zu sagen haben
   const PEOPLE = {
     silberhafen: [['n_Villager', 'Die Fischer zahlen gut – wenn man das Netz trifft.'], ['n_OldWoman', 'Ein Beruf ist fürs Leben. Wähl mit Bedacht.']],
@@ -23,36 +25,61 @@ export function initTown(c) {
   const spot = (i, now) => { const a = now * .22 + i * 3; return [i ? 134 + Math.sin(a) * 22 : 54 + Math.sin(a) * 24, i ? 340 : 246, Math.cos(a) > 0 ? 3 : 2]; };
   let last = 0;
   const house = h => ({ kind: h[0], name: h[1], x: h[2], y: h[3], src: h[4], w: h[4][2] * 16, h: h[4][3] * 16 });
-  const bar = () => { const t = T.TOWNS[id]; $('modebar').innerHTML = `<div class="got">${t.name} · tippe auf Häuser und Leute</div><div class="actions"><button data-mode="leave" class="go">Zurück zum Hof</button></div>`; };
+  const bar = () => { const t = T.TOWNS[id]; $('modebar').innerHTML = `<div class="got">${t.name} · folge dem Pfad</div><div class="actions"><button data-mode="leave" class="go">Zurück zum Hof</button></div>`; };
+  const prev = () => T.ORDER[T.ORDER.indexOf(id) - 1], next = () => T.ORDER[T.ORDER.indexOf(id) + 1];
 
-  function enter(town) { close(); id = town; setMode('town'); Object.assign(hero, { x: 96, y: 372, to: null, then: null, face: 1 }); bar(); hud(); banner(T.TOWNS[town].name); }
+  // from: 'north' = du kommst von oben, 'south' = du kommst von unten zurück
+  function enter(town, from = 'north') {
+    close(); id = town; setMode('town');
+    const y = from === 'north' ? 40 : TOWN_H - 56;
+    Object.assign(hero, { x: 96, y, to: null, then: null, face: from === 'north' ? 0 : 1 });
+    walk(96, from === 'north' ? y + 34 : y - 24); bar(); hud(); banner(T.TOWNS[town].name);
+  }
   function exit() { id = null; }
+  function back() { const p = prev(); if (p) enter(p, 'south'); else goFarm(...farmBottom); }
+  function onward() {
+    const n = next(); if (!n) return toast('Hier endet der Pfad.');
+    const why = T.townLocked(S, n); if (why) return toast(`Der Weg nach ${T.TOWNS[n].name} ist versperrt. ${why}`);
+    enter(n, 'north');
+  }
 
   function draw(now) {
     const t = T.TOWNS[id], [cx, cy, K] = camera(TOWN_W, TOWN_H);
     g.setTransform(K, 0, 0, K, -cx * K, -cy * K); g.imageSmoothingEnabled = false;
     ground(cx, cy, t.floor, t.alt);
-    g.fillStyle = '#d9a066aa'; g.fillRect(88, 112, 16, 280); g.fillRect(24, 204, 144, 14);
+    const [ex, ey] = ELDER[id], road = (x, y, w, h) => { g.fillStyle = '#d9a066'; g.fillRect(x, y, w, h); g.fillStyle = '#c98c58'; for (let i = 0; i < w * h / 60; i++) g.fillRect(x + (i * 37 % w), y + (i * 23 % h), 2, 1); };
     let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < 90; i++) { const x = 8 + rnd() * 168, y = 30 + rnd() * 372, d = t.deco[rnd() * t.deco.length | 0]; if (!(x > 74 && x < 104) && !(y > 192 && y < 220)) tile('Nature', d[0], d[1], x, y); }
+    for (let i = 0; i < 90; i++) { const x = 8 + rnd() * 168, y = 30 + rnd() * 372, d = t.deco[rnd() * t.deco.length | 0]; if (!(x > 70 && x < 108) && !HOUSES[id].some(h => x > h[2] - 16 && x < h[2] + h[4][2] * 16 && y > h[3] - 16 && y < h[3] + h[4][3] * 16 + 16)) tile('Nature', d[0], d[1], x, y); }
     if (t.water) { g.fillStyle = '#4a7ac8'; g.beginPath(); g.ellipse(34, 374, 30, 17, 0, 0, 7); g.fill(); g.fillStyle = '#6aa0e8'; g.beginPath(); g.ellipse(34, 372, 24, 12, 0, 0, 7); g.fill(); g.fillStyle = '#ffffff88'; for (let i = 0; i < 4; i++) g.fillRect(18 + i * 9 + Math.sin(now * 2 + i) * 3, 366 + (i % 2) * 9, 5, 1); }
+    // Pfad von oben nach unten, mit Abzweigen zu den Türen
+    road(88, -40, 16, TOWN_H + 80);
+    for (const h of HOUSES[id].map(house)) { const y = h.y + h.h + 2, a = h.x + h.w / 2; road(Math.min(a, 96), y, Math.abs(96 - a) + 8, 9); road(a - 5, h.y + h.h - 4, 10, 8); }
+    road(Math.min(ex, 96), ey - 2, Math.abs(96 - ex) + 8, 9);
+    g.fillStyle = '#c9b18a'; g.beginPath(); g.ellipse(96, 180, 22, 14, 0, 0, 7); g.fill();
+    const blocked = next() && T.townLocked(S, next());
     const things = [];
+    if (blocked) things.push([TOWN_H - 14, () => { g.fillStyle = '#6a4428'; g.fillRect(82, TOWN_H - 30, 28, 3); g.fillRect(82, TOWN_H - 22, 28, 3); for (const x of [82, 94, 107]) g.fillRect(x, TOWN_H - 36, 4, 22); }]);
     last = now;
     PEOPLE[id].forEach(([npc], i) => { const [x, y, dir] = spot(i, now); things.push([y + 8, () => { shadow(x, y + 6, 6); sprite(npc, dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, x, y); }]); });
     for (let y = -10; y < TOWN_H; y += 30) for (const x of [-20, TOWN_W - 12]) things.push([y + 30, () => tile('Nature', id === 'felsenruh' ? 8 : id === 'silberhafen' || id === 'sternwacht' ? 4 : 0, 0, x, y, 2, 2)]);
     for (const h of HOUSES[id].map(house)) things.push([h.y + h.h, () => { g.drawImage(img.House, h.src[0] * 16, h.src[1] * 16, h.w, h.h, h.x, h.y, h.w, h.h); }]);
-    things.push([150, () => { shadow(96, 144, 6); sprite(t.elder, 0, 0, 16, 16, 96, 136); }]);
+    things.push([ey + 8, () => { shadow(ex, ey + 6, 6); sprite(t.elder, 0, 0, 16, 16, ex, ey); }]);
     const p = id === 'silberhafen' && T.partner(S);
-    if (p) things.push([232, () => { shadow(146, 230, 6); sprite('m_' + M.petSprite(p, S.pets[p].lvl), 0, (now * 4 | 0) % 4 * 16, 16, 16, 146, 224); }]);
+    if (p) things.push([262, () => { shadow(120, 260, 6); sprite('m_' + M.petSprite(p, S.pets[p].lvl), 0, (now * 4 | 0) % 4 * 16, 16, 16, 120, 254); }]);
     things.push([hero.y + 8, () => drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t)]);
     things.sort((a, b) => a[0] - b[0]).forEach(x => x[1]());
     for (const h of HOUSES[id].map(house)) if (h.name) text(h.name, h.x + h.w / 2, h.y - 1, '#fff', 7);
-    text(t.who.split(' ').pop(), 96, 124, '#ffe27a', 7);
-    if (T.step(S, id) < 3) text('!', 96, 116 + Math.sin(now * 5) * 1.5, '#ffd23a', 11);
+    text(t.who.split(' ').pop(), ex, ey - 12, '#ffe27a', 7);
+    if (T.step(S, id) < 3) text('!', ex, ey - 20 + Math.sin(now * 5) * 1.5, '#ffd23a', 11);
+    text('↑ ' + (prev() ? T.TOWNS[prev()].name : 'Dein Hof'), 96, 14, '#ffe27a', 8);
+    if (next()) text((blocked ? '⛔ ' : '↓ ') + T.TOWNS[next()].name, 96, TOWN_H - 6, '#ffe27a', 8);
     sky(now);
   }
   function tap(x, y) {
-    const hit = Math.abs(x - 96) < 14 && y > 118 && y < 156 ? { kind: 'elder', at: [96, 164] } : HOUSES[id].map(house).filter(h => h.name).map(h => ({ ...h, at: [h.x + h.w / 2, h.y + h.h + 10] })).find(h => x >= h.x - 4 && x <= h.x + h.w + 4 && y >= h.y - 8 && y <= h.y + h.h + 6);
+    if (y < 34 && Math.abs(x - 96) < 36) return walk(96, 6, back);
+    if (y > TOWN_H - 34 && Math.abs(x - 96) < 36) return walk(96, next() && T.townLocked(S, next()) ? TOWN_H - 42 : TOWN_H - 6, onward);
+    const [ex, ey] = ELDER[id];
+    const hit = Math.abs(x - ex) < 14 && Math.abs(y - ey) < 18 ? { kind: 'elder', at: [ex, ey + 20] } : HOUSES[id].map(house).filter(h => h.name).map(h => ({ ...h, at: [h.x + h.w / 2, h.y + h.h + 10] })).find(h => x >= h.x - 4 && x <= h.x + h.w + 4 && y >= h.y - 8 && y <= h.y + h.h + 6);
     const who = PEOPLE[id].find((_, i) => { const [px, py] = spot(i, last); return Math.hypot(x - px, y - py) < 14; });
     if (who && !hit) { sound('click'); return toast(`„${who[1]}“`); }
     if (hit) return walk(...hit.at, () => { sound('click'); hit.kind === 'elder' ? elder() : hit.kind === 'job' ? jobCentre() : work(); });
@@ -106,10 +133,5 @@ export function initTown(c) {
   }
   function tick(dt) { const pin = game && $('pin'); if (!pin) return; game.t += dt; pin.style.left = Math.abs((game.t * game.speed) % 2 - 1) * 100 + '%'; }
 
-  // ---------- Wegweiser ----------
-  function signpost() {
-    open(() => `<h2>Wegweiser</h2><p>Du bist <b>Level ${T.level(S)}</b> (${T.xp(S) - T.xpFor(T.level(S))} / ${T.xpFor(T.level(S) + 1) - T.xpFor(T.level(S))} Erfahrung).<br>Alles, was du tust, bringt Erfahrung. Jedes Level: +3 Leben und +1 % Schaden.</p>${Object.entries(T.TOWNS).map(([k, t]) => { const why = T.townLocked(S, k);
-      return row(`<span class="orb">${why ? '🔒' : '🏘️'}</span>`, t.name, why || `${T.step(S, k) >= 3 ? '✓ ' : ''}${t.upgrade.name}: ${t.upgrade.info}${k === 'silberhafen' ? '<br>Hier gibt es Berufe.' : ''}`, why ? '' : btn('Hinreisen', () => enter(k), 'go')); }).join('')}`);
-  }
-  return { get id() { return id; }, enter, exit, draw, tap, tick, signpost, work, jobCentre, elder };
+  return { get id() { return id; }, enter, exit, draw, tap, tick, work, jobCentre, elder };
 }

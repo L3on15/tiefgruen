@@ -55,6 +55,7 @@ export const TOWNS = {
     upgrade: { id: 'kompass', name: 'Sternenkompass', info: 'Legenden doppelt so oft, +15 % Fangchance' },
     steps: [['Die Kuppel ist eingestürzt.', { stein: 80, silber: 25 }], ['Die Linse muss geschliffen werden.', { eis: 40, mond: 15 }], ['Nur Sternenglut weckt den Kompass.', { obsidian: 30, glut: 20, kristall: 8 }]] },
 };
+export const ORDER = ['silberhafen', 'moorbach', 'felsenruh', 'sternwacht'];
 export const townLocked = (S, id) => { const t = TOWNS[id]; return t.boss && !S.cleared[t.boss - 1] ? `Besiege zuerst den Boss in Welt ${t.boss}.` : level(S) < t.level ? `Ab Level ${t.level} (du bist ${level(S)}).` : ''; };
 export const step = (S, id) => S.chains[id] || 0;
 const stock = (S, k) => k === 'gold' ? S.gold : k in (S.mats || {}) ? S.mats[k] : S.crops[k] || 0;

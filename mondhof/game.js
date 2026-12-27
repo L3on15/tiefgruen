@@ -74,7 +74,7 @@ const shadow = (x, y, r) => { g.fillStyle = '#0003'; g.beginPath(); g.ellipse(x,
 const text = (s, x, y, c = '#fff', size = 7) => { g.font = `700 ${size}px N, system-ui`; g.textAlign = 'center'; g.lineWidth = 2; g.strokeStyle = '#1a1018'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
 
 // ---------- Der Hof ----------
-const FW = 12 * 16, FH = 37 * 16;
+const FW = 12 * 16, FH = 44 * 16;
 const PLOT = i => ({ x: 48 + (i % 4) * 26, y: 168 + (i / 4 | 0) * 24 });
 const PLACES = [
   { id: 'bett', name: 'Dein Haus', x: 12, y: 34, w: 64, h: 48, sheet: ['House', 0, 0, 4, 3], at: [44, 90] },
@@ -85,8 +85,6 @@ const PLACES = [
   { id: 'arena', name: 'Arena', x: 64, y: 332, w: 64, h: 48, sheet: ['House', 12, 0, 4, 3], at: [96, 388] },
   { id: 'brett', name: 'Aufträge', x: 82, y: 278, w: 28, h: 26, at: [96, 312] },
   { id: 'hoehle', name: 'Höhle', x: 14, y: 408, w: 48, h: 48, at: [38, 462] },
-  { id: 'dorf', name: 'Dorf', x: 110, y: 416, w: 28, h: 26, at: [124, 450] },
-  { id: 'reise', name: 'Wegweiser', x: 156, y: 414, w: 28, h: 26, at: [156, 450] },
   { id: 'laden', name: 'Samenhändler', x: 140, y: 272, w: 16, h: 24, at: [132, 292] },
 ];
 const hero = { x: 96, y: 132, face: 0, t: 0, to: null, then: null };
@@ -96,6 +94,7 @@ const floats = [];
 const float = (s, x, y, c) => floats.push({ s, x, y, c, t: 0 });
 const DECOR = (() => { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647, out = [];
   for (let x = -96; x < FW + 96; x += 26) { out.push([(r() * 2 | 0) * 2, 0, x + r() * 8, -22 + r() * 8]); out.push([(r() * 2 | 0) * 2, 0, x + r() * 8, FH - 22 + r() * 8]); }
+  for (let i = out.length - 1; i >= 0; i--) if (out[i][3] > FH - 40 && out[i][2] > 56 && out[i][2] < 108) out.splice(i, 1);
   for (let y = 0; y < FH - 20; y += 24) { out.push([(r() * 2 | 0) * 2, 0, -26 + r() * 6, y]); out.push([(r() * 2 | 0) * 2, 0, FW - 6 + r() * 6, y]); if (r() < .7) { out.push([0, 0, -54, y + 10]); out.push([2, 0, FW + 24, y + 6]); } }
   return out.sort((a, b) => a[3] - b[3]); })();
 const TUFTS = (() => { let s = 99; const r = () => (s = s * 16807 % 2147483647) / 2147483647; return Array.from({ length: 70 }, () => [[[0, 10], [1, 10], [3, 10], [0, 11], [1, 11], [2, 12]][r() * 5 | 0], r() * FW, 20 + r() * (FH - 40)]); })();
@@ -128,8 +127,10 @@ function drawFarm(dt, now) {
   ground(cx, cy, [0, 12], [[1, 12], [2, 12], [3, 12]]);
   // Wege
   const path = (x, y, w, h) => { g.fillStyle = '#d9a066'; g.fillRect(x, y, w, h); g.fillStyle = '#c98c58'; for (let i = 0; i < w * h / 60; i++) g.fillRect(x + (i * 37 % w), y + (i * 23 % h), 2, 1); };
-  path(96, 384, 12, 190); path(30, 462, 150, 10); path(30, 582, 150, 8); path(34, 84, 124, 14); path(88, 84, 16, 76); path(26, 150, 140, 12); path(152, 162, 12, 154); path(40, 312, 124, 12); path(90, 322, 12, 66);
-  for (const [t, x, y] of TUFTS) if (!(x > 30 && x < 170 && y > 80 && y < 590)) tile('Nature', t[0], t[1], x, y);
+  path(90, 384, 14, FH - 384); path(30, 462, 150, 10); path(36, 528, 122, 8); path(34, 594, 126, 8); path(40, 660, 56, 8);
+  // Dorfplatz mit Brunnen
+  g.fillStyle = '#c9b18a'; g.fillRect(74, 556, 46, 34); g.fillStyle = '#b39a74'; for (let i = 0; i < 24; i++) g.fillRect(76 + i * 17 % 42, 558 + i * 11 % 30, 3, 2); path(34, 84, 124, 14); path(88, 84, 16, 76); path(26, 150, 140, 12); path(152, 162, 12, 154); path(40, 312, 124, 12); path(90, 322, 12, 66);
+  for (const [t, x, y] of TUFTS) if (!(x > 30 && x < 170 && y > 80 && y < 690)) tile('Nature', t[0], t[1], x, y);
   // Feld: Zaunpfosten und Beete
   for (let i = 0; i < R.PLOTS; i++) {
     const p = PLOT(i), open = i < S.open, v = S.plots[i];
@@ -147,7 +148,14 @@ function drawFarm(dt, now) {
   // Alles, was Höhe hat, von hinten nach vorne
   const things = [];
   for (const [tx, ty, x, y] of DECOR) things.push([y + 30, () => tile('Nature', tx, ty, x, y, 2, 2)]);
-  for (const h of homes()) things.push([h.y + 44, () => { const [tx, ty, tw, th] = h.house; g.drawImage(img.House, tx * 16, ty * 16, tw * 16, th * 16, h.x, h.y, tw * 14, th * 14); }]);
+  for (const h of homes()) things.push([h.y + 44, () => {
+    const [tx, ty, tw, th] = h.house;
+    if (h.built) return g.drawImage(img.House, tx * 16, ty * 16, tw * 16, th * 16, h.x, h.y, tw * 14, th * 14);
+    g.fillStyle = '#8a9a2e55'; g.fillRect(h.x, h.y + 10, h.w, 32);
+    g.fillStyle = '#6a4428'; for (let i = 0; i <= h.w; i += 10) { g.fillRect(h.x + i - 1, h.y + 6, 3, 9); g.fillRect(h.x + i - 1, h.y + 37, 3, 9); }
+    g.fillRect(h.x, h.y + 9, h.w, 2); g.fillRect(h.x, h.y + 40, h.w, 2); text('+', h.x + h.w / 2, h.y + 30, '#fff', 14);
+  }]);
+  things.push([588, () => { g.fillStyle = '#5a6068'; g.beginPath(); g.ellipse(96, 578, 11, 7, 0, 0, 7); g.fill(); g.fillStyle = '#4a9ad8'; g.beginPath(); g.ellipse(96, 576, 8, 4, 0, 0, 7); g.fill(); g.fillStyle = '#6a4428'; g.fillRect(85, 558, 3, 18); g.fillRect(104, 558, 3, 18); g.fillStyle = '#a83248'; g.fillRect(82, 554, 28, 7); }]);
   for (const p of PLACES) things.push([p.y + p.h, () => { if (p.id === 'hoehle') { tile('Nature', 16, 5, p.x, p.y, 3, 3); g.fillStyle = '#1a1018'; g.beginPath(); g.ellipse(p.x + 24, p.y + 40, 9, 11, 0, Math.PI, 0); g.fill(); g.fillRect(p.x + 15, p.y + 40, 18, 7); } else if (p.id === 'brett' || p.id === 'dorf' || p.id === 'reise') { g.fillStyle = '#3a2218'; g.fillRect(p.x + 3, p.y + 4, 3, 22); g.fillRect(p.x + 22, p.y + 4, 3, 22); g.fillRect(p.x, p.y, 28, 18); g.fillStyle = '#b07848'; g.fillRect(p.x + 1, p.y + 1, 26, 16); g.fillStyle = '#fff3d6'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 3 + i * 8, p.y + 3 + (i % 2) * 2, 6, 9); g.fillStyle = '#c0392b'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 5 + i * 8, p.y + 3 + (i % 2) * 2, 2, 2); } else if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
   S.team.forEach((id, i) => {
     const a = now * .25 + i * 2.1, x = 96 + Math.cos(a) * (46 + i * 14) * (i % 2 ? -1 : 1), y = 130 + Math.sin(a * 1.4) * 22 + i * 6;
@@ -157,6 +165,7 @@ function drawFarm(dt, now) {
   things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   // Tor leuchtet
   g.globalAlpha = .55 + Math.sin(now * 3) * .2; g.fillStyle = '#8a5cff'; g.beginPath(); g.ellipse(144, 66, 9, 13, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+  text(T.townLocked(S, T.ORDER[0]) ? '⛔ Silberhafen' : '↓ Silberhafen', 96, FH - 22, '#ffe27a', 8);
   for (const h of homes()) text(h.name, h.x + h.w / 2, h.y - 1, '#fff', 7);
   for (const p of PLACES) text(p.name, p.x + p.w / 2 + (p.id === 'laden' ? -2 : 0), p.y + (p.id === 'laden' ? -6 : -1), '#fff', 7);
   sky(now);
@@ -183,9 +192,17 @@ function tendPlot(i) {
   if (r.what === 'wait') float('wächst nach der nächsten Jagd', p.x, p.y - 10, '#bfe8ff');
   save(); hud();
 }
-const HOMES = { heiler: [10, 478], haendler: [68, 478], gaertnerin: [126, 478], schmied: [34, 532], forscher: [108, 532] };
-const homes = () => Object.entries(HOMES).filter(([k]) => S.village[k]).map(([k, [x, y]]) => { const f = X.FOLK[k]; return { id: 'folk', k, name: f.name.split(' ')[1], x, y, w: f.house[2] * 14, h: 40, house: f.house, at: [x + f.house[2] * 7, y + 48] }; });
+// Der Dorfplatz: fünf Bauplätze links und rechts vom Pfad
+const HOMES = { heiler: [14, 482], haendler: [128, 482], gaertnerin: [12, 548], schmied: [122, 548], forscher: [14, 614] };
+const homes = () => Object.entries(HOMES).map(([k, [x, y]]) => { const f = X.FOLK[k], built = !!S.village[k], w = f.house[2] * 14; return { id: built ? 'folk' : 'lot', k, built, name: built ? f.name.split(' ')[1] : 'Bauplatz', x, y, w, h: 42, house: f.house, at: [x + w / 2, y + 50] }; });
+// Der Pfad hinaus: nach Silberhafen wandern
+function hike() {
+  const why = T.townLocked(S, T.ORDER[0]);
+  if (why) return toast(`Der Weg nach Silberhafen ist noch versperrt. ${why}`);
+  town.enter(T.ORDER[0], 'north');
+}
 function farmTap(x, y) {
+  if (y > FH - 34 && Math.abs(x - 96) < 34) return walk(96, FH - 6, hike);
   for (let i = 0; i <= Math.min(S.open, R.PLOTS - 1); i++) {
     const p = PLOT(i);
     if (Math.abs(x - p.x) <= 13 && Math.abs(y - p.y) <= 12) {
@@ -194,7 +211,7 @@ function farmTap(x, y) {
     }
   }
   const place = [...PLACES, ...homes()].find(p => x >= p.x - 6 && x <= p.x + p.w + 6 && y >= p.y - 10 && y <= p.y + p.h + 8);
-  if (place) return walk(...place.at, () => { sound('click'); place.id === 'folk' ? more.person(place.k) : SHEETS[place.id](); });
+  if (place) return walk(...place.at, () => { sound('click'); place.id === 'folk' ? more.person(place.k) : place.id === 'lot' ? more.lot(place.k) : SHEETS[place.id](); });
   walk(Math.max(8, Math.min(FW - 8, x)), Math.max(48, Math.min(FH - 20, y)));
 }
 function viewRoom(w, h) {
@@ -512,7 +529,7 @@ function restoreSheet(back, locked = false) {
 const restoreLink = back => btn('Ich habe schon einen Spielstand-Code', () => restoreSheet(back, true), 'link');
 
 const SHEETS = {
-  reise: () => town.signpost(),
+
   hoehle: () => more.cave(),
   dorf: () => more.village(),
   arena: () => arenaSheet(),
@@ -667,8 +684,8 @@ function step(dt, now) {
 function chooseStarter() {
   open(() => `<h2 class="gold">Wähle deinen Mondling</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Mondlingstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}${restoreLink(chooseStarter)}`, true);
 }
-const more = initMore({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, badge, cropPic, coin, resPic, resName, need, $, stall: () => SHEETS.stall(), level: () => T.level(S) });
-const town = initTown({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, need, $, g, img, tile, sprite, shadow, text, drawHero, ground, hero, walk, setMode, sky, camera: (w, h) => [...farmCam(w, h), K] });
+const more = initMore({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, badge, cropPic, coin, resPic, resName, need, $, stall: () => SHEETS.stall(), level: () => T.level(S), toNext: () => T.xpFor(T.level(S) + 1) - T.xp(S) });
+const town = initTown({ goFarm: (x, y) => { leave(); Object.assign(hero, { x, y, face: 1 }); }, farmBottom: [96, FH - 40], S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, need, $, g, img, tile, sprite, shadow, text, drawHero, ground, hero, walk, setMode, sky, camera: (w, h) => [...farmCam(w, h), K] });
 scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar, legendAppears, sky });
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);

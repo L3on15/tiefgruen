@@ -275,17 +275,29 @@ function drawHunt(dt, now) {
 cv.addEventListener('pointerdown', e => {
   if (H) { drag.on = true; drag.id = e.pointerId; drag.ox = drag.x = e.clientX; drag.oy = drag.y = e.clientY; return; }
   if (!$('sheet').hidden) return;
+  // Beim Erkunden: ziehen heißt laufen, kurz antippen heißt benutzen
+  if (scene.exploring) { drag.on = true; drag.moved = false; drag.id = e.pointerId; drag.sx = drag.ox = drag.x = e.clientX; drag.sy = drag.oy = drag.y = e.clientY; return; }
+  tapWorld(e);
+});
+function tapWorld(e) {
   const d = cv.width / innerWidth / K;
   if (scene.exploring || scene.inHouse) { const t = g.getTransform(); return scene.tap(e.clientX * d + -t.e / K, e.clientY * d + -t.f / K); }
   const [cx, cy] = farmCam(); farmTap(e.clientX * d + cx, e.clientY * d + cy);
-});
+}
 addEventListener('pointermove', e => {
   if (!drag.on || e.pointerId !== drag.id) return;
   drag.x = e.clientX; drag.y = e.clientY;
+  if (Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 10) drag.moved = true;
   const dx = drag.x - drag.ox, dy = drag.y - drag.oy, d = Math.hypot(dx, dy);
   if (d > 44) { drag.ox += dx / d * (d - 44); drag.oy += dy / d * (d - 44); }
 });
-const lift = e => { if (e.pointerId === drag.id) drag.on = false; };
+const lift = e => {
+  if (e.pointerId !== drag.id) return;
+  const tapped = drag.on && !drag.moved && e.type === 'pointerup' && scene.exploring && !H;
+  drag.on = false;
+  if (tapped && $('sheet').hidden) tapWorld(e);
+};
+function drawStick() { const d = cv.width / innerWidth; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.strokeStyle = '#ffffff55'; g.lineWidth = 3 * d; g.beginPath(); g.arc(drag.ox * d, drag.oy * d, 40 * d, 0, 7); g.stroke(); g.fillStyle = '#ffffff66'; g.beginPath(); g.arc(drag.x * d, drag.y * d, 16 * d, 0, 7); g.fill(); g.restore(); }
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 const keys = new Set(); addEventListener('keydown', e => keys.add(e.key)); addEventListener('keyup', e => keys.delete(e.key));
 
@@ -295,7 +307,7 @@ const btn = (html, fn, cls = '', off = false) => `<button class="${cls}" data-a=
 let current = null;
 function open(render, locked = false) {
   if (!current) $('toast').replaceChildren();
-  current = { render, locked }; const s = $('sheet'), keep = s.querySelector('.panel')?.scrollTop || 0, was = !s.hidden;
+  drag.on = false; current = { render, locked }; const s = $('sheet'), keep = s.querySelector('.panel')?.scrollTop || 0, was = !s.hidden;
   acts = []; s.innerHTML = `<div class="panel">${locked ? '' : btn('✕', close, 'x')}${render()}</div>`; s.hidden = false;
   if (was) s.querySelector('.panel').scrollTop = keep;
 }
@@ -327,7 +339,7 @@ function houseBar() {
 function exploreBar() {
   const E = scene.exploring;
   $('modebar').innerHTML = `<div class="wood info">${R.REGIONS[E.region].name} · ${W.TOOLS[S.tool]}</div>
-    <div class="wood info">${Object.entries(E.got).map(([k, n]) => `${mat(k, 18)} ${n}`).join(' &nbsp;') || 'Tippe auf Bäume, Erze, Kisten, den Teich oder Monster.'}</div>
+    <div class="wood info">${Object.entries(E.got).map(([k, n]) => `${mat(k, 18)} ${n}`).join(' &nbsp;') || 'Zieh zum Laufen, tippe auf Bäume, Erze, Kisten, den Teich oder Monster.'}</div>
     <div class="actions"><button data-mode="leave" class="go">Zurück zum Hof</button></div>`;
 }
 $('modebar').addEventListener('click', e => {
@@ -524,7 +536,13 @@ function step(dt, now) {
   } else {
     stepFarm(dt);
     if (scene.exploring || scene.inHouse) {
+      if (scene.exploring) {
+        let dx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0), dy = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0);
+        if (drag.on && drag.moved) { dx += (drag.x - drag.ox) / 30; dy += (drag.y - drag.oy) / 30; }
+        scene.exploring.moving = $('sheet').hidden && scene.steer(dx, dy, dt);
+      }
       scene.draw(dt, now);
+      if (scene.exploring && drag.on && drag.moved) drawStick();
       for (const p of particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 140 * dt; g.fillStyle = p.c; g.fillRect(p.x, p.y, 2, 2); }
       for (const f of floats) { f.t += dt; text(f.s, f.x, f.y - f.t * 18, f.c, 8); }
       particles.splice(0, particles.length, ...particles.filter(p => p.t < .6)); floats.splice(0, floats.length, ...floats.filter(f => f.t < 1));

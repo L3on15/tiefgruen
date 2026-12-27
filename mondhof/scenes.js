@@ -69,7 +69,7 @@ export function initScenes(x) {
     }]);
     for (const w of E.wild) { w.t += dt; const ox = w.x; w.x = w.hx + Math.sin(w.t * .5) * 22; w.y = w.hy + Math.cos(w.t * .37) * 14; const dir = w.x < ox ? 2 : 3;
       list.push([w.y + 7, () => { shadow(w.x, w.y + 6, 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, 1.2); text(M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - 11, w.shiny ? '#ffe27a' : '#fff', 6); }]); }
-    list.push([hero.y + 8, () => { drawHero(hero.x, hero.y, hero.face, !!hero.to, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
+    list.push([hero.y + 8, () => { drawHero(hero.x, hero.y, hero.face, !!hero.to || E.moving, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   }
 
@@ -127,6 +127,17 @@ export function initScenes(x) {
     get placing() { return placing; }, set placing(k) { placing = k; },
     tap: (px, py) => E ? tapExplore(px, py) : tapHouse(px, py),
     draw: (dt, now) => E ? drawExplore(dt, now) : drawHouse(dt, now),
+    // Laufen mit dem Finger: bricht Ziel und Arbeit ab, der Teich und der Rand halten dich auf
+    steer(dx, dy, dt) {
+      const m = Math.hypot(dx, dy); if (!E || m < .15) return false;
+      const k = Math.min(1, m) / m, v = 90 * (1 + W.bonus(S).speed) * dt;
+      E.work = null; hero.to = hero.then = null; hero.t += dt;
+      hero.x = Math.max(12, Math.min(SIZE - 12, hero.x + dx * k * v)); hero.y = Math.max(24, Math.min(SIZE - 12, hero.y + dy * k * v));
+      const ex = (hero.x - E.pond.x) / 36, ey = (hero.y - E.pond.y) / 27, d = Math.hypot(ex, ey);
+      if (d < 1 && d > 0) { hero.x = E.pond.x + ex / d * 36; hero.y = E.pond.y + ey / d * 27; }
+      hero.face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0);
+      return true;
+    },
     removeWild: w => { E.wild.splice(E.wild.indexOf(w), 1); },
   };
 }

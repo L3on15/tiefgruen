@@ -114,7 +114,7 @@ export function initAdventure(c) {
       ${btn('Festmahl fürs Team: 3 🥚 + 2 🥛 + 1 🍄', () => { const q = S.ranch.goods; q.ei -= 3; q.milch -= 2; q.trueffel -= 1; const xp = 60 + 20 * Math.max(...S.team.map(id => S.pets[id].lvl)); for (const id of S.team) M.giveXp(S, id, xp); save(); E.bar(); sound('win'); toast(`Dein Team bekommt ${xp} Erfahrung.`); refresh(); }, 'wide go', !S.team.length || (S.ranch.goods.ei || 0) < 3 || (S.ranch.goods.milch || 0) < 2 || !(S.ranch.goods.trueffel > 0))}`);
     E.tap = (px, py) => {
       const d = E.drops.find(d => Math.hypot(px - d.x, py - d.y) < 12);
-      if (d) return walk(d.x, d.y, () => { const i = E.drops.indexOf(d); if (i < 0) return; E.drops.splice(i, 1); S.ranch.goods[d.k] = (S.ranch.goods[d.k] || 0) + 1; save(); sound('coin'); E.bar(); });
+      if (d) return walk(d.x, d.y, () => { const i = E.drops.indexOf(d); if (i < 0) return; E.drops.splice(i, 1); S.ranch.goods[d.k] = (S.ranch.goods[d.k] || 0) + 1; S.ranchCount = (S.ranchCount || 0) + 1; save(); sound('coin'); E.bar(); });
       const a = E.animals.find(a => Math.hypot(px - a.x, py - a.y) < 13);
       if (a) return walk(a.x + (hero.x < a.x ? -14 : 14), a.y + 2, () => { const A = ANIMALS[a.k]; if ((S.crops[A.crop] || 0) < A.n) return toast(`${A.name} will ${A.n}× ${R.CROPS[A.crop].name}.`); S.crops[A.crop] -= A.n; E.drops.push({ k: A.good, x: a.x + (Math.random() * 16 - 8), y: a.y + 14 }); save(); hud(); sound('plant'); });
       walk(Math.max(8, Math.min(W_ - 8, px)), Math.max(20, Math.min(H_ - 8, py)));

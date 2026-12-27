@@ -13,6 +13,7 @@ import * as WL from './wildlands.js';
 import * as XT from './extras.js';
 import { initExtras } from './extras-ui.js';
 import { initAdventure } from './adventure.js';
+import { initBlood } from './blood.js';
 import { cells, drawPath, walkAround } from './paths.js';
 import { initTown } from './town-ui.js';
 import { encode, decode } from './backup.js';
@@ -554,6 +555,7 @@ function arenaSheet() {
 }
 function fightSheet() { openBattle({ S, B: battle, sound, pic, badge, onEnd: endFight }); }
 function endFight() {
+  if (battle.match === 'blood') { const b = battle; battle = null; return blood.fightEnd(b); }
   if (battle.match !== undefined) { const b = battle; battle = null; return ui.matchEnd(b); }
   const res = W.finishBattle(S, battle); battle = null; save(); sound(res.won ? 'win' : 'over'); hud();
   if (res.won) earn('trainer', 10 + S.arena * 2);
@@ -591,16 +593,20 @@ let gateTab = 'jagd';
 function gate() {
   const icon = (name, x = 0, y = 0, w, h) => pic(name, x, y, w, h, 44), part = (sheet, x, y, w = 1, h = 1) => icon(sheet, x * 16, y * 16, w * 16, h * 16), pet = n => icon('m_' + n, 0, 0, 16, 16);
   const card = (pict, name, info, onClick, off) => `<div class="tile"><i class="icon">${pict}</i><b>${name}</b><small>${info}</small>${btn('Öffnen', onClick, 'buy', off)}</div>`;
+  const lv = T.level(S);
+  // [ab Stufe, schon benutzt, Kachel]
+  const unlock = list => { let teased = false; return `<div class="grid">${list.map(([at, used, make]) => { if (lv >= at || used) return make(); if (teased) return ''; teased = true; return `<div class="tile locked"><i class="icon">${icon('chest', 0, 0, 16, 16)}</i><b>Noch mehr</b><small>ab Stufe ${at}</small></div>`; }).join('')}</div>`; };
   const pages = {
     jagd: () => `<p class="hint">${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>` : 'In der Küche kannst du dich stärken'} · Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b></p><div class="grid">${R.REGIONS.map((r, i) => {
       const ok = R.regionOpen(S, i), n = 'b_' + r.boss, h = img[n].height;
       return `<div class="tile"><i class="icon">${pic(n, 0, 0, h, h, 50)}</i><b>${ok ? r.name : '🔒 ' + r.name}</b><small>${ok ? `${r.bossName}${S.cleared[i] ? ` · ★${S.cleared[i]}` : ''}` : `Erst ${R.REGIONS[i - 1].bossName} besiegen`}</small>${ok ? btn('Jagd', () => hunt(i), 'go') + btn('Erkunden', () => startExplore(i), 'buy') : ''}</div>`;
     }).join('')}</div>`,
-    reisen: () => `<div class="grid">${card(part('Nature', 0, 0, 2, 2), 'Wildlande', 'Die große offene Welt', startRoam)}${card(pet('Skull'), 'Dungeon', 'Räume, Rätsel, Beute', () => adv.dungeon())}${card(part('Nature', 14, 0, 2, 2), 'Entdeckungen', '8 besondere Gebiete', areaSheet)}${card(icon('t_scroll'), 'Expeditionsbuch', 'Funde abliefern', bookSheet)}</div>`,
-    hof: () => `<div class="grid">${card(pet('Kuh'), 'Tierhof', 'Füttern und sammeln', () => adv.ranch())}${card(part('Nature', 1, 11), 'Hof schmücken', 'Zäune, Bäume, Statuen', () => ui.decoShop())}${card(pet('FischG'), 'Aquarium', 'Deine Fischsammlung', () => ui.aquarium())}${card(icon('chest', 0, 0, 16, 16), 'Tauschen', 'Geschenke per Code', () => adv.trade())}</div>`,
-    held: () => `<div class="grid">${card(icon('t_sword'), 'Ausrüstung', 'Anlegen und schmieden', () => ui.bag())}${card(icon('t_scroll'), 'Geschichte', `Kapitel ${Math.min(8, (S.story || 0) + 1)}`, () => ui.story())}${card(pet(M.petSprite('biest', 1)), 'Liga', `${S.badges || 0} von 5 Orden`, () => ui.league(), !S.team.length)}${card(icon('t_heart'), 'Erfolge', 'Stufe und Wetter', () => more.awards())}</div>`,
+    reisen: () => unlock([[2, !!S.seen_zones, () => card(part('Nature', 0, 0, 2, 2), 'Wildlande', 'Die große offene Welt', startRoam)], [2, false, () => card(part('Nature', 14, 0, 2, 2), 'Entdeckungen', '8 besondere Gebiete', areaSheet)], [2, false, () => card(icon('t_scroll'), 'Expeditionsbuch', 'Funde abliefern', bookSheet)], [3, !!S.dungeon, () => card(pet('Skull'), 'Dungeon', 'Räume, Rätsel, Beute', () => adv.dungeon())], [4, !!S.blood, () => card(pet('KSkull'), 'Blutmond', S.blood ? 'Tour läuft' : 'Heimkehren oder tiefer?', () => blood.expedition())]]),
+    hof: () => unlock([[1, false, () => card(pet('FischG'), 'Aquarium', 'Deine Fischsammlung', () => ui.aquarium())], [2, !!S.deco?.length, () => card(part('Nature', 1, 11), 'Hof schmücken', 'Zäune, Bäume, Statuen', () => ui.decoShop())], [3, !!S.ranch, () => card(pet('Kuh'), 'Tierhof', 'Füttern und sammeln', () => adv.ranch())], [5, !!S.sent, () => card(icon('chest', 0, 0, 16, 16), 'Tauschen', 'Geschenke per Code', () => adv.trade())]]),
+    held: () => unlock([[1, false, () => card(icon('t_sword'), 'Ausrüstung', 'Anlegen und schmieden', () => ui.bag())], [1, false, () => card(icon('t_scroll'), 'Geschichte', `Kapitel ${Math.min(8, (S.story || 0) + 1)}`, () => ui.story())], [1, false, () => card(icon('t_heart'), 'Erfolge', 'Stufe und Wetter', () => more.awards())], [4, !!S.badges, () => card(pet(M.petSprite('biest', 1)), 'Liga', `${S.badges || 0} von 5 Orden`, () => ui.league(), !S.team.length)]]),
   };
-  return `<h2>Wohin?</h2><div class="tabs">${[['jagd', 'Jagd'], ['reisen', 'Reisen'], ['hof', 'Hof'], ['held', 'Held']].map(([k, n]) => btn(n, () => { gateTab = k; refresh(); }, gateTab === k ? 'on' : '')).join('')}</div>${pages[gateTab]()}`;
+  const open3 = blood.ready();
+  return `<h2>Wohin?</h2>${btn(open3 ? `Tagestafel: ${open3} × Belohnung abholen` : `Tagestafel: ${blood.board().filter(x => x.done).length} von 3 erledigt`, () => blood.tasks(), `wide ${open3 ? 'go' : 'violet'}`)}<div class="tabs">${[['jagd', 'Jagd'], ['reisen', 'Reisen'], ['hof', 'Hof'], ['held', 'Held']].map(([k, n]) => btn(n, () => { gateTab = k; refresh(); }, gateTab === k ? 'on' : '')).join('')}</div>${pages[gateTab]()}`;
 }
 const SHEETS = {
 
@@ -783,4 +789,5 @@ navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.re
 const ui = initExtras({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, coin, $, g, img, sprite, shadow, W, M, R, XT, X, roadFree: (x, y) => !solids().some(([a, b, c, d]) => x > a - 8 && x < c + 8 && y > b && y < d + 8) && !(x > 68 && x < 124) && !(x > 24 && x < 176 && y > 164 && y < 262) && y > 34 && y < FH - 40 && x > 10 && x < FW - 10,
   fight: (foe, id) => { battle = W.startMatch(S, foe, id); close(); fightSheet(); } });
 const adv = initAdventure({ S, g, img, sprite, shadow, text, drawHero, hero, view: { room: viewRoom }, walk, meet, toast, banner, sound, save, hud, open, close, btn, row, refresh, coin, mpic, setMode, scene: () => scene });
-window.game = { adv, ui, XT, WL, startRoam, mapSheet, mountSheet, Ar, areaSheet, bookSheet, T, town, X, more, leave, W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };
+const blood = initBlood({ S, open, close, btn, row, refresh, save, hud, sound, toast, coin, mpic, fight: B => { battle = B; fightSheet(); } });
+window.game = { blood, adv, ui, XT, WL, startRoam, mapSheet, mountSheet, Ar, areaSheet, bookSheet, T, town, X, more, leave, W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };

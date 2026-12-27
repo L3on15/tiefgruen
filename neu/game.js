@@ -1,9 +1,11 @@
+import { initCellar } from './cellar.js';
 // Darstellung und Steuerung: Antippen = hinlaufen, gedrückt halten = folgen. Die Welten werden nur einmal gebaut.
 import * as THREE from '../three.js';
 import * as R from './rules.js';
 import { ICON } from './icons.js';
 const { MAT, GEAR, ZONES, LOOT, BUILD } = R;
 const $ = id => document.getElementById(id);
+let keller = null;
 const hadSave = R.load();
 let S = R.S;
 
@@ -479,7 +481,7 @@ function stock() {
 $('drink').onclick = () => { if (R.consume('wasser', ...here())) beep(600, .1); refresh(); };
 $('eat').onclick = () => { if (R.consume('essen', ...here())) beep(360, .1); refresh(); };
 $('bag').onclick = () => { wallMode(null); placing = null; stock(); };
-$('travel').onclick = () => { wallMode(null); if (denId !== null) return enter(null); if (!S.base) return planBase(!plan); if (R.inBase(...here())) { tab = 'bauen'; return baseSheet(); } walkTo(S.base.x, S.base.z); };
+$('travel').onclick = () => { if (keller.open) return keller.close(); wallMode(null); if (denId !== null) return enter(null); if (!S.base) return planBase(!plan); if (R.inBase(...here())) { tab = 'bauen'; return baseSheet(); } walkTo(S.base.x, S.base.z); };
 
 // ---------- Anzeige ----------
 let audio;
@@ -494,8 +496,8 @@ function hud() {
   const clock = R.evening() ? 'Abend' : S.time > 30 ? 'Mittag' : 'Morgen';
   const where = denId !== null ? 'Im Bunker' : R.bunkerAt(x, z) ? 'Am Bunker' : R.inBase(x, z) ? 'Basis' : ZONES[zone].name;
   const fogNeed = R.evening() ? Math.max(1, Math.floor((R.threat() + 1) / 2)) : 0;
-  const info = `<div class="chip"><b>${clock} ${S.day}</b> ${where}</div><div class="chip map">Karte</div><div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
-  const nav = !S.base && denId === null ? ['heim', plan ? 'Abbrechen' : 'Basis'] : denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
+  const info = `<div class="chip"><b>${clock} ${S.day}</b> ${where}</div><div class="chip map">Karte</div>${S.base && denId === null && R.inBase(...here()) ? '<div class="chip map cellar">Keller</div>' : ''}<div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
+  const nav = keller?.open ? ['heim', 'Hoch'] : !S.base && denId === null ? ['heim', plan ? 'Abbrechen' : 'Basis'] : denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
   if (h + info + nav === lastHud) return; lastHud = h + info + nav; $('needs').innerHTML = h; $('info').innerHTML = info;
   $('travel').innerHTML = ICON[nav[0]] + `<small>${nav[1]}</small>`;
 }
@@ -507,7 +509,7 @@ function refresh() {
   lastHud = ''; hud(); R.save();
 }
 $('goal').onclick = stock;
-$('info').onclick = e => { if (e.target.closest('.map')) { wallMode(null); mapSheet(); } };
+$('info').onclick = e => { if (e.target.closest('.cellar')) { wallMode(null); planBase(false); return keller.show(); } if (keller.open) keller.close(); if (e.target.closest('.map')) { wallMode(null); mapSheet(); } };
 
 // ---------- Berühren ----------
 const fingers = new Map(); let downAt = 0, moved = 0, holding = false, zoom = 1, repath = 0;
@@ -612,6 +614,7 @@ function render(dt) {
   // Pfeil zur Luke
   const far = denId === null && S.base && Math.hypot(hero.position.x - S.base.x, hero.position.z - S.base.z) > 14, arrow = $('arrow'); arrow.hidden = !far;
   if (far) { camera.updateMatrixWorld(); const p = new THREE.Vector3(S.base.x, 0, S.base.z).project(camera), a = Math.atan2(-p.y * h, p.x * w); arrow.style.transform = `translate(-50%,-50%) translate(${Math.cos(a) * w * .42}px,${Math.sin(a) * h * .28}px) rotate(${a}rad)`; }
+  if (keller?.open) return keller.render(dt);
   renderer.render(scene(), camera); labels();
 }
 function loop(ms) {
@@ -630,4 +633,5 @@ loadModels().then(() => {
   if (!hadSave) sheet(() => '<h3>Such dir deinen Platz</h3><p>Lauf herum und plündere. Wo es dir gefällt, tippst du unten auf <b>🚩 Basis</b> – dort baust du deine Mauer.</p><p>Draußen kannst du über <b>🎒 Vorrat</b> Bunker errichten. Sie sind leer, bis du sie füllst.</p>');
 }).catch(e => { console.error(e); $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
-window.game = { planBase, mapSheet, zoneAt, cull, chunks: () => chunks, roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, step, render, grid: () => grid() }; // für Tests
+keller = initCellar({ THREE, R, $, renderer, put, box, mat, lib, clone: THREE.clone, sheet, close, btn, cost, here, sleepNow, refresh, toast, beep });
+window.game = { keller, planBase, mapSheet, zoneAt, cull, chunks: () => chunks, roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, step, render, grid: () => grid() }; // für Tests

@@ -191,7 +191,7 @@ export function sleep(x, z) {
   if (!w || !e) say('Du gehst hungrig schlafen.');
   const force = threat(); S.day++; S.time = 0; S.schutz = 100;
   if (S.base) {
-    const base = S.base;
+    const base = S.base; cellarDay();
     for (const i of base.items) { if (i.k === 'regen') base.store.dreck = (base.store.dreck || 0) + 2; if (i.k === 'beet' && i.g !== undefined) i.g++; }
     if (S.day % 3 === 0) {
       if (wallLevel() >= force) say('🌪️ Sturm in der Nacht. Deine Mauer hat gehalten!');
@@ -213,4 +213,49 @@ export function goal() {
   const [text, got, need] = g ? [g[0], g[1](S), g[2]] : ['Halte deine Mauer über der Umwelt', wallLevel(), threat() + 1 + (S.done.goal - GOALS.length)];
   if (got >= need) { S.done.goal++; S.bag.teile = (S.bag.teile || 0) + Math.min(2, room()); say('🏅 Ziel geschafft!'); return goal(); }
   return { text, have: got, need };
+}
+
+// ---------- Keller unter der Basis: Stockwerke mit je zwei Räumen, frei einrichtbar ----------
+export const CELLAR = {
+  beet: { name: 'Lampenbeet', cost: { holz: 8, saat: 2 }, info: '+2 Essen pro Tag', give: { essen: 2 } },
+  tank: { name: 'Wassertank', cost: { metall: 8, stoff: 2 }, info: '+2 Wasser pro Tag', give: { wasser: 2 } },
+  werk: { name: 'Werkbank', cost: { holz: 10, metall: 6 }, info: '+1 Teil pro Tag', give: { teile: 1 } },
+  herd: { name: 'Herd', cost: { metall: 10 }, info: 'Gemütlichkeit 3', comfort: 3 },
+  bett: { name: 'Bett', cost: { holz: 8, stoff: 4 }, info: 'Schlafen, Gemütlichkeit 3', comfort: 3 },
+  sofa: { name: 'Sofa', cost: { holz: 6, stoff: 8 }, info: 'Gemütlichkeit 3', comfort: 3 },
+  sessel: { name: 'Sessel', cost: { holz: 4, stoff: 4 }, info: 'Gemütlichkeit 2', comfort: 2 },
+  tisch: { name: 'Esstisch', cost: { holz: 10 }, info: 'Gemütlichkeit 2', comfort: 2 },
+  buecher: { name: 'Bücherregal', cost: { holz: 12 }, info: 'Gemütlichkeit 2', comfort: 2 },
+  regal: { name: 'Vorratsregal', cost: { holz: 8 }, info: 'Gemütlichkeit 1', comfort: 1 },
+  schrank: { name: 'Schrank', cost: { holz: 8 }, info: 'Gemütlichkeit 1', comfort: 1 },
+  lampe: { name: 'Stehlampe', cost: { metall: 3 }, info: 'Gemütlichkeit 1', comfort: 1 },
+  pflanze: { name: 'Zimmerpflanze', cost: { saat: 2 }, info: 'Gemütlichkeit 1', comfort: 1 },
+};
+export const floors = () => S.base ? (S.base.floors ||= []) : [];
+export const digCost = () => { const n = floors().length + 1; return { holz: 12 * n, metall: 6 * n }; };
+export const digTool = () => Math.min(TOOLS.length, 1 + Math.floor(floors().length / 2));
+export function dig(x, z) {
+  if (!S.base) return false;
+  if (S.tool < digTool()) return say('Der Fels hier unten braucht ein besseres Werkzeug.'), false;
+  const c = digCost(); if (!can(c, x, z)) return say('Dafür fehlt dir Material.'), false;
+  pay(c, x, z); floors().push([{ items: {} }, { items: {} }]); say('Neues Stockwerk ausgehoben.'); return true;
+}
+export function placeCellar(f, r, slot, k, x, z) {
+  const room = floors()[f]?.[r]; if (!room || room.items[slot]) return false;
+  if (!can(CELLAR[k].cost, x, z)) return say('Dafür fehlt dir Material.'), false;
+  pay(CELLAR[k].cost, x, z); room.items[slot] = k; return true;
+}
+export function removeCellar(f, r, slot) {
+  const room = floors()[f]?.[r], k = room?.items[slot]; if (!k) return false;
+  for (const [m, v] of Object.entries(CELLAR[k].cost)) S.bag[m] = (S.bag[m] || 0) + Math.floor(v / 2);
+  delete room.items[slot]; return true;
+}
+const placed = () => floors().flatMap(f => f.flatMap(r => Object.values(r.items)));
+export const comfort = () => placed().reduce((n, k) => n + (CELLAR[k].comfort || 0), 0);
+export const output = () => placed().reduce((o, k) => { for (const [m, v] of Object.entries(CELLAR[k].give || {})) o[m] = (o[m] || 0) + v; return o; }, {});
+function cellarDay() {
+  const st = S.base.store, got = Object.entries(output());
+  for (const [m, v] of got) st[m] = (st[m] || 0) + v;
+  if (got.length) say('Dein Keller hat geliefert. Es liegt in der Vorratskiste.');
+  const c = Math.min(30, comfort()); S.durst = Math.min(100, S.durst + c / 2); S.hunger = Math.min(100, S.hunger + c / 2);
 }

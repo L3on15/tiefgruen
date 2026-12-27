@@ -26,18 +26,39 @@ export const BUILD = {
   regen: { name: '🛢️ Regentonne', cost: { holz: 6, metall: 4 }, info: '+2 trübes Wasser je Nacht.' },
   laterne: { name: '🏮 Laterne', cost: { metall: 2 }, info: 'Licht.' }, bank: { name: '🪑 Bank', cost: { holz: 4 }, info: 'Ein Stück Alltag.' }, baum: { name: '🌳 Baum', cost: { saat: 1 }, info: 'Grün.' },
 };
-export const BASE_HALF = 9, BUNKER_COST = { holz: 14, metall: 12, stoff: 4 };
+export const NEAR = 9, BUNKER_COST = { holz: 14, metall: 12, stoff: 4 };
 export let S; export const events = [];
 const say = t => events.push(t);
 export function reset(seed = 1 + Math.floor(Math.random() * 1e6)) {
   S = { v: 1, seed, day: 1, hunger: 85, durst: 85, schutz: 100, tool: 1, sack: 0, gear: {}, wear: null, bag: { holz: 6, wasser: 2, essen: 3 }, base: null, bunkers: [], looted: {}, done: {}, x: 0, z: 2 };
 }
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ohne Speichern weiter */ } };
-export function load() { try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; } if (S?.v !== 1) { reset(); return false; } return true; }
+export function load() { cache = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; } if (S?.v !== 1) { reset(); return false; } migrate(); return true; }
+// Alte quadratische Mauer in einzelne Stücke umwandeln, damit nichts verloren geht
+function migrate() {
+  const b = S.base; if (!b || b.walls) return; b.walls = {};
+  if (b.wall) for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) if (Math.max(Math.abs(i), Math.abs(j)) === 5) b.walls[(b.x / 2 + i) + ',' + (b.z / 2 + j)] = { l: b.wall, g: !i || !j };
+  b.items = b.items.filter(i => i.x !== b.x || i.z !== b.z); delete b.wall;
+}
 const count = k => { S.done[k] = (S.done[k] || 0) + 1; };
 
 // ---------- Orte und Vorräte ----------
-export const inBase = (x, z) => !!S.base && Math.abs(x - S.base.x) <= BASE_HALF && Math.abs(z - S.base.z) <= BASE_HALF;
+// Die Mauer liegt auf Feldern von 2 × 2. Geschützt ist, was sie rundum einschließt.
+export const cell = (x, z) => Math.round(x / 2) + ',' + Math.round(z / 2);
+let cache = null;
+export const changedBase = () => { cache = null; };
+export function region() {
+  if (cache?.base === S.base) return cache;
+  const b = S.base, inside = new Set(), border = new Set(); let closed = !!b;
+  if (b) {
+    const cx = b.x / 2, cz = b.z / 2, todo = [[cx, cz]]; inside.add(cx + ',' + cz);
+    while (todo.length && closed) { const [i, j] = todo.pop(); for (const [a, c] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const k = a + ',' + c; if (b.walls[k]) border.add(k); else if (!inside.has(k)) { if (Math.abs(a - cx) > 14 || Math.abs(c - cz) > 14) { closed = false; break; } inside.add(k); todo.push([a, c]); } } }
+  }
+  const level = closed && border.size ? Math.min(...[...border].map(k => b.walls[k].l)) : 0;
+  return cache = { base: b, closed, level, inside: closed ? inside : new Set() };
+}
+export const wallLevel = () => region().level;
+export const inBase = (x, z) => !!S.base && (region().inside.has(cell(x, z)) || Math.hypot(x - S.base.x, z - S.base.z) <= NEAR);
 export const bunkerAt = (x, z) => S.bunkers.find(b => Math.hypot(b.x - x, b.z - z) < 4.5);
 export const storeAt = (x, z) => inBase(x, z) ? S.base.store : bunkerAt(x, z)?.store || null;
 export const have = (k, x, z) => (S.bag[k] || 0) + (storeAt(x, z)?.[k] || 0);
@@ -66,7 +87,7 @@ export const weak = () => S.durst <= 0 || S.hunger <= 0;
 export const threat = (day = S.day) => 1 + Math.floor((day - 1) / 4);
 export const danger = (zone, dist) => zone === 'stadt' ? Math.floor((threat() - 1) / 4) : 1 + Math.max(0, Math.floor((dist - 30) / 18)) + Math.floor((threat() - 1) / 3);
 export const protect = zone => (S.gear[S.wear] && (GEAR[S.wear].zone === zone || zone === 'stadt') ? S.gear[S.wear] : 0);
-export const sheltered = (x, z) => !!bunkerAt(x, z) || (inBase(x, z) && S.base.wall >= 1);
+export const sheltered = (x, z) => !!bunkerAt(x, z) || region().inside.has(cell(x, z));
 export function exposure(zone, x, z, dt) {
   const dist = Math.hypot(x, z), need = danger(zone, dist);
   if (sheltered(x, z) || !need) { S.schutz = Math.min(100, S.schutz + dt * 8); return 0; }
@@ -91,12 +112,33 @@ export function loot(id, type, x, z, rand = Math.random) {
 }
 
 // ---------- Basis, Mauer, Bunker ----------
-export function found(x, z) { if (S.base) return false; S.base = { x: Math.round(x / 2) * 2, z: Math.round(z / 2) * 2, wall: 0, items: [], store: {} }; count('found'); say('🚩 Hier entsteht dein Zuhause.'); return true; }
-export function wallCost() { const l = S.base.wall, f = 1.55 ** l, c = { holz: Math.round(16 * f) }; if (l >= 2) c.metall = Math.round(8 * f); if (l >= 3) c.teile = Math.round(2 * f); return c; }
-export function upgradeWall(x, z) { const c = wallCost(); if (!can(c, x, z)) return false; pay(c, x, z); S.base.wall++; spend(6); say(`🧱 ${wallName(S.base.wall)} steht!`); return true; }
+export function found(x, z) { if (S.base) return false; S.base = { x: Math.round(x / 2) * 2, z: Math.round(z / 2) * 2, walls: {}, items: [], store: {} }; changedBase(); count('found'); say('🚩 Hier entsteht dein Zuhause.'); return true; }
+export function segmentCost(l) { const c = { holz: Math.ceil(2 * 1.4 ** (l - 1)) }; if (l >= 3) c.metall = Math.ceil(1.4 ** (l - 2)); if (l >= 5) c.teile = Math.ceil(.6 * 1.35 ** (l - 5)); return c; }
+export const GATE_COST = { holz: 3, metall: 1 };
+// Ein Mauerstück setzen (i, j sind Feldnummern). Bezahlt aus Rucksack und, wenn du zu Hause bist, aus der Kiste.
+export function placeWall(i, j, gate, x, z) {
+  const b = S.base, k = i + ',' + j, old = b.walls[k];
+  if (Math.abs(i - b.x / 2) > 13 || Math.abs(j - b.z / 2) > 13) return say('Zu weit von deiner Fahne.'), false;
+  if (cell(b.x, b.z) === k || b.items.some(it => cell(it.x, it.z) === k)) return false;
+  if (old && (!gate || old.g)) return false;
+  const c = old ? GATE_COST : { ...segmentCost(1) }; if (!old && gate) for (const m in GATE_COST) c[m] = (c[m] || 0) + GATE_COST[m];
+  if (!can(c, x, z)) return say('Dafür fehlt dir Material.'), null;
+  pay(c, x, z); b.walls[k] = { l: old?.l || 1, g: gate }; changedBase(); return true;
+}
+export function removeWall(k) { if (!S.base.walls[k]) return false; delete S.base.walls[k]; S.bag.holz = (S.bag.holz || 0) + Math.min(1, room()); changedBase(); return true; }
+export function upgradeSegment(k, x, z) { const w = S.base.walls[k], c = segmentCost(w.l + 1); if (!can(c, x, z)) return false; pay(c, x, z); w.l++; changedBase(); return true; }
+// Die schwächsten Stücke zuerst, so weit das Material reicht
+export function upgradeWeakest(x, z) {
+  const w = Object.keys(S.base.walls); if (!w.length) return 0;
+  const low = Math.min(...w.map(k => S.base.walls[k].l)); let n = 0;
+  for (const k of w) if (S.base.walls[k].l === low && upgradeSegment(k, x, z)) n++;
+  if (n) { spend(4); say(`🧱 ${n} Stücke auf ${wallName(low + 1)} verstärkt.`); } else say('Dafür fehlt dir Material.');
+  return n;
+}
 export function build(k, px, pz, x, z) {
   const c = BUILD[k].cost;
-  if (!inBase(px, pz) || Math.abs(px - S.base.x) > BASE_HALF - 1.5 || Math.abs(pz - S.base.z) > BASE_HALF - 1.5) return say('Nur innerhalb deiner Basis.'), false;
+  if (!inBase(px, pz)) return say('Nur in deiner Mauer oder nah an der Fahne.'), false;
+  if (S.base.walls[cell(px, pz)] || (px === S.base.x && pz === S.base.z)) return say('Da steht schon etwas.'), false;
   if (S.base.items.some(i => Math.abs(i.x - px) < 2 && Math.abs(i.z - pz) < 2)) return say('Da steht schon etwas.'), false;
   if (!can(c, x, z)) return say('Dafür fehlt dir Material.'), false;
   pay(c, x, z); S.base.items.push({ k, x: px, z: pz }); spend(2); return true;
@@ -136,7 +178,7 @@ export function sleep(x, z) {
     const base = S.base;
     for (const i of base.items) { if (i.k === 'regen') base.store.dreck = (base.store.dreck || 0) + 2; if (i.k === 'beet' && i.g !== undefined) i.g++; }
     if (S.day % 3 === 0) {
-      if (base.wall >= force) say('🌪️ Sturm in der Nacht. Deine Mauer hat gehalten!');
+      if (wallLevel() >= force) say('🌪️ Sturm in der Nacht. Deine Mauer hat gehalten!');
       else if (S.day > 4) { for (const k in base.store) base.store[k] = Math.floor(base.store[k] * .75); const beds = base.items.filter(i => i.g !== undefined); for (const i of beds) delete i.g; say(`🌪️ Der Sturm (Stärke ${force}) hat deine Mauer durchbrochen: Vorräte und Ernte beschädigt!`); }
     }
   }
@@ -145,14 +187,14 @@ export function sleep(x, z) {
   say(`☀️ Tag ${S.day}`); return true;
 }
 const GOALS = [
-  ['Such dir einen Platz und gründe deine Basis', s => s.base ? 1 : 0, 1], ['Plündere 6 Dinge', s => s.done.loot || 0, 6], ['Baue eine Mauer um deine Basis', s => s.base?.wall || 0, 1], ['Stelle ein Schlafzelt auf', () => +has('zelt'), 1],
-  ['Lade Beute in deine Vorratskiste', s => s.done.unload || 0, 1], ['Baue Wasserfilter und filtere', s => s.done.filter || 0, 1], ['Baue Werkbank und Brecheisen', s => s.tool, 2], ['Mauer auf Stufe 2', s => s.base?.wall || 0, 2],
+  ['Such dir einen Platz und gründe deine Basis', s => s.base ? 1 : 0, 1], ['Plündere 6 Dinge', s => s.done.loot || 0, 6], ['Schließe eine Mauer rund um deine Fahne', () => wallLevel(), 1], ['Stelle ein Schlafzelt auf', () => +has('zelt'), 1],
+  ['Lade Beute in deine Vorratskiste', s => s.done.unload || 0, 1], ['Baue Wasserfilter und filtere', s => s.done.filter || 0, 1], ['Baue Werkbank und Brecheisen', s => s.tool, 2], ['Ganze Mauer auf Stufe 2', () => wallLevel(), 2],
   ['Ernte dein erstes Essen', s => s.done.harvest || 0, 1], ['Baue einen Bunker draußen', s => s.bunkers.length, 1], ['Lege 3 Wasser und 3 Essen in den Bunker', s => Math.min(s.bunkers[0]?.store.wasser || 0, 3) + Math.min(s.bunkers[0]?.store.essen || 0, 3), 6],
-  ['Baue Schutzkleidung', s => Object.keys(s.gear).length, 1], ['Mauer auf Stufe 4', s => s.base?.wall || 0, 4], ['Ein Netz aus 3 Bunkern', s => s.bunkers.length, 3], ['Alle drei Schutzanzüge', s => Object.keys(s.gear).length, 3],
+  ['Baue Schutzkleidung', s => Object.keys(s.gear).length, 1], ['Ganze Mauer auf Stufe 4', () => wallLevel(), 4], ['Ein Netz aus 3 Bunkern', s => s.bunkers.length, 3], ['Alle drei Schutzanzüge', s => Object.keys(s.gear).length, 3],
 ];
 export function goal() {
   S.done.goal = S.done.goal || 0; const g = GOALS[S.done.goal];
-  const [text, got, need] = g ? [g[0], g[1](S), g[2]] : ['Halte deine Mauer über der Umwelt', S.base.wall, threat() + 1 + (S.done.goal - GOALS.length)];
+  const [text, got, need] = g ? [g[0], g[1](S), g[2]] : ['Halte deine Mauer über der Umwelt', wallLevel(), threat() + 1 + (S.done.goal - GOALS.length)];
   if (got >= need) { S.done.goal++; S.bag.teile = (S.bag.teile || 0) + Math.min(2, room()); say('🏅 Ziel geschafft!'); return goal(); }
   return { text, have: got, need };
 }

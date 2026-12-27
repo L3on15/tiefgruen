@@ -34,11 +34,13 @@ button:active{filter:brightness(.85)}button:disabled{background:#4a4f58;color:#b
 #arrow{position:fixed;left:50%;top:50%;pointer-events:none;font-size:22px;color:#ffc44d;text-shadow:0 0 4px #000}
 #fade{position:fixed;inset:0;background:#07080a;display:grid;place-items:center;font-size:28px;opacity:0;pointer-events:none;transition:opacity .35s}#fade.on{opacity:1;pointer-events:auto}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#1c1f24;font-size:20px}
+#mode{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 62px);display:flex;gap:6px}#mode button{flex:1;background:#2b313b;color:#fff;border:1px solid #fff3}#mode button.on{background:#6fd36f;color:#10240f}
 </style></head><body>
 <canvas id="c"></canvas>
 <header><div id="needs"></div><div id="info"></div><div id="goal" class="glass"></div></header>
 <div id="tags"></div><div id="arrow" hidden>➤</div><div id="prog" hidden></div><div id="toast"></div>
 <div id="sheet" hidden></div>
+<div id="mode" hidden><button data-t="wall">🧱 Mauer</button><button data-t="gate">🚪 Tor</button><button data-t="erase">🧽 Weg</button><button>✓ Fertig</button></div>
 <div id="bar"><button id="drink"></button><button id="eat"></button><button id="bag" class="alt">🎒 Vorrat</button><button id="travel" class="alt"></button></div>
 <div id="fade"></div><div id="load">Lädt …</div>
 <script type="module" src="game.js"></script>

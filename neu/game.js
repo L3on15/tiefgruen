@@ -125,7 +125,13 @@ const WALL = [null, ['#a9784a', .9, .25], ['#8a5a34', 1.4, .4], ['#8d98a3', 1.7,
 function glow(g, c, x, y, z, s = .25) { const m = box(g, c, s, s, s, x, y, z, { emissive: c, emissiveIntensity: 1.2 }); m.castShadow = false; return m; }
 const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 16), tentGeo = new THREE.ConeGeometry(1.15, 1.7, 4);
 function cyl(g, c, r, h, x, y, z) { const m = new THREE.Mesh(cylGeo, mat(c, { metalness: .3, roughness: .6 })); m.scale.set(r, h, r); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
-const cleared = t => !!S.base && Math.abs(t.x - S.base.x) < R.BASE_HALF + t.w / 2 + .5 && Math.abs(t.z - S.base.z) < R.BASE_HALF + t.d / 2 + .5;
+// Geräumt wird rund um die Fahne und überall, wo deine Mauer steht oder etwas einschließt
+let cleared = () => false;
+function clearer() {
+  if (!S.base) return () => false;
+  const cells = [...Object.keys(S.base.walls), ...R.region().inside].map(k => k.split(',').map(n => n * 2));
+  return t => Math.abs(t.x - S.base.x) < 5 + t.w / 2 && Math.abs(t.z - S.base.z) < 5 + t.d / 2 || cells.some(([x, z]) => Math.abs(t.x - x) < t.w / 2 + .9 && Math.abs(t.z - z) < t.d / 2 + .9);
+}
 function station(g, it) {
   const o = new THREE.Group(); o.position.set(it.x, 0, it.z); g.add(o); let w = 1.6, d = 1.6;
   if (it.k === 'zelt') { const t = new THREE.Mesh(tentGeo, mat('#d9772f')); t.position.y = .85; t.rotation.y = .78; t.castShadow = true; o.add(t); box(o, '#3a2416', .55, .8, .1, 0, .4, .78); }
@@ -139,23 +145,27 @@ function station(g, it) {
   townGrid.fill(it.x, it.z, w, d); spots.push({ type: 'station', item: it, x: it.x, z: it.z, w, d, h: 1.8 });
 }
 function wall(g) {
-  const b = S.base, H = R.BASE_HALF, l = b.wall;
-  box(g, '#a58c66', H * 2, .02, H * 2, b.x, .012, b.z).castShadow = false;
-  // Fahne markiert dein Zuhause (und ist der Ort für Mauer, Vorräte, Bauen)
-  const fx = b.x, fz = b.z - H + 1; box(g, '#5a4632', .12, 2.6, .12, fx, 1.3, fz); box(g, '#e8583a', .9, .55, .06, fx + .5, 2.3, fz); box(g, '#8a6a40', 1.4, .6, .8, fx - 1.1, .3, fz); townGrid.fill(fx - .6, fz, 2.4, .8); spots.push({ type: 'flag', x: fx - .5, z: fz, w: 2.4, d: .9, h: 2.6 });
-  const [c, h, t] = WALL[Math.min(5, l)] || [];
-  for (const side of [0, 1, 2, 3]) for (let a = -H; a <= H; a += 1) {
-    if (Math.abs(a) < 2) continue; // Tore
-    const x = b.x + (side < 2 ? a : side === 2 ? -H : H), z = b.z + (side > 1 ? a : side === 0 ? -H : H), along = side < 2;
-    if (!l) { if (a % 3 === 0) box(g, '#c9b48a', .2, .5, .2, x, .25, z); continue; }
-    const front = side === 1 || side === 3, hh = front ? h * .65 : h; // vordere Seiten niedriger, damit du reinsehen kannst
-    if (l < 3) { box(g, c, .3, hh, .3, x, hh / 2, z); box(g, c, along ? 1 : .14, .14, along ? .14 : 1, x, hh * .6, z); if (l === 2) box(g, c, .5, hh * .85, .5, x + (along ? .5 : 0), hh * .42, z + (along ? 0 : .5)); }
-    else { box(g, c, along ? 1.02 : t, hh, along ? t : 1.02, x, hh / 2, z); if (l >= 4 && a % 2 === 0) box(g, '#e0a030', along ? .5 : t + .06, .18, along ? t + .06 : .5, x, hh + .09, z); }
-    townGrid.fill(x, z, along ? 1.1 : Math.max(.5, t), along ? Math.max(.5, t) : 1.1);
+  const b = S.base, reg = R.region();
+  for (const k of reg.inside) { const [i, j] = k.split(',').map(Number); box(g, '#a58c66', 2, .02, 2, i * 2, .012, j * 2).castShadow = false; }
+  // Fahne: hier verwaltest du alles
+  const fx = b.x, fz = b.z; box(g, '#5a4632', .12, 2.6, .12, fx, 1.3, fz); box(g, '#e8583a', .9, .55, .06, fx + .5, 2.3, fz); box(g, '#8a6a40', 1.2, .5, .7, fx, .25, fz + .2); townGrid.fill(fx, fz + .1, 1.2, .9); spots.push({ type: 'flag', x: fx, z: fz, w: 1.3, d: 1, h: 2.6 });
+  for (const [k, w] of Object.entries(b.walls)) {
+    const [i, j] = k.split(',').map(Number), x = i * 2, z = j * 2, [c, h, t] = WALL[Math.min(5, w.l)];
+    const at = (a, d) => b.walls[(i + a) + ',' + (j + d)];
+    let arms = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, d]) => at(a, d)); const sideways = arms.some(([a]) => a), upright = arms.some(([, d]) => d);
+    if (w.g) { // Tor: zwei Pfosten und ein Balken, du gehst hindurch
+      const ax = upright && !sideways ? 0 : 1, az = 1 - ax;
+      for (const s of [-.85, .85]) box(g, c, .35, h + .5, .35, x + s * ax, (h + .5) / 2, z + s * az);
+      box(g, '#e0a030', ax ? 2 : .2, .2, az ? 2 : .2, x, h + .5, z); spots.push({ type: 'seg', key: k, x, z, w: ax ? 1.8 : .5, d: az ? 1.8 : .5, h: .5 }); continue;
+    }
+    box(g, c, t + .2, h + .15, t + .2, x, (h + .15) / 2, z);
+    for (const [a, d] of arms) { if (w.l < 3) { box(g, c, a ? 1 : .14, .14, d ? 1 : .14, x + a * .5, h * .65, z + d * .5); box(g, c, .24, h, .24, x + a * .66, h / 2, z + d * .66); } else box(g, c, a ? 1 : t, h, d ? 1 : t, x + a * .5, h / 2, z + d * .5); }
+    if (w.l >= 4) box(g, '#e0a030', t + .26, .15, t + .26, x, h + .22, z);
+    townGrid.fill(x, z, 2, 2); spots.push({ type: 'seg', key: k, x, z, w: 1.6, d: 1.6, h: h + .2 });
   }
 }
 function syncWorld() {
-  townGrid.block.set(staticBlock); dyn.removeFromParent(); dyn = new THREE.Group(); town.add(dyn); spots = [];
+  R.changedBase(); cleared = clearer(); townGrid.block.set(staticBlock); dyn.removeFromParent(); dyn = new THREE.Group(); town.add(dyn); spots = [];
   for (const t of things) {
     if (!t.g) continue;
     const gone = cleared(t), empty = !!S.looted[t.id], house = t.w > 4;
@@ -163,7 +173,7 @@ function syncWorld() {
     if (t.g.visible) townGrid.fill(t.x, t.z, t.w, t.d); else townGrid.fill(t.x, t.z, t.w, t.d, 0);
     if (house && empty && !gone) glow(dyn, '#5ee08a', t.x, t.h + 1.5, t.z, .6);
   }
-  for (const o of decor) o.visible = !(S.base && Math.abs(o.position.x - S.base.x) < R.BASE_HALF + 1 && Math.abs(o.position.z - S.base.z) < R.BASE_HALF + 1);
+  for (const o of decor) o.visible = !(S.base && Math.hypot(o.position.x - S.base.x, o.position.z - S.base.z) < 8) && !R.region().inside.has(R.cell(o.position.x, o.position.z)) && !S.base?.walls[R.cell(o.position.x, o.position.z)];
   if (S.base) { wall(dyn); for (const it of S.base.items) station(dyn, it); }
   for (const b of S.bunkers) {
     cyl(dyn, '#8a8f86', 2, .9, b.x, .45, b.z); cyl(dyn, '#6f756c', 1.4, .5, b.x, 1.1, b.z); box(dyn, '#e59a24', 1.1, .9, .3, b.x, .55, b.z + 1.95); box(dyn, '#333', .12, 1.6, .12, b.x - .8, 2.1, b.z); glow(dyn, '#ff5a3a', b.x - .8, 2.95, b.z, .22);
@@ -236,13 +246,41 @@ let tab = 'mauer';
 function baseSheet() {
   sheet(() => {
     const b = S.base, tabs = `<div class="row">${[['mauer', '🧱 Mauer'], ['lager', '📦 Vorrat'], ['bauen', '🔨 Bauen']].map(([k, n]) => btn(n, () => { tab = k; }, tab === k)).join('')}</div>`;
-    if (tab === 'mauer') return `<h3>🚩 Deine Basis</h3>${tabs}<p><b>${R.wallName(b.wall)}</b> (Stufe ${b.wall}) · Umwelt Stärke ${R.threat()} ${b.wall >= R.threat() ? '✅' : '⚠️'}</p><p>Alle 3 Tage kommt ein Sturm. Hält die Mauer nicht, verlierst du Vorräte und Ernte.</p>` + btn(`${R.wallName(b.wall + 1)} bauen<br><small>${cost(R.wallCost())}</small>`, () => { if (R.upgradeWall(...here())) changed(); }, !R.can(R.wallCost(), ...here()));
+    if (tab === 'mauer') {
+      const reg = R.region(), ws = Object.values(b.walls), low = ws.length ? Math.min(...ws.map(w => w.l)) : 0, n = ws.filter(w => w.l === low).length;
+      return `<h3>🚩 Deine Basis</h3>${tabs}<p>${!reg.closed || !reg.level ? '<b>Mauer offen</b> – sie schützt erst, wenn sie die Fahne rundum einschließt.' : `<b>Geschlossen · ${R.wallName(reg.level)}</b> (schwächstes Stück: Stufe ${reg.level})`}</p><p>Umwelt Stärke ${R.threat()} ${reg.level >= R.threat() ? '✅' : '⚠️'} · alle 3 Tage Sturm · ${ws.length} Stücke</p>`
+        + btn(`✏️ Mauer ziehen<br><small>je Stück ${cost(R.segmentCost(1))}</small>`, () => wallMode('wall'))
+        + (ws.length ? btn(`Schwächste ${n} Stücke → ${R.wallName(low + 1)}<br><small>je Stück ${cost(R.segmentCost(low + 1))} · so weit das Material reicht</small>`, () => { if (R.upgradeWeakest(...here())) changed(); }, !R.can(R.segmentCost(low + 1), ...here())) : '');
+    }
     if (tab === 'lager') return `<h3>📦 Vorratskiste</h3>${tabs}${packing(b.store)}`;
     return `<h3>🔨 Bauen</h3>${tabs}<p>Wählen, dann auf den Boden in deiner Basis tippen.</p>` + Object.entries(BUILD).map(([k, o]) => btn(`${o.name}<br><small>${cost(o.cost)} – ${o.info}</small>`, () => { placing = k; close(); toast('Tippe auf den Bauplatz.'); }, !R.can(o.cost, ...here()))).join('');
   });
 }
+// Zeichenmodus: mit dem Finger Stücke ziehen
+let tool = null, lastCell = null;
+function wallMode(t) {
+  tool = t; placing = null; path = []; pending = work = null; if (t) close();
+  $('mode').hidden = !t;
+  if (t) for (const b of $('mode').children) b.classList.toggle('on', b.dataset.t === t);
+}
+$('mode').onclick = e => { const b = e.target.closest('button'); if (b) wallMode(b.dataset.t || null); };
+function paint(x, y) {
+  const p = ground(x, y); if (!p) return;
+  const to = [Math.round(p.x / 2), Math.round(p.z / 2)], from = lastCell || to; let [i, j] = from, did = false;
+  // lückenlos von Feld zu Feld, nie schräg
+  for (let guard = 0; guard < 40; guard++) {
+    const k = i + ',' + j;
+    if (tool === 'erase') did = R.removeWall(k) || did; else { const res = R.placeWall(i, j, tool === 'gate', ...here()); if (res === null) { wallMode(null); break; } did = res || did; }
+    if (i === to[0] && j === to[1]) break;
+    if (Math.abs(to[0] - i) >= Math.abs(to[1] - j)) i += Math.sign(to[0] - i); else j += Math.sign(to[1] - j);
+  }
+  lastCell = to;
+  if (did) { syncWorld(); beep(tool === 'erase' ? 200 : 340, .06); }
+  refresh();
+}
 function open(s) {
   if (s.type === 'flag') return baseSheet();
+  if (s.type === 'seg') return sheet(() => { const w = S.base.walls[s.key]; if (!w) return null; return `<h3>${w.g ? '🚪 Tor' : '🧱 Mauerstück'} · ${R.wallName(w.l)}</h3>` + btn(`Verstärken → ${R.wallName(w.l + 1)}<br><small>${cost(R.segmentCost(w.l + 1))}</small>`, () => { if (R.upgradeSegment(s.key, ...here())) changed(); }, !R.can(R.segmentCost(w.l + 1), ...here())) + (w.g ? '' : btn(`Zum Tor machen<br><small>${cost(R.GATE_COST)}</small>`, () => { const [i, j] = s.key.split(',').map(Number); R.placeWall(i, j, true, ...here()); changed(); }, !R.can(R.GATE_COST, ...here()))) + btn('✕ Abreißen', () => { R.removeWall(s.key); syncWorld(); close(); }); });
   if (s.type === 'bunker') return sheet(() => { const b = s.b; return `<h3>🛡️ Bunker · Stufe ${b.lvl}</h3><p>Hier bist du vor der Umwelt sicher. Zum Schlafen brauchst du 1 Wasser und 1 Essen (hier oder dabei).</p>` + btn('🌙 Hier schlafen', sleepNow) + '<h4>Vorräte</h4>' + packing(b.store, R.bunkerCap(b)) + wearList() + btn(`Ausbauen<br><small>${cost(R.bunkerCost(b))}</small>`, () => { if (R.upgradeBunker(b)) changed(); }, !R.can(R.bunkerCost(b), ...here())); });
   const it = s.item;
   sheet(() => {
@@ -262,8 +300,8 @@ function stock() {
 }
 $('drink').onclick = () => { if (R.consume('wasser', ...here())) beep(600, .1); refresh(); };
 $('eat').onclick = () => { if (R.consume('essen', ...here())) beep(360, .1); refresh(); };
-$('bag').onclick = () => { placing = null; stock(); };
-$('travel').onclick = () => { if (!S.base) return stock(); if (R.inBase(...here())) { tab = 'bauen'; return baseSheet(); } walkTo(S.base.x, S.base.z); };
+$('bag').onclick = () => { wallMode(null); placing = null; stock(); };
+$('travel').onclick = () => { wallMode(null); if (!S.base) return stock(); if (R.inBase(...here())) { tab = 'bauen'; return baseSheet(); } walkTo(S.base.x, S.base.z); };
 
 // ---------- Anzeige ----------
 let audio;
@@ -303,6 +341,7 @@ function pick(x, y) { // trifft der Finger ein Objekt? (auch hohe Häuser)
 }
 function ground(x, y) { aim(x, y); return ray.ray.intersectPlane(floor, hitp) ? hitp : null; }
 function tap(x, y) {
+  if (tool) return; // beim Zeichnen übernimmt paint()
   close();
   if (placing) {
     const p = ground(x, y); if (p && R.build(placing, Math.round(p.x / 2) * 2, Math.round(p.z / 2) * 2, ...here())) { placing = null; changed(); }
@@ -312,12 +351,12 @@ function tap(x, y) {
   const t = pick(x, y); if (t) return interact(t);
   const p = ground(x, y); if (p) walkTo(p.x, p.z);
 }
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) { downAt = performance.now(); moved = 0; holding = false; } });
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) { downAt = performance.now(); moved = 0; holding = false; lastCell = null; if (tool) paint(e.clientX, e.clientY); } });
 cv.addEventListener('pointermove', e => {
   const o = fingers.get(e.pointerId); if (!o) return;
   const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
   if (other) { zoom = Math.max(.65, Math.min(1.8, zoom * Math.hypot(e.clientX - other[0], e.clientY - other[1]) / (Math.hypot(o[0] - other[0], o[1] - other[1]) || 1))); moved = 999; }
-  else moved += Math.abs(e.clientX - o[0]) + Math.abs(e.clientY - o[1]);
+  else { moved += Math.abs(e.clientX - o[0]) + Math.abs(e.clientY - o[1]); if (tool && moved < 999) paint(e.clientX, e.clientY); }
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
 });
 const up = e => { if (!fingers.delete(e.pointerId)) return; if (!fingers.size) { if (!holding && moved < 14 && e.type === 'pointerup') tap(e.clientX, e.clientY); holding = false; } };
@@ -327,7 +366,7 @@ cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 const cam = new THREE.Vector3(); let size = '', last = 0, slow = 0, hudT = 0, saveT = 0;
 function step(dt) {
   // Finger gehalten: in die Richtung laufen
-  if (fingers.size === 1 && moved < 999 && performance.now() - downAt > 260 && !placing) {
+  if (fingers.size === 1 && moved < 999 && performance.now() - downAt > 260 && !placing && !tool) {
     holding = true; repath -= dt;
     if (repath <= 0) { repath = .12; const [[x, y]] = fingers.values(); const p = ground(x, y); if (p) walkTo(p.x, p.z); }
   }
@@ -354,7 +393,7 @@ function step(dt) {
 const tags = [...Array(10)].map(() => $('tags').appendChild(document.createElement('span'))), tv = new THREE.Vector3();
 function labels() {
   const near = (t) => Math.hypot(t.x - hero.position.x, t.z - hero.position.z);
-  const list = [...(S.base ? [[S.base.x, 3.2, S.base.z - R.BASE_HALF + 1, '🚩 Basis']] : []), ...S.bunkers.filter(b => near(b) < 25).map(b => [b.x, 3.4, b.z, `🛡️ 💧${b.store.wasser || 0} 🥫${b.store.essen || 0}`]),
+  const list = [...(S.base ? [[S.base.x, 3.2, S.base.z, '🚩 Basis']] : []), ...S.bunkers.filter(b => near(b) < 25).map(b => [b.x, 3.4, b.z, `🛡️ 💧${b.store.wasser || 0} 🥫${b.store.essen || 0}`]),
     ...things.filter(t => t.w > 4 && LOOT[t.type] && t.g.visible && !S.looted[t.id] && near(t) < 18).sort((a, b) => near(a) - near(b)).slice(0, 4).map(t => [t.x, t.h + .8, t.z, `${S.tool < LOOT[t.type].tool ? '🔒 ' : '🔍 '}${LOOT[t.type].name}`])];
   camera.updateMatrixWorld();
   tags.forEach((el, i) => { const l = list[i]; el.hidden = !l || !$('sheet').hidden; if (el.hidden) return; tv.set(l[0], l[1], l[2]).project(camera); if (el.textContent !== l[3]) el.textContent = l[3]; el.style.transform = `translate(${(tv.x + 1) / 2 * innerWidth}px,${(1 - tv.y) / 2 * innerHeight}px) translate(-50%,-50%)`; });
@@ -387,4 +426,4 @@ loadModels().then(() => {
   if (!hadSave) sheet(() => '<h3>Such dir deinen Platz</h3><p>Lauf herum und plündere. Wo es dir gefällt, tippst du unten auf <b>🚩 Basis</b> – dort baust du deine Mauer.</p><p>Draußen kannst du über <b>🎒 Vorrat</b> Bunker errichten. Sie sind leer, bis du sie füllst.</p>');
 }).catch(e => { console.error(e); $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
-window.game = { R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, zoneAt, step, render, grid: () => grid() }; // für Tests
+window.game = { wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, zoneAt, step, render, grid: () => grid() }; // für Tests

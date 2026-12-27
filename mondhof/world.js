@@ -1,0 +1,140 @@
+// Materialien, Werkbank, Möbel, Aufträge und Arena (reine Regeln)
+import * as M from './pets.js';
+import { CROPS } from './rules.js';
+
+export const MATS = {
+  holz: { name: 'Holz', tile: [4, 8], region: 0 }, kraut: { name: 'Kräuter', tile: [1, 10], region: 0 },
+  stein: { name: 'Stein', tile: [5, 9], region: 1 }, kupfer: { name: 'Kupfer', tile: [4, 17], region: 1 },
+  eis: { name: 'Ewiges Eis', tile: [1, 14], region: 2 }, silber: { name: 'Silber', tile: [5, 14], region: 2 },
+  obsidian: { name: 'Obsidian', tile: [6, 14], region: 3 }, glut: { name: 'Glutstein', tile: [0, 14], region: 3 },
+  fisch: { name: 'Fisch', fish: true, region: 0 },
+};
+// Sammelstellen je Gebiet: was, woraus, wie oft
+export const NODES = [
+  [['holz', [0, 0], 2, 7], ['holz', [2, 0], 2, 4], ['kraut', [1, 10], 1, 9]],
+  [['stein', [12, 8], 2, 8], ['kupfer', [4, 16], 1, 6], ['holz', [4, 0], 2, 4], ['kraut', [13, 11], 1, 4]],
+  [['eis', [1, 14], 1, 7], ['silber', [4, 14], 1, 6], ['holz', [8, 0], 2, 5], ['stein', [15, 8], 2, 3]],
+  [['obsidian', [6, 14], 1, 8], ['glut', [0, 14], 1, 6], ['holz', [4, 0], 2, 4], ['kupfer', [4, 16], 1, 3]],
+];
+
+export function migrate(S) {
+  S.mats ||= {}; for (const k of Object.keys(MATS)) S.mats[k] ||= 0;
+  S.tool ||= 1; S.gear ||= {}; S.furn ||= {}; S.room ||= { size: 0, items: [] }; S.orders ||= []; S.arena ||= 0;
+  S.stats.gathered ||= 0; S.stats.crafted ||= 0; S.stats.orders ||= 0;
+  return S;
+}
+export const have = (S, k) => k in MATS ? S.mats[k] : k in CROPS ? S.crops[k] : S.gold;
+export const can = (S, cost) => Object.entries(cost).every(([k, v]) => have(S, k) >= v);
+export function pay(S, cost) { if (!can(S, cost)) return false; for (const [k, v] of Object.entries(cost)) { if (k in MATS) S.mats[k] -= v; else if (k in CROPS) S.crops[k] -= v; else S.gold -= v; } return true; }
+
+// ---------- Werkbank ----------
+const TOOL = [{ holz: 8, kraut: 4 }, { stein: 8, kupfer: 6, holz: 10 }, { eis: 8, silber: 6, kupfer: 6 }, { obsidian: 8, glut: 6, silber: 8 }];
+export const TOOLS = ['', 'Holzwerkzeug', 'Kupferwerkzeug', 'Silberwerkzeug', 'Obsidianwerkzeug', 'Glutwerkzeug'];
+export const toolCost = S => TOOL[S.tool - 1] || null;
+export const regionTool = r => r + 1; // welches Werkzeug die Bäume und Erze dort brauchen
+export function craftTool(S) { const c = toolCost(S); if (!c || !pay(S, c)) return false; S.tool++; S.stats.crafted++; return true; }
+export const GEAR = {
+  amulett: { name: 'Wolfsamulett', info: '+8 % Schaden je Stufe', icon: '⚔', color: '#a83248' },
+  weste: { name: 'Waldläuferweste', info: '+25 Leben je Stufe', icon: '♥', color: '#3f7a2a' },
+  schuhe: { name: 'Windschuhe', info: '+6 % Tempo je Stufe', icon: '»', color: '#2a6a9a' },
+};
+const GCOST = { amulett: [{ kraut: 6, fisch: 2 }, { kupfer: 8, fisch: 4 }, { silber: 8, eis: 4 }, { glut: 8, obsidian: 4 }], weste: [{ holz: 10, kraut: 6 }, { kupfer: 10, stein: 8 }, { silber: 10, holz: 20 }, { obsidian: 10, silber: 6 }], schuhe: [{ kraut: 10, holz: 4 }, { stein: 10, fisch: 4 }, { eis: 12, silber: 4 }, { glut: 6, eis: 12 }] };
+export const gearCost = (S, k) => GCOST[k][S.gear[k] || 0] || null;
+export function craftGear(S, k) { const c = gearCost(S, k); if (!c || !pay(S, c)) return false; S.gear[k] = (S.gear[k] || 0) + 1; S.stats.crafted++; return true; }
+export const ITEMS = {
+  steine: { name: 'Fangsteine ×3', info: 'zum Fangen wilder Monster', cost: { holz: 3, kraut: 2 }, give: S => S.stones += 3 },
+  kristall: { name: 'Meisterkristall', info: 'ab Stufe 15: letzte Entwicklung eines Monsters', cost: { kupfer: 8, silber: 6, fisch: 4 }, give: S => S.crystals = (S.crystals || 0) + 1 },
+};
+export function craftItem(S, k) { if (!pay(S, ITEMS[k].cost)) return false; ITEMS[k].give(S); S.stats.crafted++; return true; }
+
+// ---------- Haus ----------
+// sheet: Ausschnitt aus dem Häuser-Bild [x, y, Breite, Höhe] in Kacheln, sonst selbst gezeichnet
+export const FURN = {
+  bett: { name: 'Bett', w: 2, h: 2, comfort: 3, cost: { holz: 6, kraut: 4 } },
+  tisch: { name: 'Gedeckter Tisch', w: 3, h: 2, comfort: 3, cost: { holz: 8 }, sheet: [16, 16, 3, 2] },
+  teppich: { name: 'Teppich', w: 3, h: 2, comfort: 2, cost: { kraut: 8 }, flat: true },
+  fass: { name: 'Tonkrug', w: 1, h: 1, comfort: 1, cost: { holz: 3 }, sheet: [16, 15, 1, 1] },
+  korb: { name: 'Erntekorb', w: 1, h: 1, comfort: 1, cost: { kraut: 3, sonne: 2 }, sheet: [19, 14, 1, 1] },
+  blume: { name: 'Blumentopf', w: 1, h: 1, comfort: 1, cost: { kraut: 3 } },
+  banner: { name: 'Wandbanner', w: 1, h: 2, comfort: 2, cost: { kraut: 4, holz: 2 }, sheet: [22, 20, 1, 2] },
+  staender: { name: 'Waffenständer', w: 2, h: 2, comfort: 3, cost: { kupfer: 6, holz: 6 }, sheet: [14, 11, 2, 2] },
+  herd: { name: 'Teetisch', w: 2, h: 2, comfort: 3, cost: { stein: 8, kupfer: 3 }, sheet: [29, 8, 2, 2] },
+  aquarium: { name: 'Aquarium', w: 2, h: 1, comfort: 4, cost: { fisch: 6, stein: 4 } },
+  saeule: { name: 'Säule', w: 1, h: 3, comfort: 2, cost: { stein: 10 }, sheet: [0, 15, 1, 3] },
+  statue: { name: 'Goldstatue', w: 2, h: 3, comfort: 7, cost: { stein: 12, silber: 6 }, sheet: [1, 15, 2, 3] },
+  wache: { name: 'Jadewächter', w: 2, h: 3, comfort: 7, cost: { stein: 12, eis: 8 }, sheet: [1, 19, 2, 3] },
+  glutlampe: { name: 'Glutlampe', w: 1, h: 1, comfort: 5, cost: { glut: 4, obsidian: 6 } },
+};
+export const ROOMS = [{ w: 9, h: 8 }, { w: 11, h: 10, cost: { holz: 30, stein: 20 } }, { w: 13, h: 12, cost: { stein: 40, silber: 15, eis: 15 } }];
+export function craftFurn(S, k) { if (!pay(S, FURN[k].cost)) return false; S.furn[k] = (S.furn[k] || 0) + 1; S.stats.crafted++; return true; }
+export function grow(S) { const n = ROOMS[S.room.size + 1]; if (!n || !pay(S, n.cost)) return false; S.room.size++; return true; }
+const overlap = (a, b) => a.x < b.x + FURN[b.k].w && b.x < a.x + FURN[a.k].w && a.y < b.y + FURN[b.k].h && b.y < a.y + FURN[a.k].h;
+// Teppiche liegen unter allem, alles andere darf sich nicht überschneiden
+export function place(S, k, x, y) {
+  const R = ROOMS[S.room.size], f = FURN[k]; if (!S.furn[k]) return false;
+  const it = { k, x: Math.max(0, Math.min(R.w - f.w, x)), y: Math.max(0, Math.min(R.h - f.h, y)) };
+  if (overlap(it, { k: 'staender', x: 0, y: 0 })) return false; // dort steht die Werkbank
+  if (S.room.items.some(o => !!FURN[o.k].flat === !!f.flat && overlap(it, o))) return false;
+  S.furn[k]--; S.room.items.push(it); return true;
+}
+export function pickUp(S, i) { const it = S.room.items.splice(i, 1)[0]; if (it) S.furn[it.k] = (S.furn[it.k] || 0) + 1; return it; }
+export const comfort = S => S.room.items.reduce((a, i) => a + FURN[i.k].comfort, 0);
+export const bonus = S => ({ hp: Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0), dmg: .08 * (S.gear.amulett || 0), speed: .06 * (S.gear.schuhe || 0), gold: Math.floor(comfort(S) / 5) * .03 });
+
+// ---------- Aufträge ----------
+const WHO = ['Alte Mira', 'Fischer Tom', 'Schmied Borin', 'Kräuterfrau Ida', 'Wirtin Lene', 'Jäger Falk'];
+const reached = S => S.cleared.filter(Boolean).length;
+export function newOrder(S, rnd = Math.random) {
+  const region = Math.min(3, reached(S));
+  const pool = [...Object.keys(MATS).filter(k => MATS[k].region <= region), ...Object.keys(CROPS).filter(k => CROPS[k].region <= region)];
+  const free = pool.filter(p => !S.orders.some(o => o.k === p)), k = (free.length ? free : pool)[rnd() * (free.length || pool.length) | 0], n = 3 + (rnd() * 6 | 0) + Math.min(10, S.stats.orders >> 1);
+  const worth = k in CROPS ? CROPS[k].price : 8 + MATS[k].region * 7;
+  return { who: WHO[rnd() * WHO.length | 0], k, n, gold: Math.round(n * worth * 1.4 + 10), stones: rnd() < .35 ? 3 : 0 };
+}
+export function orders(S) { while (S.orders.length < 3) S.orders.push(newOrder(S)); return S.orders; }
+export function deliver(S, i) { const o = S.orders[i]; if (!o || !pay(S, { [o.k]: o.n })) return null; S.gold += o.gold; S.stones += o.stones; S.stats.orders++; S.orders[i] = newOrder(S); return o; }
+export function skip(S, i) { if (S.gold < 10) return false; S.gold -= 10; S.orders[i] = newOrder(S); return true; }
+
+// ---------- Arena: rundenweise Kämpfe, endlose Leiter ----------
+const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1)); return { id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p), energy: 1, guard: false }; };
+export function startBattle(S, rnd = Math.random) {
+  const floor = S.arena + 1, all = Object.values(M.SPECIES), n = Math.min(3, 1 + Math.floor(S.arena / 3));
+  const foes = Array.from({ length: n }, (_, i) => { const sp = all[rnd() * all.length | 0]; return fighter(sp.id, { lvl: Math.max(1, Math.round(floor * 1.1 - (n - 1 - i))), master: floor * 1.1 >= 18 }); });
+  return { floor, mine: S.team.map(id => fighter(id, S.pets[id])), foes, a: 0, b: 0, heal: 1, log: ['Der Kampf beginnt!'], over: null };
+}
+export const MOVES = { hit: 'Angriff', element: 'Elementarschlag', guard: 'Schutz', heal: 'Heiltrank' };
+function act(B, me, foe, move, name, rnd) {
+  const sp = M.SPECIES[me.id];
+  if (move === 'guard') { me.guard = true; me.energy = Math.min(3, me.energy + 1); B.log.push(`${name} geht in Deckung.`); return; }
+  let mult = 1;
+  if (move === 'element') { me.energy -= 2; mult = 1.8 * M.effect(sp.type, M.SPECIES[foe.id].type); } else me.energy = Math.min(3, me.energy + 1);
+  const dmg = Math.max(1, Math.round(me.atk * mult * (.85 + rnd() * .3) * (foe.guard ? .35 : 1)));
+  foe.hp = Math.max(0, foe.hp - dmg); foe.guard = false;
+  B.log.push(`${name}: ${MOVES[move]}, ${dmg} Schaden${move === 'element' && M.effect(sp.type, M.SPECIES[foe.id].type) > 1 ? ' – sehr wirksam!' : ''}`);
+}
+// Ein Zug: du wählst, der Gegner antwortet
+export function turn(S, B, move, rnd = Math.random) {
+  if (B.over) return B;
+  const me = B.mine[B.a], foe = B.foes[B.b], nm = M.SPECIES[me.id].names[M.stage(me.lvl)], fn = 'Gegner-' + M.SPECIES[foe.id].names[M.stage(foe.lvl)];
+  B.log = [];
+  if (move.startsWith('swap')) { const i = +move.slice(4); if (i === B.a || !B.mine[i]?.hp) return B; B.a = i; B.log.push('Du wechselst das Monster.'); }
+  else if (move === 'heal') { if (!B.heal) return B; B.heal = 0; me.hp = Math.min(me.max, me.hp + Math.round(me.max * .6)); B.log.push(`${nm} wird geheilt.`); }
+  else if (move === 'element' && me.energy < 2) return B;
+  else act(B, me, foe, move, nm, rnd);
+  if (foe.hp > 0) {
+    const mine = B.mine[B.a], strong = M.effect(M.SPECIES[foe.id].type, M.SPECIES[mine.id].type) >= 1;
+    act(B, foe, mine, foe.energy >= 2 && strong && rnd() < .75 ? 'element' : rnd() < .18 ? 'guard' : 'hit', fn, rnd);
+    if (!mine.hp) { B.log.push(`${M.SPECIES[mine.id].names[M.stage(mine.lvl)]} ist erschöpft.`); const i = B.mine.findIndex(p => p.hp); if (i < 0) B.over = 'lost'; else B.a = i; }
+  } else { B.log.push(`${fn} ist besiegt!`); if (B.b + 1 < B.foes.length) B.b++; else B.over = 'won'; }
+  return B;
+}
+export function finishBattle(S, B) {
+  const won = B.over === 'won', xp = won ? 14 + B.floor * 4 : 4 + B.floor;
+  const up = S.team.map(id => ({ id, ...M.giveXp(S, id, xp) }));
+  let gold = 0, extra = null;
+  if (won) {
+    S.arena++; gold = 20 + B.floor * 10; S.gold += gold;
+    if (B.floor % 5 === 0) { S.crystals = (S.crystals || 0) + 1; extra = 'Meisterkristall'; } else if (B.floor % 2 === 0) { S.stones += 3; extra = '3 Fangsteine'; }
+  }
+  return { won, gold, xp, extra, up };
+}

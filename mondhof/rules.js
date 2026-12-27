@@ -83,7 +83,7 @@ export function nextDay(S) {
   for (const p of S.plots) if (p && p.wet) { p.g = Math.min(CROPS[p.k].days, p.g + 1); p.wet = false; }
 }
 export function finishHunt(S, r) {
-  const keep = r.won ? 1 : r.quit ? .7 : .5, gold = Math.round(r.gold * keep * (1 + .08 * S.elixir.glueck));
+  const keep = r.won ? 1 : r.quit ? .7 : .5, gold = Math.round(r.gold * keep * (1 + .08 * S.elixir.glueck + (r.bonus || 0)));
   S.gold += gold; const seeds = {};
   for (const [k, n] of Object.entries(r.seeds)) { const got = Math.floor(n * keep + (r.won ? 0 : .4)); if (got) { S.seeds[k] += got; seeds[k] = got; } }
   S.stats.hunts++; S.stats.kills += r.kills; S.stats.best = Math.max(S.stats.best, Math.floor(r.time));
@@ -100,6 +100,10 @@ const Q = [
   ['Geh durch das Tor auf deine erste Jagd', S => S.stats.hunts, 1, 30],
   ['Ernte 4 Pflanzen', S => S.stats.harvest, 4, 40],
   ['Koche ein Gericht in der Küche', S => S.stats.meals, 1, 50],
+  ['Sammle beim Erkunden 10 Rohstoffe (Tor → Erkunden)', S => S.stats.gathered || 0, 10, 60],
+  ['Bau etwas an der Werkbank in deinem Haus', S => S.stats.crafted || 0, 1, 60],
+  ['Gewinne einen Kampf in der Arena (unten auf dem Hof)', S => S.arena || 0, 1, 80],
+  ['Erfülle einen Auftrag vom Auftragsbrett', S => S.stats.orders || 0, 1, 80],
   ['Besiege 150 Gegner', S => S.stats.kills, 150, 80],
   ['Besiege den Krötenkönig im Wiesenwald', S => S.cleared[0], 1, 150],
   ['Schalte eine zweite Waffe in der Schmiede frei', S => Object.keys(S.weapons).length, 2, 100],

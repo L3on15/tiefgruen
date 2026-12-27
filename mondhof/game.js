@@ -2,15 +2,19 @@
 import * as R from './rules.js';
 import { startHunt, BOSS_AT } from './hunt.js';
 import * as M from './pets.js';
+import * as W from './world.js';
+import { initScenes } from './scenes.js';
 
 const $ = id => document.getElementById(id), KEY = 'mondhof';
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch { /* kaputter Stand */ }
 const isNew = S?.v !== 1; if (isNew) S = R.fresh();
-M.migrate(S);
+M.migrate(S); W.migrate(S);
+S.crystals ||= 0;
+let scene; // Welten und Haus
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 // ---------- Bilder ----------
-const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
+const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
 const img = {}, white = {};
 const load = () => Promise.all(NAMES.map(n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(img[n] = i); i.onerror = () => no(n); i.src = `a/${n}.png`; })));
 const flashImg = n => white[n] ||= (() => { const c = document.createElement('canvas'), i = img[n]; c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c; })();
@@ -61,7 +65,7 @@ const shadow = (x, y, r) => { g.fillStyle = '#0003'; g.beginPath(); g.ellipse(x,
 const text = (s, x, y, c = '#fff', size = 7) => { g.font = `700 ${size}px N, system-ui`; g.textAlign = 'center'; g.lineWidth = 2; g.strokeStyle = '#1a1018'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
 
 // ---------- Der Hof ----------
-const FW = 12 * 16, FH = 21 * 16;
+const FW = 12 * 16, FH = 26 * 16;
 const PLOT = i => ({ x: 48 + (i % 4) * 26, y: 168 + (i / 4 | 0) * 24 });
 const PLACES = [
   { id: 'bett', name: 'Dein Haus', x: 12, y: 34, w: 64, h: 48, sheet: ['House', 0, 0, 4, 3], at: [44, 90] },
@@ -69,6 +73,8 @@ const PLACES = [
   { id: 'schmiede', name: 'Schmiede', x: 136, y: 100, w: 48, h: 48, sheet: ['House', 19, 0, 3, 3], at: [160, 156] },
   { id: 'tor', name: 'Tor zur Wildnis', x: 120, y: 32, w: 48, h: 48, sheet: ['House', 29, 20, 3, 3], at: [144, 88] },
   { id: 'stall', name: 'Monsterstall', x: 8, y: 262, w: 64, h: 48, sheet: ['House', 29, 0, 4, 3], at: [44, 316] },
+  { id: 'arena', name: 'Arena', x: 64, y: 332, w: 64, h: 48, sheet: ['House', 12, 0, 4, 3], at: [96, 388] },
+  { id: 'brett', name: 'Aufträge', x: 82, y: 278, w: 28, h: 26, at: [96, 312] },
   { id: 'laden', name: 'Samenhändler', x: 140, y: 272, w: 16, h: 24, at: [132, 292] },
 ];
 const hero = { x: 96, y: 132, face: 0, t: 0, to: null, then: null };
@@ -102,8 +108,8 @@ function drawFarm(dt, now) {
   ground(cx, cy, [0, 12], [[1, 12], [2, 12], [3, 12]]);
   // Wege
   const path = (x, y, w, h) => { g.fillStyle = '#d9a066'; g.fillRect(x, y, w, h); g.fillStyle = '#c98c58'; for (let i = 0; i < w * h / 60; i++) g.fillRect(x + (i * 37 % w), y + (i * 23 % h), 2, 1); };
-  path(34, 84, 124, 14); path(88, 84, 16, 76); path(26, 150, 140, 12); path(152, 162, 12, 130);
-  for (const [t, x, y] of TUFTS) if (!(x > 30 && x < 160 && y > 80 && y < 265)) tile('Nature', t[0], t[1], x, y);
+  path(34, 84, 124, 14); path(88, 84, 16, 76); path(26, 150, 140, 12); path(152, 162, 12, 154); path(40, 312, 124, 12); path(90, 322, 12, 66);
+  for (const [t, x, y] of TUFTS) if (!(x > 30 && x < 170 && y > 80 && y < 396)) tile('Nature', t[0], t[1], x, y);
   // Feld: Zaunpfosten und Beete
   for (let i = 0; i < R.PLOTS; i++) {
     const p = PLOT(i), open = i < S.open, v = S.plots[i];
@@ -121,7 +127,7 @@ function drawFarm(dt, now) {
   // Alles, was Höhe hat, von hinten nach vorne
   const things = [];
   for (const [tx, ty, x, y] of DECOR) things.push([y + 30, () => tile('Nature', tx, ty, x, y, 2, 2)]);
-  for (const p of PLACES) things.push([p.y + p.h, () => { if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
+  for (const p of PLACES) things.push([p.y + p.h, () => { if (p.id === 'brett') { g.fillStyle = '#3a2218'; g.fillRect(p.x + 3, p.y + 4, 3, 22); g.fillRect(p.x + 22, p.y + 4, 3, 22); g.fillRect(p.x, p.y, 28, 18); g.fillStyle = '#b07848'; g.fillRect(p.x + 1, p.y + 1, 26, 16); g.fillStyle = '#fff3d6'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 3 + i * 8, p.y + 3 + (i % 2) * 2, 6, 9); g.fillStyle = '#c0392b'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 5 + i * 8, p.y + 3 + (i % 2) * 2, 2, 2); } else if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
   S.team.forEach((id, i) => {
     const a = now * .25 + i * 2.1, x = 96 + Math.cos(a) * (46 + i * 14) * (i % 2 ? -1 : 1), y = 130 + Math.sin(a * 1.4) * 22 + i * 6;
     things.push([y + 8, () => { shadow(x, y + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), (Math.sin(a) > 0 ? 2 : 3) * 16, (now * 4 + i | 0) % 4 * 16, 16, 16, x, y); }]);
@@ -165,6 +171,14 @@ function farmTap(x, y) {
   const place = PLACES.find(p => x >= p.x - 6 && x <= p.x + p.w + 6 && y >= p.y - 10 && y <= p.y + p.h + 8);
   if (place) return walk(...place.at, () => { sound('click'); SHEETS[place.id](); });
   walk(Math.max(8, Math.min(FW - 8, x)), Math.max(48, Math.min(FH - 20, y)));
+}
+// Kamera für Welten und Haus: folgt dir, kleine Räume stehen mittig
+function viewBox(w, h) {
+  const d = Math.min(devicePixelRatio || 1, 3), top = 60 / K * d, bottom = 90 / K * d;
+  const cx = VW >= w ? (w - VW) / 2 : Math.max(0, Math.min(w - VW, hero.x - VW / 2));
+  const cy = VH - top - bottom >= h ? (h - VH) / 2 : Math.max(-top, Math.min(h + bottom - VH, hero.y - VH / 2));
+  const c = [Math.round(cx * K) / K, Math.round(cy * K) / K];
+  g.setTransform(K, 0, 0, K, -c[0] * K, -c[1] * K); g.imageSmoothingEnabled = false; return c;
 }
 
 // ---------- Die Jagd ----------
@@ -222,9 +236,9 @@ function drawHunt(dt, now) {
     g.drawImage(f.flash > 0 ? flashImg(n) : sheet, dir % (sheet.width / 16) * 16, fr * 16, 16, 16, Math.round(f.x - s / 2), Math.round(f.y - s / 2), s, s);
   }]);
   for (const p of H.pets) list.push([p.y + 7, () => {
-    const sp = M.SPECIES[p.id], s = p.lvl >= M.MASTER ? 1.35 : 1.05;
+    const sp = M.SPECIES[p.id], s = p.master ? 1.4 : 1.05;
     shadow(p.x, p.y + 6, 6);
-    g.globalAlpha = .35; g.fillStyle = p.lvl >= M.MASTER || p.shiny ? '#ffe27a' : M.TYPES[sp.type].color; g.beginPath(); g.ellipse(p.x, p.y + 6, 8, 4, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+    g.globalAlpha = .35; g.fillStyle = p.master || p.shiny ? '#ffe27a' : M.TYPES[sp.type].color; g.beginPath(); g.ellipse(p.x, p.y + 6, 8, 4, 0, 0, 7); g.fill(); g.globalAlpha = 1;
     sprite('m_' + M.petSprite(p.id, p.lvl), (p.dir || 0) * 16, (now * 8 | 0) % 4 * 16, 16, 16, p.x, p.y, s);
   }]);
   if (H.wild && !H.throwing) { const f = H.wild; list.push([f.y + 99, () => {
@@ -261,7 +275,9 @@ function drawHunt(dt, now) {
 cv.addEventListener('pointerdown', e => {
   if (H) { drag.on = true; drag.id = e.pointerId; drag.ox = drag.x = e.clientX; drag.oy = drag.y = e.clientY; return; }
   if (!$('sheet').hidden) return;
-  const d = cv.width / innerWidth / K, [cx, cy] = farmCam(); farmTap(e.clientX * d + cx, e.clientY * d + cy);
+  const d = cv.width / innerWidth / K;
+  if (scene.exploring || scene.inHouse) { const t = g.getTransform(); return scene.tap(e.clientX * d + -t.e / K, e.clientY * d + -t.f / K); }
+  const [cx, cy] = farmCam(); farmTap(e.clientX * d + cx, e.clientY * d + cy);
 });
 addEventListener('pointermove', e => {
   if (!drag.on || e.pointerId !== drag.id) return;
@@ -284,7 +300,7 @@ function open(render, locked = false) {
   if (was) s.querySelector('.panel').scrollTop = keep;
 }
 const refresh = () => { if (current) open(current.render, current.locked); hud(); };
-function close() { $('sheet').hidden = true; current = null; }
+function close() { $('sheet').hidden = true; current = null; fishing = null; }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) acts[+b.dataset.a]?.(); });
 const done = ok => { if (ok) { sound('chest'); save(); } else sound('click', .3); refresh(); };
 const costs = c => Object.entries(c).map(([k, v]) => `<i class="${S.crops[k] >= v ? '' : 'no'}">${cropPic(k, 18)}${S.crops[k]}/${v}</i>`).join('');
@@ -292,16 +308,119 @@ const row = (icon, title, info, right) => `<div class="row">${icon}<div><b>${tit
 
 const mpic = (id, lvl, size = 40, dark = false) => pic('m_' + M.petSprite(id, lvl), 0, 0, 16, 16, size).replace('<img ', dark ? '<img class="shadowed" ' : '<img ');
 const badge = id => `<u style="background:${M.TYPES[M.SPECIES[id].type].color};color:#1a1018">${M.TYPES[M.SPECIES[id].type].name}</u>`;
+const mat = (k, size = 22) => W.MATS[k].fish ? pic('m_Fish', 0, 0, 16, 16, size) : pic('Nature', W.MATS[k].tile[0] * 16, W.MATS[k].tile[1] * 16, 16, 16, size);
+const resPic = (k, size = 18) => k in W.MATS ? mat(k, size) : k in R.CROPS ? cropPic(k, size) : coin();
+const resName = k => W.MATS[k]?.name || R.CROPS[k]?.name || 'Gold';
+const need = c => `<span class="cost">${Object.entries(c).map(([k, v]) => `<i class="${W.have(S, k) >= v ? '' : 'no'}" title="${resName(k)}">${resPic(k)}${W.have(S, k)}/${v} <small>${resName(k)}</small></i>`).join('')}</span>`;
+const furnPic = k => { const f = W.FURN[k]; if (f.sheet) return pic('House', f.sheet[0] * 16, f.sheet[1] * 16, f.sheet[2] * 16, f.sheet[3] * 16, 40); return `<span class="orb" style="background:${{ bett: '#d0485a', teppich: '#8a3050', blume: '#5aa02c', aquarium: '#3f9ac8', glutlampe: '#e07a20' }[k]}">${f.comfort}</span>`; };
+
+// ---------- Haus und Werkbank ----------
+function goHome() { close(); scene.enter(); setMode('house'); }
+function leave() { scene.leave(); setMode('farm'); Object.assign(hero, { x: 44, y: 92, to: null, then: null, face: 0 }); hud(); }
+function setMode(m) { document.body.dataset.mode = m; if (m === 'house') houseBar(); if (m === 'explore') exploreBar(); }
+function houseBar() {
+  const own = Object.entries(S.furn).filter(([, n]) => n > 0), b = W.bonus(S);
+  $('modebar').innerHTML = `<div class="wood info">Gemütlichkeit ${W.comfort(S)} · +${b.hp} Leben · +${Math.round(b.gold * 100)} % Gold</div>
+    <div class="items">${own.map(([k, n]) => `<button data-furn="${k}" class="${scene.placing === k ? 'on' : ''}">${furnPic(k)}<span>${n}</span></button>`).join('') || '<p class="wood info">Noch keine Möbel – bau welche an der Werkbank.</p>'}</div>
+    <div class="actions"><button data-mode="bench">Werkbank</button><button data-mode="info">Vorräte</button><button data-mode="leave" class="go">Zum Hof</button></div>`;
+}
+function exploreBar() {
+  const E = scene.exploring;
+  $('modebar').innerHTML = `<div class="wood info">${R.REGIONS[E.region].name} · ${W.TOOLS[S.tool]}</div>
+    <div class="wood info">${Object.entries(E.got).map(([k, n]) => `${mat(k, 18)} ${n}`).join(' &nbsp;') || 'Tippe auf Bäume, Erze, Kisten, den Teich oder Monster.'}</div>
+    <div class="actions"><button data-mode="leave" class="go">Zurück zum Hof</button></div>`;
+}
+$('modebar').addEventListener('click', e => {
+  const f = e.target.closest('[data-furn]'), m = e.target.closest('[data-mode]')?.dataset.mode;
+  if (f) { scene.placing = scene.placing === f.dataset.furn ? null : f.dataset.furn; if (scene.placing) toast(`Tippe auf den Boden: ${W.FURN[scene.placing].name}`); houseBar(); }
+  if (m === 'leave') { sound('click'); leave(); }
+  if (m === 'bench') workbench();
+  if (m === 'info') SHEETS.info();
+});
+let benchTab = 'werk';
+function workbench() {
+  open(() => {
+    const tabs = [['werk', 'Ausrüstung'], ['moebel', 'Möbel'], ['haus', 'Ausbau']];
+    let h = `<h2>Werkbank</h2><div class="tabs">${tabs.map(([k, n]) => btn(n, () => { benchTab = k; refresh(); }, benchTab === k ? 'on' : '')).join('')}</div>`;
+    const after = ok => { done(ok); houseBar(); };
+    if (benchTab === 'werk') {
+      const tc = W.toolCost(S);
+      h += row(pic('pickaxe', 0, 0, 11, 13, 30), tc ? W.TOOLS[S.tool + 1] : W.TOOLS[S.tool], tc ? `öffnet die Rohstoffe des nächsten Gebiets ${need(tc)}` : 'Bestes Werkzeug', tc ? btn('Bauen', () => after(W.craftTool(S)), 'buy', !W.can(S, tc)) : '');
+      h += Object.entries(W.GEAR).map(([k, x]) => { const c = W.gearCost(S, k); return row(`<span class="orb" style="background:${x.color}">${x.icon}</span>`, `${x.name} <u>${S.gear[k] || 0}</u>`, `${x.info}${c ? need(c) : ''}`, c ? btn('Bauen', () => after(W.craftGear(S, k)), 'buy', !W.can(S, c)) : ''); }).join('');
+      h += Object.entries(W.ITEMS).map(([k, x]) => row('<span class="orb">◆</span>', `${x.name} <u>${k === 'steine' ? S.stones : S.crystals}</u>`, `${x.info}${need(x.cost)}`, btn('Bauen', () => after(W.craftItem(S, k)), 'buy', !W.can(S, x.cost)))).join('');
+    }
+    if (benchTab === 'moebel') h += Object.entries(W.FURN).map(([k, f]) => row(furnPic(k), `${f.name}${S.furn[k] ? ` <u>${S.furn[k]}</u>` : ''}`, `Gemütlichkeit +${f.comfort}${need(f.cost)}`, btn('Bauen', () => after(W.craftFurn(S, k)), 'buy', !W.can(S, f.cost)))).join('');
+    if (benchTab === 'haus') { const n = W.ROOMS[S.room.size + 1]; h += n ? row('<span class="orb">⌂</span>', 'Haus vergrößern', `auf ${n.w} × ${n.h} Felder ${need(n.cost)}`, btn('Bauen', () => after(W.grow(S)), 'buy', !W.can(S, n.cost))) : '<p>Dein Haus hat die volle Größe.</p>'; h += `<p>Je 5 Punkte Gemütlichkeit: +8 Leben und +3 % Gold auf der Jagd.</p>`; }
+    return h;
+  });
+}
+function furniture(i) {
+  const it = S.room.items[i];
+  open(() => `<h2>${W.FURN[it.k].name}</h2><p>Gemütlichkeit +${W.FURN[it.k].comfort}</p>${btn('Wegräumen', () => { W.pickUp(S, S.room.items.indexOf(it)); save(); sound('click'); close(); houseBar(); }, 'wide')}${it.k === 'bett' ? btn('Ausruhen und Monster kraulen', () => { S.team.forEach(id => M.giveXp(S, id, S.rested === S.day ? 0 : 6)); toast(S.rested === S.day ? 'Heute seid ihr schon ausgeruht.' : 'Ausgeruht: dein Team bekommt Erfahrung.'); S.rested = S.day; save(); close(); }, 'wide go') : ''}`);
+}
+
+// ---------- Erkunden: Angeln und wilde Monster ----------
+function startExplore(region) { close(); scene.explore(region); setMode('explore'); banner(`${R.REGIONS[region].name} erkunden`); }
+let fishing = null;
+function fish(region) {
+  const zone = .16 + S.tool * .03, at = .1 + Math.random() * (.8 - zone);
+  fishing = { t: 0, zone, at, region, speed: .75 + region * .18 };
+  open(() => `<h2>Angeln</h2><p>Tippe auf „Anbeißen!“, wenn der Zeiger im grünen Feld ist.</p><div class="fishbar"><i style="left:${at * 100}%;width:${zone * 100}%"></i><b id="needle"></b></div>${btn('Anbeißen!', () => {
+    const p = Math.abs((fishing.t * fishing.speed) % 2 - 1), ok = p >= fishing.at && p <= fishing.at + fishing.zone, big = ok && Math.abs(p - fishing.at - fishing.zone / 2) < fishing.zone * .18;
+    fishing = null; close();
+    if (ok) { const n = big ? 3 : 1; S.mats.fisch += n; scene.exploring.got.fisch = (scene.exploring.got.fisch || 0) + n; S.stats.gathered += n; sound('chest'); float(big ? 'Prachtfang! +3' : '+1 Fisch', hero.x, hero.y - 14, '#9ef0ff'); save(); exploreBar(); }
+    else { sound('hurt', .3); float('Entwischt!', hero.x, hero.y - 14, '#ffb0a0'); }
+  }, 'wide go')}`);
+}
+function meet(w, E) {
+  const sp = M.SPECIES[w.id]; let chance = sp.rare ? .2 : .4;
+  const show = () => open(() => `<h2>${sp.names[0]}${w.shiny ? ' ✨' : ''}</h2><p>${mpic(w.id, 1, 80)}<br>${badge(w.id)}</p><p>Füttere es, damit es zutraulich wird.</p>
+    <p class="cost center">${Object.keys(R.CROPS).filter(k => S.crops[k] > 0).map(k => btn(`${cropPic(k, 20)} geben`, () => { S.crops[k]--; chance = Math.min(.95, chance + { sonne: .15, mohn: .2, mond: .3, kristall: .5 }[k]); save(); sound('plant'); refresh(); }, 'feed')).join('') || 'Du hast keine Ernte dabei.'}</p>
+    ${btn(`Fangen ${Math.round(chance * 100)} % <small>(${S.stones} Fangsteine)</small>`, () => {
+      if (S.stones < 1) return toast('Keine Fangsteine. Bau welche an der Werkbank.');
+      S.stones--; scene.removeWild(w); close();
+      if (Math.random() < chance) { const x = M.addPet(S, w.id, w.shiny); S.stats.caught++; sound('win'); banner(x.dupe ? `Noch ein ${sp.names[0]}: +25 Erfahrung` : `${sp.names[0]} gefangen!`); }
+      else { sound('hurt'); toast(`${sp.names[0]} ist weggelaufen.`); }
+      save(); hud();
+    }, 'wide go')}`);
+  show();
+}
+
+// ---------- Arena ----------
+let battle = null;
+function arenaSheet() {
+  open(() => `<h2>Arena</h2><p>Rundenkämpfe mit deinem Team. Jeder Sieg öffnet die nächste Stufe, alle 5 Stufen gibt es einen Meisterkristall.</p><p class="big">Stufe ${S.arena + 1}</p>
+    <p class="cost center">${S.team.map(id => `<i>${mpic(id, S.pets[id].lvl, 44)} ${S.pets[id].lvl}</i>`).join('')}</p>
+    ${btn('Kämpfen', () => { battle = W.startBattle(S); close(); fightSheet(); }, 'wide go', !S.team.length)}`);
+}
+function fightSheet() {
+  open(() => {
+    const B = battle, me = B.mine[B.a], foe = B.foes[B.b];
+    const card = (f, mine) => `<div class="fighter ${mine ? 'mine' : ''}">${mpic(f.id, f.lvl, 72)}<div><b>${M.petName(f.id, f.lvl, f.master)} ${badge(f.id)}</b><small>Stufe ${f.lvl}</small><span class="hpbar"><i style="width:${f.hp / f.max * 100}%"></i></span><small>${f.hp} / ${f.max} · Energie ${'◆'.repeat(f.energy)}${'◇'.repeat(3 - f.energy)}</small></div></div>`;
+    const go = m => () => { W.turn(S, B, m); sound(m === 'guard' || m === 'heal' ? 'water' : m === 'element' ? 'boom' : 'hit', .5); if (B.over) return endFight(); refresh(); };
+    return `<h3>Stufe ${B.floor} · Gegner ${B.b + 1} von ${B.foes.length}</h3>${card(foe)}${card(me, true)}<p class="log">${B.log.join('<br>')}</p>
+      <div class="moves">${btn('Angriff<small>+1 Energie</small>', go('hit'))}${btn('Elementarschlag<small>2 Energie</small>', go('element'), 'go', me.energy < 2)}${btn('Schutz<small>Schaden −65 %, +1</small>', go('guard'))}${btn(`Heiltrank<small>${B.heal ? '1 übrig' : 'leer'}</small>`, go('heal'), '', !B.heal)}</div>
+      <p class="cost center">${B.mine.map((p, i) => i === B.a ? '' : btn(`${mpic(p.id, p.lvl, 24)} einwechseln`, go('swap' + i), 'feed', !p.hp)).join('')}</p>${btn('Aufgeben', () => { B.over = 'lost'; endFight(); }, 'link')}`;
+  }, true);
+}
+function endFight() {
+  const res = W.finishBattle(S, battle); battle = null; save(); sound(res.won ? 'win' : 'over'); hud();
+  open(() => `<h2 class="${res.won ? 'gold' : ''}">${res.won ? 'Sieg!' : 'Niederlage'}</h2><p>Dein Team bekommt ${res.xp} Erfahrung.</p>${res.gold ? `<p class="big">+${res.gold} ${coin()}</p>` : ''}${res.extra ? `<p class="good"><b>${res.extra}</b></p>` : ''}${res.up.filter(u => u.to > u.from).map(u => `<p class="good">${u.evolved ? `<b>${M.SPECIES[u.id].names[0]} entwickelt sich zu ${M.SPECIES[u.id].names[1]}!</b>` : `${M.petName(u.id, u.to)} erreicht Stufe ${u.to}`}</p>`).join('')}${btn('Weiter', () => arenaSheet(), 'wide go')}${btn('Zum Hof', close, 'wide')}`, true);
+}
+
 const SHEETS = {
+  arena: () => arenaSheet(),
+  brett: () => open(() => `<h2>Auftragsbrett</h2><p>Liefere, was die Leute brauchen.</p>${W.orders(S).map((o, i) => `<div class="row">${resPic(o.k, 34)}<div><b>${o.who}</b><small>${o.n}× ${resName(o.k)} · du hast ${W.have(S, o.k)}</small><small>Lohn: ${o.gold} Gold${o.stones ? ` + ${o.stones} Fangsteine` : ''}</small>${btn('anderer Auftrag (10 Gold)', () => done(W.skip(S, i)), 'link')}</div>${btn('Liefern', () => { const r = W.deliver(S, i); if (r) sound('win', .5); done(!!r); }, 'buy go', W.have(S, o.k) < o.n)}</div>`).join('')}`),
   stall: () => open(() => {
     const own = Object.keys(S.pets), crops = Object.keys(R.CROPS).filter(k => S.crops[k] > 0);
     const card = id => { const p = S.pets[id], inTeam = S.team.includes(id), sp = M.SPECIES[id];
-      return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl)}${p.shiny ? ' ✨' : ''} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.lvl < M.MASTER ? ` · Meister bei ${M.MASTER}` : ''}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div>${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}</div>`; };
+      return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.master ? '' : ` · Meister ab ${M.MASTER} mit Kristall`}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div>${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern<br>◆ ${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</div>`; };
     return `<h2>Monsterstall</h2><p>Team: ${S.team.length} / ${M.slots(S)}${M.slots(S) < 3 ? ' – weitere Plätze durch Bosssiege' : ''}<br><small>Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</small></p>
       ${[...S.team, ...own.filter(i => !S.team.includes(i))].map(card).join('')}
       <h3>Monsterbuch ${own.length} / ${Object.keys(M.SPECIES).length}</h3><div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : R.REGIONS[sp.region].name}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
   }),
-  bett: () => open(() => `<h2>Dein Haus</h2><p>Tag ${S.day} · ${S.stats.kills} Gegner besiegt · ${S.stats.bosses} Bosse</p>
+  bett: () => goHome(),
+  info: () => open(() => `<h2>Dein Haus</h2><p>Tag ${S.day} · ${S.stats.kills} Gegner besiegt · ${S.stats.bosses} Bosse</p>
     <h3>Vorräte</h3>${Object.entries(R.CROPS).map(([k, c]) => row(cropPic(k, 30), c.name, `Saat: ${S.seeds[k]}`, `<em>${S.crops[k]}</em>`)).join('')}
     ${btn(muted ? '🔇 Ton ist aus' : '🔊 Ton ist an', () => { muted = !muted; localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); tune(musicName); refresh(); }, 'wide')}`),
   kueche: () => open(() => `<h2>Küche</h2><h3>Gerichte für die nächste Jagd</h3>${S.meal ? `<p class="good">Gegessen wird: <b>${R.MEALS[S.meal].name}</b></p>` : ''}
@@ -314,7 +433,7 @@ const SHEETS = {
   laden: () => open(() => `<h2>Samenhändler</h2><p>„Frisch gesammelt!“ Die gewählte Saat wird als nächstes gesät.</p>${row('<span class="orb">◆</span>', 'Fangsteine ×5', `du hast ${S.stones}`, btn(`Kaufen<br>40 ${coin()}`, () => { const ok = S.gold >= 40; if (ok) { S.gold -= 40; S.stones += 5; } done(ok); }, 'buy', S.gold < 40))}${Object.entries(R.CROPS).map(([k, c]) => { const ok = R.seedOpen(S, k); return `<div class="row ${S.seed === k ? 'on' : ''}">${cropPic(k, 30)}<div><b>${ok ? c.name : '🔒 ' + c.name}</b><small>${ok ? `reift nach ${c.days} Jagd${c.days > 1 ? 'en' : ''} · du hast ${S.seeds[k]}` : `Besiege den Boss im ${R.REGIONS[c.region - 1].name}`}</small>${ok && S.seed !== k ? btn('Diese säen', () => { S.seed = k; done(true); }, 'link') : ''}</div>${btn(`Kaufen<br>${c.price} ${coin()}`, () => done(R.buySeed(S, k)), 'buy', !ok || S.gold < c.price)}</div>`; }).join('')}`),
   tor: () => open(() => `<h2>Tor zur Wildnis</h2><p>${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>.` : 'Tipp: In der Küche kannst du dich vorher stärken.'} Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b>.</p>${R.REGIONS.map((r, i) => {
     const ok = R.regionOpen(S, i), n = 'b_' + r.boss, s = img[n].height;
-    return row(pic(n, 0, 0, s, s, 52), `${ok ? '' : '🔒 '}${r.name}${S.cleared[i] ? ` <u>★${S.cleared[i]}</u>` : ''}`, ok ? `Boss: ${r.bossName}${S.cleared[i] ? ' · jetzt stärker, mehr Gold' : ''}` : `Besiege zuerst ${R.REGIONS[i - 1].bossName}`, btn('Los', () => hunt(i), 'buy go', !ok));
+    return row(pic(n, 0, 0, s, s, 52), `${ok ? '' : '🔒 '}${r.name}${S.cleared[i] ? ` <u>★${S.cleared[i]}</u>` : ''}`, ok ? `Boss: ${r.bossName}${S.cleared[i] ? ' · jetzt stärker, mehr Gold' : ''}` : `Besiege zuerst ${R.REGIONS[i - 1].bossName}`, `<span class="pair">${btn('Jagd', () => hunt(i), 'buy go', !ok)}${btn('Erkunden', () => startExplore(i), 'buy', !ok)}</span>`);
   }).join('')}`),
 };
 
@@ -334,7 +453,7 @@ function pause() {
 }
 function finish(quit = false) {
   const h = H; H = null; paused = false;
-  const res = R.finishHunt(S, { region: h.region, won: h.won, quit, gold: h.gold, seeds: h.seeds, kills: h.kills, time: h.time }); save();
+  const res = R.finishHunt(S, { region: h.region, won: h.won, quit, gold: h.gold, seeds: h.seeds, kills: h.kills, time: h.time, bonus: W.bonus(S).gold }); save();
   const news = [];
   for (const c of h.caught) { const x = M.addPet(S, c.id, c.shiny); S.stats.caught++; news.push(x.dupe ? `${M.SPECIES[c.id].names[0]} doppelt: +25 Erfahrung` : `<b>Neu im Monsterbuch: ${M.SPECIES[c.id].names[0]}${c.shiny ? ' ✨' : ''}</b>`); }
   for (const p of h.pets) { const x = M.giveXp(S, p.id, Math.round(h.kills / 12) + (h.won ? 15 : 0)); if (x.to > x.from) news.push(x.evolved ? `<b>${M.SPECIES[p.id].names[0]} entwickelt sich zu ${M.petName(p.id, x.to)}!</b>` : `${M.petName(p.id, x.to)} erreicht Stufe ${x.to}`); }
@@ -381,15 +500,18 @@ $('seeds').addEventListener('click', e => { const b = e.target.closest('[data-se
 $('pause').addEventListener('click', pause);
 $('catch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (H && !paused && !H.catch() && S.stones < 1) toast('Keine Fangsteine mehr. Der Samenhändler verkauft welche.'); });
 $('go').addEventListener('click', () => { if (!H) walk(144, 88, () => SHEETS.tor()); });
+$('home').addEventListener('click', () => { if (!H) walk(44, 90, goHome); });
 
 // ---------- Takt ----------
-let prev = performance.now();
+let prev = performance.now(), gotKey = '';
 function frame(t) {
   const dt = Math.min(.05, (t - prev) / 1000); prev = t;
   if (!window.hold) step(dt, t / 1000);
   requestAnimationFrame(frame);
 }
 function step(dt, now) {
+  if (fishing) { const n = $('needle'); fishing.t += dt; if (n) n.style.left = Math.abs((fishing.t * fishing.speed) % 2 - 1) * 100 + '%'; }
+  if (scene.exploring && !H) { const k = JSON.stringify(scene.exploring.got) + S.tool; if (k !== gotKey) { gotKey = k; exploreBar(); } }
   if (H) {
     if (!paused) {
       let dx = 0, dy = 0;
@@ -399,12 +521,21 @@ function step(dt, now) {
     }
     drawHunt(dt, now); hud();
     if (H.over) finish(); else if (H.offer && !current) levelSheet();
-  } else { stepFarm(dt); drawFarm(dt, now); }
+  } else {
+    stepFarm(dt);
+    if (scene.exploring || scene.inHouse) {
+      scene.draw(dt, now);
+      for (const p of particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 140 * dt; g.fillStyle = p.c; g.fillRect(p.x, p.y, 2, 2); }
+      for (const f of floats) { f.t += dt; text(f.s, f.x, f.y - f.t * 18, f.c, 8); }
+      particles.splice(0, particles.length, ...particles.filter(p => p.t < .6)); floats.splice(0, floats.length, ...floats.filter(f => f.t < 1));
+    } else drawFarm(dt, now);
+  }
 }
 
 function chooseStarter() {
   open(() => `<h2 class="gold">Wähle dein Monster</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Monsterstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}`, true);
 }
+scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: viewBox, walk, meet, fish, workbench, furniture, leave, houseBar });
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);
   save();
@@ -413,4 +544,4 @@ load().then(() => {
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });
 // Alles für unterwegs speichern und einmal Bescheid sagen
 navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (!localStorage.getItem(KEY + '-offline')) { localStorage.setItem(KEY + '-offline', '1'); toast('✓ Gespeichert: Mondhof läuft jetzt auch ohne Internet.'); } }).catch(() => {});
-window.game = { M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };
+window.game = { W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };

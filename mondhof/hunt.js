@@ -1,6 +1,7 @@
 // Die Jagd: Horden, Waffen, die von selbst feuern, Stufenaufstiege und ein Boss
 import { REGIONS, WEAPONS, PASSIVES, ELIXIRS } from './rules.js';
 import * as M from './pets.js';
+import { bonus } from './world.js';
 
 // Welche Art die gewöhnlichen Gegner je Gebiet haben (für Vor- und Nachteile)
 const FOE_TYPE = ['natur', 'feuer', 'wasser', 'feuer'];
@@ -10,13 +11,13 @@ const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), dist = (a,
 
 export function startHunt(S, region, fx) {
   const R = REGIONS[region], rank = S.cleared[region], meal = S.meal;
-  const hp = 100 + 6 * S.elixir.leben + (meal === 'brot' ? 40 : 0);
+  const B = bonus(S), hp = 100 + B.hp + 6 * S.elixir.leben + (meal === 'brot' ? 40 : 0);
   S.meal = null;
   const H = {
     region, rank, meal, hard: R.hard * (1 + rank * .7), time: 0, kills: 0, gold: 0, seeds: {}, hp, max: hp, level: 1, xp: 0, need: 4,
     x: 0, y: 0, face: 0, moving: false, inv: 0, weapons: { [S.weapon]: 1 }, passives: {}, meta: S.weapons, cool: {}, foes: [], shots: [], drops: [], fxs: [], texts: [],
     spawn: 0, elite: 30, nextWild: 10, wild: null, throwing: null, caught: [],
-    pets: (S.team || []).map((id, i) => ({ id, ...S.pets[id], x: -14 + i * 14, y: 14, cool: 1 + i * .3, dash: 0 })), boss: null, won: false, over: false, shake: 0, offer: null, orbit: 0, dmgBase: (1 + .05 * S.elixir.kraft) * (meal === 'suppe' ? 1.3 : 1),
+    pets: (S.team || []).map((id, i) => ({ id, ...S.pets[id], x: -14 + i * 14, y: 14, cool: 1 + i * .3, dash: 0 })), boss: null, won: false, over: false, shake: 0, offer: null, orbit: 0, dmgBase: (1 + .05 * S.elixir.kraft + B.dmg) * (meal === 'suppe' ? 1.3 : 1),
   };
 
   const P = k => H.passives[k] || 0;
@@ -88,7 +89,7 @@ export function startHunt(S, region, fx) {
     if (H.over || H.offer) return;
     H.time += dt; H.inv -= dt; H.shake = Math.max(0, H.shake - dt * 2.5);
     const len = Math.hypot(dx, dy); H.moving = len > .1;
-    if (H.moving) { const v = 52 * (1 + .1 * P('stiefel')) * Math.min(1, len) / len; H.x += dx * v * dt; H.y += dy * v * dt; H.face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0); }
+    if (H.moving) { const v = 52 * (1 + B.speed + .1 * P('stiefel')) * Math.min(1, len) / len; H.x += dx * v * dt; H.y += dy * v * dt; H.face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0); }
 
     // Nachschub: immer mehr, je länger es dauert
     if ((H.spawn -= dt) <= 0) {
@@ -208,7 +209,7 @@ export function startHunt(S, region, fx) {
       const t = nearest(p, 1, sp.style === 'pulse' ? 34 : 110).filter(f => !(f.wild && f.hp <= f.max * .12))[0];
       if (!t) return;
       p.cool = sp.style === 'pulse' ? 1.7 : 1.25;
-      if (sp.style === 'shot') { const b = Math.atan2(t.y - p.y, t.x - p.x); shot({ img: 'p_EnergyBall', fw: 16, tint: M.TYPES[sp.type].color, x: p.x, y: p.y, vx: Math.cos(b) * 150, vy: Math.sin(b) * 150, dmg: pow * damage() * M.effect(sp.type, FOE_TYPE[H.region]), pierce: p.lvl >= M.MASTER ? 4 : 1, life: 1, r: 6 }); }
+      if (sp.style === 'shot') { const b = Math.atan2(t.y - p.y, t.x - p.x); shot({ img: 'p_EnergyBall', fw: 16, tint: M.TYPES[sp.type].color, x: p.x, y: p.y, vx: Math.cos(b) * 150, vy: Math.sin(b) * 150, dmg: pow * damage() * M.effect(sp.type, FOE_TYPE[H.region]), pierce: p.master ? 4 : 1, life: 1, r: 6 }); }
       else if (sp.style === 'dash') { p.target = t; p.dash = .5; }
       else { H.fxs.push({ ring: M.TYPES[sp.type].color, x: p.x, y: p.y, t: 0, dur: .35, s: 36 }); for (const f of H.foes) if (!f.dead && dist(p, f) < 36 + f.r) petHit(p, f, pow); }
     });

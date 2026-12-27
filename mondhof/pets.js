@@ -31,9 +31,9 @@ export const SPECIES = Object.fromEntries([
 export const STARTERS = ['zuendel', 'blubbi', 'sprossi'];
 export const EVOLVE = 6, MASTER = 15;
 export const stage = l => l >= EVOLVE ? 1 : 0;
-export const petName = (id, l) => SPECIES[id].names[stage(l)] + (l >= MASTER ? ' ✦' : '');
+export const petName = (id, l, master) => SPECIES[id].names[stage(l)] + (master ? ' ✦' : '');
 export const petSprite = (id, l) => SPECIES[id].sprites[stage(l)];
-export const power = (id, p) => Math.round((8 + p.lvl * 2.5) * (stage(p.lvl) ? 1.35 : 1) * (p.lvl >= MASTER ? 1.35 : 1) * (p.shiny ? 1.25 : 1) * (SPECIES[id].rare ? 1.2 : 1));
+export const power = (id, p) => Math.round((8 + p.lvl * 2.5) * (stage(p.lvl) ? 1.35 : 1) * (p.master ? 1.4 : 1) * (p.shiny ? 1.25 : 1) * (SPECIES[id].rare ? 1.2 : 1));
 export const needXp = l => 12 + l * 9;
 export const slots = S => 1 + (S.cleared[0] > 0 ? 1 : 0) + (S.cleared[2] > 0 ? 1 : 0);
 
@@ -48,7 +48,7 @@ export function addPet(S, id, shiny = false) {
 export function giveXp(S, id, n) {
   const p = S.pets[id], from = p.lvl; p.xp += n;
   while (p.xp >= needXp(p.lvl)) { p.xp -= needXp(p.lvl); p.lvl++; }
-  return { from, to: p.lvl, evolved: stage(p.lvl) > stage(from), master: p.lvl >= MASTER && from < MASTER };
+  return { from, to: p.lvl, evolved: stage(p.lvl) > stage(from) };
 }
 export function toggleTeam(S, id) {
   const i = S.team.indexOf(id);
@@ -63,3 +63,4 @@ export function wildFor(region, rnd = Math.random) {
   return { id: pool[rnd() * pool.length | 0].id, shiny: rnd() < .04 };
 }
 export const catchChance = (f, rare) => Math.min(.95, (rare ? .15 : .3) + (1 - f.hp / f.max) * .65);
+export function crown(S, id) { const p = S.pets[id]; if (p.master || p.lvl < MASTER || !(S.crystals > 0)) return false; S.crystals--; p.master = true; return true; }

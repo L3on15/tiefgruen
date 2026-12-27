@@ -77,6 +77,13 @@ const figure = (frame, left) => sprite(`me${frame}${left}`, 14, 20, p => figureA
 const ROT = { '#f2bd94': '#93b274', '#8a4526': '#3a382a', '#b4603a': '#55523c', '#3f8a5a': '#77685a', '#2c6646': '#57483e', '#46557a': '#4a4a46', '#d8a43a': '#77685a', '#f2c862': '#8a7a68', '#e8917a': '#7a9460', '#ffffff': '#ff5a3a', '#2a1a14': '#c22a1a', '#7a5a34': '#57483e' };
 const zombie = (frame, left) => sprite(`z${frame}${left}`, 14, 20, p => { const q = (c, x, y, w = 1, h = 1) => p(ROT[c] || c, left ? 28 - x - w : x, y, w, h); figureArt(q, frame); q('#93b274', 20, 23, 8, 4); q('#77685a', 18, 22, 5, 5); q('#8a2a20', 9, 27, 4, 3); q('#8a2a20', 14, 17, 4, 2); }, true);
 
+// Die Waffe in deiner Hand: Keule, Speer, Beil, Machete
+const weapon = (l, left) => sprite(`wp${l}${left}`, 8, 18, q => { const p = (c, x, y, w = 1, h = 1) => q(c, left ? 8 - x - w : x, y, w, h);
+  if (l === 1) { p('#8a5a34', 3, 7, 2, 9); p('#a8733f', 2, 2, 4, 7); }
+  if (l === 2) { p('#8a5a34', 3, 4, 2, 14); p('#c4ccd4', 2, 1, 4, 3); p('#eef2f6', 3, 0, 2, 2); }
+  if (l === 3) { p('#8a5a34', 3, 4, 2, 13); p('#aab4bc', 4, 3, 4, 6); p('#e8ecf0', 7, 3, 1, 6); }
+  if (l === 4) { p('#5a3a24', 3, 12, 2, 5); p('#e8c46a', 2, 11, 4, 1); p('#c4ccd4', 3, 1, 3, 10); p('#f4f8fc', 5, 1, 1, 9); } });
+
 export function initPixel({ R, ZONES, $, layout }) {
   const el = document.createElement('canvas'); el.id = 'world'; $('c').after(el);
   const out = el.getContext('2d'), buf = document.createElement('canvas'), g = buf.getContext('2d');
@@ -208,6 +215,7 @@ export function initPixel({ R, ZONES, $, layout }) {
       for (const o of things) if (o.w > 4 && S.looted[o.id] && o.g.visible && near(o.x, o.z)) list.push({ img: sprite('done', 9, 9, p => { p('#5ee08a', 1, 4, 3, 3); p('#5ee08a', 3, 5, 3, 3); p('#5ee08a', 5, 1, 3, 5); }), sx: X(o.x) - 5, sy: Z(o.z - o.d / 2) - 10, z: 1e9 });
       zombies();
       add(me, hero.position.x, hero.position.z + .15);
+      if (S.weapon) add(weapon(Math.min(4, S.weapon), left), hero.position.x + (left ? -.55 : .55), hero.position.z + .12);
       list.sort((a, b) => a.z - b.z);
       for (const o of list) {
         g.drawImage(o.img, o.sx, o.sy, o.w ?? o.img.width / 2, o.h ?? o.img.height / 2); if (o.ref) hits.push({ x: o.sx, y: o.sy, w: o.w, h: o.h, ref: o.ref });

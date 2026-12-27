@@ -485,6 +485,19 @@ function paint(x, y) {
   if (did) { syncWorld(); beep(tool === 'erase' ? 200 : 340, .06); }
   refresh();
 }
+const weaponBtn = at => btn(`${S.weapon ? 'Bessere Waffe: ' : 'Waffe bauen: '}${R.weaponName((S.weapon || 0) + 1)}<br><small>${cost(R.weaponCost())}</small>`, () => { if (R.craftWeapon(...at)) beep(660, .25); }, !R.can(R.weaponCost(), ...at));
+const craftList = at => weaponBtn(at) + [['tool', R.toolName(S.tool + 1), R.toolCost()], ['sack', 'Größerer Rucksack', R.sackCost()], ...Object.entries(GEAR).map(([k, G]) => [k, `${G.name} Stufe ${(S.gear[k] || 0) + 1}`, R.gearCost(k)])].map(([k, n, c]) => btn(`${n}<br><small>${cost(c)}</small>`, () => { if (R.craft(k, ...at)) beep(660, .25); }, !R.can(c, ...at))).join('') + wearList();
+// Was man mit einem Möbelstück tun kann (im Keller, im Bunker)
+function useHtml(kind, id) {
+  const at = here(), u = R.USES[kind];
+  if (kind === 'regal' || kind === 'kiste') return S.base ? packing(S.base.store) : '';
+  if (kind === 'schrank') return wearList();
+  let h = '';
+  if (kind === 'werk') h += craftList(at);
+  if (kind === 'tank') h += btn(`2 trüb → 2 sauber<br><small>trüb vorhanden: ${R.have('dreck', ...at)}</small>`, () => R.filter(...at), R.have('dreck', ...at) < 2) + btn('Trinken', () => R.consume('wasser', ...at), !R.have('wasser', ...at));
+  if (u) h += R.usedToday(id) ? `<p>${u.label}: heute schon erledigt.</p>` : btn(`${u.label}<br><small>${u.info}</small>`, () => { if (R.use(kind, id, ...at)) beep(620, .2); }, !!u.cost && !R.can(u.cost, ...at));
+  return h;
+}
 function furnSheet(s) {
   sheet(() => {
     const b = bunker(), f = s.f; if (!b.furn.includes(f)) return null;
@@ -494,6 +507,7 @@ function furnSheet(s) {
     let h = `<h3>${R.FURN[f.k].name}</h3>`;
     if (f.k === 'bett') h += `<p>Zum Schlafen brauchst du 1 Wasser und 1 Essen.</p>` + btn('Hier schlafen', sleepNow);
     if (f.k === 'spind') h += wearList() + '<h4>Bunker</h4>' + btn(`Ausbauen: mehr Lagerplatz<br><small>${cost(R.bunkerCost(b))}</small>`, () => { R.upgradeBunker(b); }, !R.can(R.bunkerCost(b), b.x, b.z)) + btn('Neue Möbel', () => furnShop());
+    if (f.k !== 'bett' && f.k !== 'spind') h += useHtml(f.k, `b${denId}:${b.furn.indexOf(f)}`);
     return h + move + (R.FURN[f.k].cost ? btn('Wegräumen', change(() => b.furn.splice(b.furn.indexOf(f), 1))) : '');
   });
 }
@@ -511,7 +525,7 @@ function open(s) {
     if (it.k === 'zelt') h += btn('Schlafen', sleepNow) + wearList();
     if (it.k === 'filter') h += btn(`2 trüb → 2 sauber<br><small>trüb vorhanden: ${R.have('dreck', ...at)}</small>`, () => R.filter(...at), R.have('dreck', ...at) < 2);
     if (it.k === 'beet') h += it.g === undefined ? btn('Einpflanzen (1 Saat, 1 Wasser)', () => { R.plant(it, ...at); changed(); }, !R.have('saat', ...at) || !(R.have('dreck', ...at) + R.have('wasser', ...at))) : R.ripe(it) ? btn('Ernten', () => { R.harvest(it); changed(); }) : `<p>Noch ${2 - it.g} Nächte.</p>`;
-    if (it.k === 'werkbank') h += [['tool', `🔧 ${R.toolName(S.tool + 1)}`, R.toolCost()], ['sack', '🎒 Größerer Rucksack', R.sackCost()], ...Object.entries(GEAR).map(([g, G]) => [g, `${G.icon} ${G.name} Stufe ${(S.gear[g] || 0) + 1}`, R.gearCost(g)])].map(([k, n, c]) => btn(`${n}<br><small>${cost(c)}</small>`, () => { if (R.craft(k, ...at)) beep(660, .25); }, !R.can(c, ...at))).join('') + wearList();
+    if (it.k === 'werkbank') h += craftList(at);
     return h + btn('Abreißen', () => { S.base.items.splice(S.base.items.indexOf(it), 1); syncWorld(); close(); });
   });
 }
@@ -530,7 +544,7 @@ function planBase(on) {
 }
 $('plan').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) { if (R.found(...here())) { if (S.cstore) { for (const [k, v] of Object.entries(S.cstore)) S.base.store[k] = (S.base.store[k] || 0) + v; delete S.cstore; } planBase(false); syncWorld(); toast('Jetzt an der Fahne die Mauer ziehen.'); refresh(); } } else planBase(false); };
 function stock() {
-  sheet(() => { const g = R.goal(), indoors = denId !== null; return `<h3>Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h3>${slots(S.bag, () => {}, false, 12)}<p>Werkzeug: <b>${R.toolName(S.tool)}</b></p><div class="quest">${ICON.ziel}<span>${g.text}<br><small>${g.have} / ${g.need}</small></span></div>`
+  sheet(() => { const g = R.goal(), indoors = denId !== null; return `<h3>Rucksack <em>${R.bagSize()} / ${R.bagCap()}</em></h3>${slots(S.bag, () => {}, false, 12)}<p>Werkzeug: <b>${R.toolName(S.tool)}</b><br>Waffe: <b>${R.weaponName(S.weapon || 0)}</b></p>${weaponBtn(here())}<div class="quest">${ICON.ziel}<span>${g.text}<br><small>${g.have} / ${g.need}</small></span></div>`
     + (S.base || indoors ? '' : btn('Basis planen<br><small>Erst Umrisse ansehen, dann gründen.</small>', () => planBase(true)))
     + (indoors ? '' : btn(`Bunker hier bauen<br><small>${cost(R.BUNKER_COST)}</small>`, () => { if (!roomFor(...here())) return toast('Hier ist es zu eng für einen Bunker.'); if (R.buildBunker(...here())) { changed(); close(); } }, !R.can(R.BUNKER_COST, ...here()) || R.inBase(...here()))) + wearList()
     + btn('Karte öffnen', () => mapSheet()) + `<h4>Deine Orte</h4><p>Basis: ${S.base ? list(S.base.store) : 'noch keine'}</p>${S.bunkers.map((b, i) => `<p>Bunker ${i + 1}: ${list(b.store)}</p>`).join('')}` + btn('Neues Spiel', () => sheet(() => '<h3>Wirklich alles löschen?</h3>' + btn('Ja, neu anfangen', () => { R.reset(); R.save(); location.reload(); }))); });
@@ -689,7 +703,7 @@ loadModels().then(() => pixelIcons(ICON)).then(() => {
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
 pixel = initPixel({ R, ZONES, $, layout: { zoneAt, lakeD, CITY: R.CITY } });
 zed = initZombies({ R, toast, beep });
-keller = initCellar({ THREE, R, $, renderer, put, box, mat, lib, clone: THREE.clone, sheet, close, btn, cost, here, sleepNow, refresh, toast, beep });
+keller = initCellar({ THREE, R, $, renderer, put, box, mat, lib, clone: THREE.clone, sheet, close, btn, useHtml, cost, here, sleepNow, refresh, toast, beep });
 // Start im Basisschnitt (wenn du zu Hause bist oder noch keinen Platz gewählt hast)
 const home = () => { if (denId === null && (!S.base || R.inBase(...here()))) keller.show(); };
 window.game = { zed: () => zed, enterHouse, keller, planBase, mapSheet, zoneAt, cull, chunks: () => chunks, roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, step, render, grid: () => grid() }; // für Tests

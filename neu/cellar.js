@@ -23,7 +23,7 @@ export const ART = {
   werk(p) { p('#4a3a30', 2, 0, 34, 16); for (const [x, h, c] of [[5, 10, '#c4ccd4'], [11, 7, '#e0ad3f'], [17, 12, '#c4ccd4'], [24, 8, '#c8503f'], [30, 11, '#c4ccd4']]) { p(c, x, 3, 2, h); p(c, x - 1, 2, 4, 3); } wood(p, 0, 22, 40, 4); wood(p, 3, 26, 4, 16); wood(p, 33, 26, 4, 16); wood(p, 7, 32, 26, 3); p('#c8503f', 6, 17, 11, 5); p('#e8e2d2', 10, 16, 3, 1); p('#848c96', 24, 19, 10, 3); },
 };
 
-export function initCellar({ R, $, renderer, sheet, close, btn, cost, here, sleepNow, refresh, beep }) {
+export function initCellar({ R, $, renderer, sheet, close, btn, useHtml, cost, here, sleepNow, refresh, beep }) {
   const W = 195, TOP = 150, RH = 84, FLOOR = 70; // Pixel: Breite, Gelände, Raumhöhe, Bodenkante im Raum
   // Plätze je Raum: hinten vier an der Wand, vorne drei
   const SPOTS = [[29, 0], [74, 0], [121, 0], [166, 0], [52, 1], [98, 1], [144, 1]], BASE = [FLOOR - 6, FLOOR + 7];
@@ -129,7 +129,7 @@ export function initCellar({ R, $, renderer, sheet, close, btn, cost, here, slee
   });
   function slotSheet(f, r, slot) {
     const k = R.floors()[f][r].items[slot];
-    if (k) return sheet(() => R.floors()[f][r].items[slot] ? `<h3>${R.CELLAR[k].name}</h3><p>${R.CELLAR[k].info}</p>${k === 'bett' ? btn('Schlafen', () => sleepNow(true)) : ''}${btn('Abbauen<br><small>halbes Material zurück</small>', () => { R.removeCellar(f, r, slot); close(); })}` : null);
+    if (k) return sheet(() => R.floors()[f][r].items[slot] ? `<h3>${R.CELLAR[k].name}</h3><p>${R.CELLAR[k].info}</p>${k === 'bett' ? btn('Schlafen', () => sleepNow(true)) : useHtml(k, `k${f},${r},${slot}`)}<hr>${btn('Abbauen<br><small>halbes Material zurück</small>', () => { R.removeCellar(f, r, slot); close(); })}` : null);
     sheet(() => R.floors()[f][r].items[slot] ? null : `<h3>Was kommt hierhin?</h3>${Object.entries(R.CELLAR).map(([id, c]) => btn(`${c.name}<br><small>${cost(c.cost)} · ${c.info}</small>`, () => { if (R.placeCellar(f, r, slot, id, ...here())) { R.save(); beep(620, .2); close(); } })).join('')}`);
   }
 

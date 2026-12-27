@@ -7,8 +7,10 @@ export function initZombies({ R, toast, beep }) {
   // darf ein Zombie hier stehen? Nie auf der Mauer oder in deinem ummauerten Bereich
   const free = (G, x, z, outside) => { if (!G.free(x, z)) return false; if (!outside || !R.S.base) return true; const k = R.cell(x, z); return !R.S.base.walls[k] && !R.region().inside.has(k); };
 
+  let warned = 0;
   function hit(list, z) {
-    z.hp -= R.S.tool; z.hurt = .25; beep(150, .08);
+    if (!R.S.weapon) { if (Date.now() - warned > 2500) { warned = Date.now(); toast('Ohne Waffe hast du keine Chance – lauf! Baue dir im Rucksack eine Keule.'); } return; }
+    z.hp -= R.S.weapon; z.hurt = .25; beep(150, .08);
     if (z.hp > 0) return;
     list.splice(list.indexOf(z), 1);
     if (Math.random() < .4 && R.bagSize() < R.bagCap()) { const k = Math.random() < .7 ? 'stoff' : 'teile'; R.S.bag[k] = (R.S.bag[k] || 0) + 1; toast(`Zombie erledigt: +1 ${R.MAT[k]}`); } else toast('Zombie erledigt.');
@@ -38,7 +40,7 @@ export function initZombies({ R, toast, beep }) {
       }
       if (z.chase && d < 1.1 && z.cool <= 0) { z.cool = 1.4; attacked = R.hurt(7 + R.threat()) || attacked; beep(90, .2); }
       // Stehst du still neben ihm, wehrst du dich von selbst
-      if (idle && d < 1.3 && idleHit <= 0) { idleHit = .9; hit(list, z); }
+      if (idle && R.S.weapon && d < 1.3 && idleHit <= 0) { idleHit = .9; hit(list, z); }
     }
     return attacked; // true: du bist zusammengebrochen
   }

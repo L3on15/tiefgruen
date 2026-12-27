@@ -281,3 +281,33 @@ function cellarDay() {
 
 // Ein Biss. Wahr, wenn du dabei zusammenbrichst
 export function hurt(n) { S.hp -= n; if (S.hp > 0) return false; faint(); return true; }
+
+// ---------- Möbel benutzen: jedes einmal pro Tag (id merkt sich, welches) ----------
+export const USES = {
+  beet: { label: 'Gießen', info: '1 Wasser, dafür +2 Essen', cost: { wasser: 1 }, get: { essen: 2 }, done: '🌱 Gegossen: +2 Essen' },
+  herd: { label: 'Warm kochen', info: '2 Essen, macht ganz satt und heilt', cost: { essen: 2 }, hunger: 100, hp: 30, done: '🍲 Eine warme Mahlzeit.' },
+  tisch: { label: 'In Ruhe essen', info: '1 Essen und 1 Wasser', cost: { essen: 1, wasser: 1 }, hunger: 55, durst: 55, hp: 10, done: 'Das tat gut.' },
+  sofa: { label: 'Ausruhen', info: 'heilt 25 Leben', hp: 25, done: 'Ausgeruht.' },
+  sessel: { label: 'Kurz sitzen', info: 'heilt 15 Leben', hp: 15, done: 'Kurz durchgeatmet.' },
+  buecher: { label: 'Lesen und tüfteln', info: 'du findest eine Idee: +1 Teil', get: { teile: 1 }, done: '💡 Neue Idee: +1 Teil' },
+  pflanze: { label: 'Pflegen', info: '1 Wasser, gibt Saat', cost: { wasser: 1 }, get: { saat: 1 }, done: '🌱 +1 Saat' },
+  lampe: { label: 'Bei Licht flicken', info: '2 Stoff, dein Schutz ist wieder voll', cost: { stoff: 2 }, schutz: 100, done: 'Schutz geflickt.' },
+  teppich: { label: 'Kurz hinlegen', info: 'heilt 10 Leben', hp: 10, done: 'Kurz die Augen zu.' },
+};
+USES.stuhl = USES.sessel;
+export const usedToday = id => S.used?.[id] === S.day;
+export function use(kind, id, x, z) {
+  const u = USES[kind]; if (!u || usedToday(id)) return false;
+  if (u.cost && !can(u.cost, x, z)) return say('Dafür fehlt dir etwas.'), false;
+  if (u.cost) pay(u.cost, x, z);
+  for (const [k, v] of Object.entries(u.get || {})) S.bag[k] = (S.bag[k] || 0) + v;
+  for (const k of ['hunger', 'durst', 'hp']) if (u[k]) S[k] = Math.min(100, S[k] + u[k]);
+  if (u.schutz) S.schutz = u.schutz;
+  (S.used ||= {})[id] = S.day; say(u.done); return true;
+}
+
+// ---------- Waffen: ohne sie kannst du nur weglaufen ----------
+const WEAPONS = ['Keule', 'Speer', 'Beil', 'Machete'];
+export const weaponName = l => l <= 0 ? 'keine' : WEAPONS[l - 1] || `Machete +${l - 4}`;
+export function weaponCost() { const l = (S.weapon || 0) + 1, f = 1.6 ** Math.max(0, l - 4); return l === 1 ? { holz: 8 } : l === 2 ? { holz: 10, metall: 6 } : l === 3 ? { holz: 8, metall: 14, teile: 2 } : { metall: Math.round(20 * f), teile: Math.round(5 * f), stoff: Math.round(6 * f) }; }
+export function craftWeapon(x, z) { const c = weaponCost(); if (!can(c, x, z)) return say('Dafür fehlt dir Material.'), false; pay(c, x, z); S.weapon = (S.weapon || 0) + 1; say(`⚔️ Neue Waffe: ${weaponName(S.weapon)}`); return true; }

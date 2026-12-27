@@ -62,8 +62,8 @@ u{text-decoration:none;background:#3a2218;color:#ffe27a;border-radius:5px;paddin
 .xpline{display:block;height:5px;background:#0002;border-radius:3px;margin:3px 0}.xpline i{display:block;height:100%;background:#5aa02c;border-radius:3px}.feed{font-size:11px;padding:3px 6px}
 .hunting #toast{bottom:calc(env(safe-area-inset-bottom) + 120px)}
 #modebar{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:none;flex-direction:column;gap:6px}
-body[data-mode=house] #modebar,body[data-mode=explore] #modebar{display:flex}
-body[data-mode=house] #bottom,body[data-mode=explore] #bottom,body[data-mode=house] #quest,body[data-mode=explore] #quest{display:none}
+body[data-mode=house] #modebar,body[data-mode=explore] #modebar,body[data-mode=town] #modebar{display:flex}
+body[data-mode=town] #bottom,body[data-mode=town] #quest,body[data-mode=house] #bottom,body[data-mode=explore] #bottom,body[data-mode=house] #quest,body[data-mode=explore] #quest{display:none}
 body.hunting #modebar{display:none}
 .info{padding:5px 10px;text-align:center;font-weight:700;font-size:13px}
 .items{display:flex;gap:6px;overflow-x:auto;touch-action:pan-x;padding:2px 2px 6px}.items button{flex:none;width:56px;height:56px;background:#f6dfb4;color:#3a2218;position:relative;padding:2px}.items button.on{background:#ffe27a}.items span{position:absolute;right:4px;bottom:0;font-size:12px}.items .orb{margin:auto}
@@ -107,14 +107,20 @@ button.violet{background:linear-gradient(#8a5ae0,#5a30b0)}button:disabled{filter
 #modebar .items{gap:6px}#modebar .items .card{width:82px;height:92px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:5px 2px 3px;background:#f6dfb4;color:#3a2218}
 .card b{font-size:11px;line-height:1.1;white-space:nowrap;overflow:hidden;max-width:100%}.card small{font-size:11px;display:flex;gap:4px;font-weight:700}.card small i{font-style:normal;display:inline-flex;align-items:center}.card small i.no{color:#b0302a}
 .card img{margin:auto 0}#modebar .items .card.own{background:#e8f4c0}#modebar .items .card.on{background:#ffe27a}.swatch{width:60px;height:40px;border:2px solid #3a2218;border-radius:6px;margin:auto 0}
-#backup{pointer-events:auto;font-size:12px;padding:0 10px;margin-right:auto;margin-left:6px;align-self:center;height:30px}
+#modebar .got{text-align:center;padding-left:8px;padding-right:8px}
+#top .line{gap:4px}#top .line>div{padding:5px 7px;gap:5px;font-size:13px;white-space:nowrap}
+#awards{white-space:nowrap;pointer-events:auto;font-size:12px;padding:0 6px;margin-right:auto;align-self:center;height:30px}
+#backup{pointer-events:auto;font-size:12px;padding:0 6px;margin-left:0;align-self:center;height:30px}
 textarea{width:100%;font:400 12px ui-monospace,monospace;padding:8px;border:2px solid #c99a62;border-radius:8px;background:#fff3d6;color:#3a2218;resize:none;word-break:break-all;-webkit-user-select:text;user-select:text;touch-action:auto}
+.doors{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.doors button{padding:10px 3px;min-height:104px;background:linear-gradient(#5a4638,#33261e)}.doors button.boss{grid-column:span 3;background:linear-gradient(#a83248,#601828)}.doors b{display:block;font-size:28px}.doors small{display:block;font-weight:400;font-size:11px}
+.cavepet{display:inline-block!important;text-align:center;width:54px}.egg{font-size:64px;text-align:center}.dex .pick{background:none;border:0;box-shadow:none;color:#3a2218;padding:0;width:100%}.dex div.on{background:#ffe27a;border-color:#5aa02c}.dex .pick small{display:block;font-weight:400}
+.meter{position:relative;height:40px;background:#3a2218;border-radius:10px;overflow:hidden;margin:14px 0}.meter i{position:absolute;top:0;bottom:0;background:#5aa02c}.meter b{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff3c4}#strike{min-height:64px;font-size:20px;touch-action:none}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#f6dfb4;font:400 28px F,serif;z-index:9;background:#1a1220}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
-<div id="top"><div class="line"><div class="wood" id="gold"></div><button id="backup" aria-label="Spielstand sichern">💾 Sichern</button><div class="wood" id="inv"></div></div><div class="wood" id="quest"></div></div>
+<div id="top"><div class="line"><div class="wood" id="gold"></div><button id="backup" aria-label="Spielstand sichern">💾</button><button id="awards" aria-label="Erfolge und Wetter">🏆</button><div class="wood" id="inv"></div></div><div class="wood" id="quest"></div></div>
 <div id="bottom"><div id="seeds"></div><div class="actions"><button id="home">⌂ Haus</button><button id="go">⚔ Los</button></div></div>
 <div id="modebar"></div>
 <div id="battle" hidden></div>

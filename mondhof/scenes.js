@@ -2,6 +2,8 @@
 import { REGIONS, CROPS } from './rules.js';
 import * as W from './world.js';
 import * as M from './pets.js';
+import * as X from './more.js';
+import * as Town from './town.js';
 import { drawFurn, drawRoom, OY } from './furniture.js';
 
 const T = 16, SIZE = 26 * T;
@@ -16,12 +18,12 @@ export function initScenes(x) {
     const pond = spot(46) || { x: 90, y: 90 };
     for (const [mat, t, w, n] of W.NODES[region]) for (let i = 0; i < n; i++) { const p = spot(w === 2 ? 20 : 12); if (p) nodes.push({ kind: 'node', mat, t, w, x: p.x, y: p.y, hp: 4, need: mat === 'kraut' ? 0 : W.regionTool(region), shake: 0 }); }
     for (let i = 0; i < 2; i++) { const p = spot(12); if (p) nodes.push({ kind: 'chest', x: p.x, y: p.y }); }
-    const wild = []; for (let i = 0; i < 3; i++) { const p = spot(14); if (p) wild.push({ ...M.wildFor(region), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
+    const wild = []; for (let i = 0; i < 3; i++) { const p = spot(14); if (p) wild.push({ ...X.wildNow(S, region), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
     const deco = Array.from({ length: 90 }, () => ({ t: REGIONS[region].deco[rnd() * REGIONS[region].deco.length | 0], x: rnd() * SIZE, y: rnd() * SIZE }));
     E = { region, nodes, wild, deco, pond, work: null, got: {} };
     Object.assign(hero, { x: SIZE / 2, y: SIZE - 40, to: null, then: null, face: 1 });
   }
-  const give = (k, n, at) => { S.mats[k] += n; E.got[k] = (E.got[k] || 0) + n; S.stats.gathered += n; float(`+${n} ${W.MATS[k].name}`, at.x, at.y - 14, '#ffe27a'); };
+  const give = (k, n, at) => { n += Town.extra(S, 'bergmann'); S.mats[k] += n; E.got[k] = (E.got[k] || 0) + n; S.stats.gathered += n; float(`+${n} ${W.MATS[k].name}`, at.x, at.y - 14, '#ffe27a'); };
   function use(n) {
     if (n.need > S.tool) return toast(`Dafür brauchst du ${W.TOOLS[n.need]}. Bau es an der Werkbank in deinem Haus.`);
     E.work = { n, t: 0 };
@@ -77,6 +79,7 @@ export function initScenes(x) {
       const big = !!M.SPECIES[w.id].legend; list.push([w.y + 7, () => { if (big) { g.fillStyle = `rgba(255,220,90,${.28 + Math.sin(now * 4) * .1})`; g.beginPath(); g.arc(w.x, w.y, 24 + Math.sin(now * 4) * 2, 0, 7); g.fill(); } shadow(w.x, w.y + (big ? 16 : 6), big ? 13 : 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, big ? 1 : 1.2); text((big ? '★ ' : '') + M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - (big ? 22 : 11), big || w.shiny ? '#ffe27a' : '#fff', big ? 8 : 6); }]); }
     list.push([hero.y + 8, () => { drawHero(hero.x, hero.y, hero.face, !!hero.to || E.moving, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
+    x.sky(now);
   }
 
   // ---------- Das Haus von innen ----------

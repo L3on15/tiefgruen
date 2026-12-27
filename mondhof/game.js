@@ -5,19 +5,23 @@ import * as M from './pets.js';
 import * as W from './world.js';
 import { initScenes } from './scenes.js';
 import { openBattle } from './battle.js';
+import * as X from './more.js';
+import { initMore } from './more-ui.js';
+import * as T from './town.js';
+import { initTown } from './town-ui.js';
 import { encode, decode } from './backup.js';
 import { drawFurn, FLOORS, WALLS } from './furniture.js';
 
 const $ = id => document.getElementById(id), KEY = 'mondhof';
 let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch { /* kaputter Stand */ }
 const isNew = S?.v !== 1; if (isNew) S = R.fresh();
-M.migrate(S); W.migrate(S);
+M.migrate(S); W.migrate(S); X.migrate(S); T.migrate(S);
 S.crystals ||= 0;
 let scene; // Welten und Haus
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 // ---------- Bilder ----------
-const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
+const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
 const img = {}, white = {};
 const load = () => Promise.all(NAMES.map(n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(img[n] = i); i.onerror = () => no(n); i.src = `a/${n}.png`; })));
 const flashImg = n => white[n] ||= (() => { const c = document.createElement('canvas'), i = img[n]; c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c; })();
@@ -70,7 +74,7 @@ const shadow = (x, y, r) => { g.fillStyle = '#0003'; g.beginPath(); g.ellipse(x,
 const text = (s, x, y, c = '#fff', size = 7) => { g.font = `700 ${size}px N, system-ui`; g.textAlign = 'center'; g.lineWidth = 2; g.strokeStyle = '#1a1018'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
 
 // ---------- Der Hof ----------
-const FW = 12 * 16, FH = 26 * 16;
+const FW = 12 * 16, FH = 37 * 16;
 const PLOT = i => ({ x: 48 + (i % 4) * 26, y: 168 + (i / 4 | 0) * 24 });
 const PLACES = [
   { id: 'bett', name: 'Dein Haus', x: 12, y: 34, w: 64, h: 48, sheet: ['House', 0, 0, 4, 3], at: [44, 90] },
@@ -80,6 +84,9 @@ const PLACES = [
   { id: 'stall', name: 'Monsterstall', x: 8, y: 262, w: 64, h: 48, sheet: ['House', 29, 0, 4, 3], at: [44, 316] },
   { id: 'arena', name: 'Arena', x: 64, y: 332, w: 64, h: 48, sheet: ['House', 12, 0, 4, 3], at: [96, 388] },
   { id: 'brett', name: 'Aufträge', x: 82, y: 278, w: 28, h: 26, at: [96, 312] },
+  { id: 'hoehle', name: 'Höhle', x: 14, y: 408, w: 48, h: 48, at: [38, 462] },
+  { id: 'dorf', name: 'Dorf', x: 110, y: 416, w: 28, h: 26, at: [124, 450] },
+  { id: 'reise', name: 'Wegweiser', x: 156, y: 414, w: 28, h: 26, at: [156, 450] },
   { id: 'laden', name: 'Samenhändler', x: 140, y: 272, w: 16, h: 24, at: [132, 292] },
 ];
 const hero = { x: 96, y: 132, face: 0, t: 0, to: null, then: null };
@@ -93,10 +100,10 @@ const DECOR = (() => { let s = 7; const r = () => (s = s * 16807 % 2147483647) /
   return out.sort((a, b) => a[3] - b[3]); })();
 const TUFTS = (() => { let s = 99; const r = () => (s = s * 16807 % 2147483647) / 2147483647; return Array.from({ length: 70 }, () => [[[0, 10], [1, 10], [3, 10], [0, 11], [1, 11], [2, 12]][r() * 5 | 0], r() * FW, 20 + r() * (FH - 40)]); })();
 
-function farmCam() {
+function farmCam(FW_ = FW, FH_ = FH) {
   const top = 74 / K * Math.min(devicePixelRatio || 1, 3), bottom = 96 / K * Math.min(devicePixelRatio || 1, 3);
-  const cx = VW >= FW ? (FW - VW) / 2 : Math.max(0, Math.min(FW - VW, hero.x - VW / 2));
-  const cy = VH - top - bottom >= FH ? (FH - VH) / 2 : Math.max(-top, Math.min(FH + bottom - VH, hero.y - VH / 2));
+  const cx = VW >= FW_ ? (FW_ - VW) / 2 : Math.max(0, Math.min(FW_ - VW, hero.x - VW / 2));
+  const cy = VH - top - bottom >= FH_ ? (FH_ - VH) / 2 : Math.max(-top, Math.min(FH_ + bottom - VH, hero.y - VH / 2));
   return [Math.round(cx * K) / K, Math.round(cy * K) / K];
 }
 const ground = (cx, cy, floor, alt) => {
@@ -107,14 +114,22 @@ const ground = (cx, cy, floor, alt) => {
 };
 const drawHero = (x, y, face, moving, t) => { shadow(x, y + 6, 6); sprite('hero', face * 16, moving ? (t * 8 | 0) % 4 * 16 : 0, 16, 16, x, y); };
 
+function sky(now) {
+  const w = X.weather(S); if (w === 'sonne') return;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = w === 'nacht' ? '#10184466' : '#30486033'; g.fillRect(0, 0, cv.width, cv.height);
+  if (w === 'regen') { g.fillStyle = '#cfe8ff88'; for (let i = 0; i < 90; i++) { const x = (i * 197 + now * 60) % cv.width, y = (i * 331 + now * 1400) % cv.height; g.fillRect(x, y, 3, 26); } }
+  else for (let i = 0; i < 24; i++) { g.fillStyle = `rgba(255,246,160,${.35 + Math.sin(now * 2 + i) * .35})`; g.fillRect((i * 263 + Math.sin(now + i) * 30) % cv.width, (i * 409 + Math.cos(now * .7 + i) * 30) % cv.height, 6, 6); }
+  g.restore();
+}
 function drawFarm(dt, now) {
   const [cx, cy] = farmCam();
   g.setTransform(K, 0, 0, K, -cx * K, -cy * K); g.imageSmoothingEnabled = false;
   ground(cx, cy, [0, 12], [[1, 12], [2, 12], [3, 12]]);
   // Wege
   const path = (x, y, w, h) => { g.fillStyle = '#d9a066'; g.fillRect(x, y, w, h); g.fillStyle = '#c98c58'; for (let i = 0; i < w * h / 60; i++) g.fillRect(x + (i * 37 % w), y + (i * 23 % h), 2, 1); };
-  path(34, 84, 124, 14); path(88, 84, 16, 76); path(26, 150, 140, 12); path(152, 162, 12, 154); path(40, 312, 124, 12); path(90, 322, 12, 66);
-  for (const [t, x, y] of TUFTS) if (!(x > 30 && x < 170 && y > 80 && y < 396)) tile('Nature', t[0], t[1], x, y);
+  path(96, 384, 12, 190); path(30, 462, 150, 10); path(30, 582, 150, 8); path(34, 84, 124, 14); path(88, 84, 16, 76); path(26, 150, 140, 12); path(152, 162, 12, 154); path(40, 312, 124, 12); path(90, 322, 12, 66);
+  for (const [t, x, y] of TUFTS) if (!(x > 30 && x < 170 && y > 80 && y < 590)) tile('Nature', t[0], t[1], x, y);
   // Feld: Zaunpfosten und Beete
   for (let i = 0; i < R.PLOTS; i++) {
     const p = PLOT(i), open = i < S.open, v = S.plots[i];
@@ -132,7 +147,8 @@ function drawFarm(dt, now) {
   // Alles, was Höhe hat, von hinten nach vorne
   const things = [];
   for (const [tx, ty, x, y] of DECOR) things.push([y + 30, () => tile('Nature', tx, ty, x, y, 2, 2)]);
-  for (const p of PLACES) things.push([p.y + p.h, () => { if (p.id === 'brett') { g.fillStyle = '#3a2218'; g.fillRect(p.x + 3, p.y + 4, 3, 22); g.fillRect(p.x + 22, p.y + 4, 3, 22); g.fillRect(p.x, p.y, 28, 18); g.fillStyle = '#b07848'; g.fillRect(p.x + 1, p.y + 1, 26, 16); g.fillStyle = '#fff3d6'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 3 + i * 8, p.y + 3 + (i % 2) * 2, 6, 9); g.fillStyle = '#c0392b'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 5 + i * 8, p.y + 3 + (i % 2) * 2, 2, 2); } else if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
+  for (const h of homes()) things.push([h.y + 44, () => { const [tx, ty, tw, th] = h.house; g.drawImage(img.House, tx * 16, ty * 16, tw * 16, th * 16, h.x, h.y, tw * 14, th * 14); }]);
+  for (const p of PLACES) things.push([p.y + p.h, () => { if (p.id === 'hoehle') { tile('Nature', 16, 5, p.x, p.y, 3, 3); g.fillStyle = '#1a1018'; g.beginPath(); g.ellipse(p.x + 24, p.y + 40, 9, 11, 0, Math.PI, 0); g.fill(); g.fillRect(p.x + 15, p.y + 40, 18, 7); } else if (p.id === 'brett' || p.id === 'dorf' || p.id === 'reise') { g.fillStyle = '#3a2218'; g.fillRect(p.x + 3, p.y + 4, 3, 22); g.fillRect(p.x + 22, p.y + 4, 3, 22); g.fillRect(p.x, p.y, 28, 18); g.fillStyle = '#b07848'; g.fillRect(p.x + 1, p.y + 1, 26, 16); g.fillStyle = '#fff3d6'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 3 + i * 8, p.y + 3 + (i % 2) * 2, 6, 9); g.fillStyle = '#c0392b'; for (let i = 0; i < 3; i++) g.fillRect(p.x + 5 + i * 8, p.y + 3 + (i % 2) * 2, 2, 2); } else if (p.sheet) tile(...p.sheet.slice(0, 3), p.x, p.y, ...p.sheet.slice(3)); else { tile('House', 16, 16, p.x - 16, p.y + 10, 3, 2); sprite('m_Mushroom', 0, (now * 3 | 0) % 4 * 16, 16, 16, p.x + 8, p.y + 8, 1.3); } }]);
   S.team.forEach((id, i) => {
     const a = now * .25 + i * 2.1, x = 96 + Math.cos(a) * (46 + i * 14) * (i % 2 ? -1 : 1), y = 130 + Math.sin(a * 1.4) * 22 + i * 6;
     things.push([y + 8, () => { shadow(x, y + 6, 6); sprite('m_' + M.petSprite(id, S.pets[id].lvl), (Math.sin(a) > 0 ? 2 : 3) * 16, (now * 4 + i | 0) % 4 * 16, 16, 16, x, y); }]);
@@ -141,7 +157,9 @@ function drawFarm(dt, now) {
   things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   // Tor leuchtet
   g.globalAlpha = .55 + Math.sin(now * 3) * .2; g.fillStyle = '#8a5cff'; g.beginPath(); g.ellipse(144, 66, 9, 13, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+  for (const h of homes()) text(h.name, h.x + h.w / 2, h.y - 1, '#fff', 7);
   for (const p of PLACES) text(p.name, p.x + p.w / 2 + (p.id === 'laden' ? -2 : 0), p.y + (p.id === 'laden' ? -6 : -1), '#fff', 7);
+  sky(now);
   const night = particles;
   for (const p of night) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 140 * dt; g.fillStyle = p.c; g.fillRect(p.x, p.y, 2, 2); }
   for (const f of floats) { f.t += dt; text(f.s, f.x, f.y - f.t * 18, f.c, 8); }
@@ -161,10 +179,12 @@ function tendPlot(i) {
   if (!r) return toast('Keine Saat mehr. Beim Samenhändler oder auf der Jagd gibt es neue.');
   if (r.what === 'plant') { sound('plant'); burst(p.x, p.y, '#c88a5a'); }
   if (r.what === 'water') { sound('water'); burst(p.x, p.y, '#6ad0ff', 12); }
-  if (r.what === 'harvest') { sound('chest'); burst(p.x, p.y, '#ffe27a', 16); float(`+${r.n} ${R.CROPS[r.k].name}`, p.x, p.y - 10, '#ffe27a'); }
+  if (r.what === 'harvest') { const more_ = T.extra(S, 'gaertner'); r.n += more_; S.crops[r.k] += more_; sound('chest'); burst(p.x, p.y, '#ffe27a', 16); float(`+${r.n} ${R.CROPS[r.k].name}`, p.x, p.y - 10, '#ffe27a'); }
   if (r.what === 'wait') float('wächst nach der nächsten Jagd', p.x, p.y - 10, '#bfe8ff');
   save(); hud();
 }
+const HOMES = { heiler: [10, 478], haendler: [68, 478], gaertnerin: [126, 478], schmied: [34, 532], forscher: [108, 532] };
+const homes = () => Object.entries(HOMES).filter(([k]) => S.village[k]).map(([k, [x, y]]) => { const f = X.FOLK[k]; return { id: 'folk', k, name: f.name.split(' ')[1], x, y, w: f.house[2] * 14, h: 40, house: f.house, at: [x + f.house[2] * 7, y + 48] }; });
 function farmTap(x, y) {
   for (let i = 0; i <= Math.min(S.open, R.PLOTS - 1); i++) {
     const p = PLOT(i);
@@ -173,8 +193,8 @@ function farmTap(x, y) {
       return walk(p.x, p.y - 2, () => tendPlot(i));
     }
   }
-  const place = PLACES.find(p => x >= p.x - 6 && x <= p.x + p.w + 6 && y >= p.y - 10 && y <= p.y + p.h + 8);
-  if (place) return walk(...place.at, () => { sound('click'); SHEETS[place.id](); });
+  const place = [...PLACES, ...homes()].find(p => x >= p.x - 6 && x <= p.x + p.w + 6 && y >= p.y - 10 && y <= p.y + p.h + 8);
+  if (place) return walk(...place.at, () => { sound('click'); place.id === 'folk' ? more.person(place.k) : SHEETS[place.id](); });
   walk(Math.max(8, Math.min(FW - 8, x)), Math.max(48, Math.min(FH - 20, y)));
 }
 function viewRoom(w, h) {
@@ -295,6 +315,7 @@ const toWorld = e => { const d = cv.width / innerWidth, t = g.getTransform(); re
 function tapWorld(e) {
   const d = cv.width / innerWidth / K;
   if (scene.exploring || scene.inHouse) return scene.tap(...toWorld(e));
+  if (town.id) return town.tap(...toWorld(e));
   const [cx, cy] = farmCam(); farmTap(e.clientX * d + cx, e.clientY * d + cy);
 }
 addEventListener('pointermove', e => {
@@ -349,13 +370,13 @@ const furnPic = (k, max = 40) => {
 
 // ---------- Haus und Werkbank ----------
 function legendAppears(id) { sound('boom', .6); banner(`★ ${M.SPECIES[id].names[0]} ist erschienen!`); }
-function goHome() { close(); scene.enter(); setMode('house'); hud(); }
-function leave() { scene.leave(); setMode('farm'); Object.assign(hero, { x: 44, y: 92, to: null, then: null, face: 0 }); hud(); }
+function goHome() { close(); town.exit(); scene.enter(); setMode('house'); hud(); }
+function leave() { scene.leave(); town.exit(); setMode('farm'); Object.assign(hero, { x: 44, y: 92, to: null, then: null, face: 0 }); hud(); }
 function setMode(m) { document.body.dataset.mode = m; if (m === 'house') houseBar(); if (m === 'explore') exploreBar(); }
 let houseTab = 'moebel';
 function houseBar() {
   const b = W.bonus(S), edit = scene.editing;
-  const price = c => Object.entries(c).map(([k, v]) => `<i class="${W.have(S, k) >= v ? '' : 'no'}">${resPic(k, 14)}${v}</i>`).join('');
+  const price = c => Object.entries(c || {}).map(([k, v]) => `<i class="${W.have(S, k) >= v ? '' : 'no'}">${resPic(k, 14)}${v}</i>`).join('');
   const bar = $('modebar'), scroll = bar.querySelector('.items')?.scrollLeft || 0;
   if (!edit) bar.innerHTML = `<div class="wood info">Gemütlichkeit ${W.comfort(S)} · +${b.hp} Leben · +${Math.round(b.gold * 100)} % Gold</div>
     <div class="actions"><button data-mode="edit" class="violet">Einrichten</button><button data-mode="bench">Werkbank</button><button data-mode="info">Vorräte</button><button data-mode="leave" class="go">Hof</button></div>`;
@@ -363,7 +384,7 @@ function houseBar() {
     let cards;
     if (houseTab === 'moebel') {
       const rank = k => S.furn[k] > 0 ? 0 : W.can(S, W.FURN[k].cost) ? 1 : 2;
-      cards = Object.keys(W.FURN).sort((a, b) => rank(a) - rank(b)).map(k => { const f = W.FURN[k], n = S.furn[k] || 0;
+      cards = Object.keys(W.FURN).filter(k => W.FURN[k].cost || S.furn[k] > 0).sort((a, b) => rank(a) - rank(b)).map(k => { const f = W.FURN[k], n = S.furn[k] || 0;
         return `<button data-add="${k}" class="card ${n ? 'own' : ''}">${furnPic(k)}<b>${f.name}</b><small>${n ? `${n} im Lager` : price(f.cost)}</small></button>`; }).join('');
     } else {
       const style = (kind, id, d, look) => `<button data-style="${kind}:${id}" class="card ${S.room[kind] === id ? 'on' : ''}"><span class="swatch" style="background:${look}"></span><b>${d.name}</b><small>${S.room[kind] === id ? 'gewählt' : !d.cost || S.room.owned[kind + ':' + id] ? 'nehmen' : price(d.cost)}</small></button>`;
@@ -417,7 +438,7 @@ function workbench() {
     }
     if (benchTab === 'sage') h += '<p>Legenden zeigen sich ganz selten, während du in ihrer Welt Rohstoffe abbaust. Mit dem passenden Siegel öfter, und nur damit kannst du sie fangen.</p>' + Object.entries(W.SEALS).map(([id, s]) => { const sp = M.SPECIES[id], got = S.pets[id], open = W.sealOpen(S, id), world = R.REGIONS[sp.region];
       return row(mpic(id, 1, 48, !got), `${got || S.seals[id] ? sp.names[0] : '???'} ${badge(id)}`, `${world.name} · ★ ${sp.legend.move}: ${sp.legend.info}${got ? '<br><b>Gefangen!</b>' : S.seals[id] ? `<br><b>${s.name} dabei – geh sammeln!</b>` : open ? need(s.cost) : `<br>Besiege zuerst den Boss dieser Welt.`}`, got || S.seals[id] || !open ? '' : btn(`${s.name}<br>bauen`, () => after(W.craftSeal(S, id)), 'buy', !W.can(S, s.cost))); }).join('');
-    if (benchTab === 'moebel') h += Object.entries(W.FURN).map(([k, f]) => row(furnPic(k, 36), `${f.name}${S.furn[k] ? ` <u>${S.furn[k]}</u>` : ''}`, `Gemütlichkeit +${f.comfort}${need(f.cost)}`, btn('Bauen', () => after(W.craftFurn(S, k)), 'buy', !W.can(S, f.cost)))).join('');
+    if (benchTab === 'moebel') h += Object.entries(W.FURN).filter(([, f]) => f.cost).map(([k, f]) => row(furnPic(k, 36), `${f.name}${S.furn[k] ? ` <u>${S.furn[k]}</u>` : ''}`, `Gemütlichkeit +${f.comfort}${need(f.cost)}`, btn('Bauen', () => after(W.craftFurn(S, k)), 'buy', !W.can(S, f.cost)))).join('');
     if (benchTab === 'haus') { const n = W.ROOMS[S.room.size + 1]; h += n ? row('<span class="orb">⌂</span>', 'Haus vergrößern', `auf ${n.w} × ${n.h} Felder ${need(n.cost)}`, btn('Bauen', () => after(W.grow(S)), 'buy', !W.can(S, n.cost))) : '<p>Dein Haus hat die volle Größe.</p>'; h += `<p>Je 5 Punkte Gemütlichkeit: +8 Leben und +3 % Gold auf der Jagd.</p>`; }
     return h;
   });
@@ -431,7 +452,7 @@ function fish(region) {
   open(() => `<h2>Angeln</h2><p>Tippe auf „Anbeißen!“, wenn der Zeiger im grünen Feld ist.</p><div class="fishbar"><i style="left:${at * 100}%;width:${zone * 100}%"></i><b id="needle"></b></div>${btn('Anbeißen!', () => {
     const p = Math.abs((fishing.t * fishing.speed) % 2 - 1), ok = p >= fishing.at && p <= fishing.at + fishing.zone, big = ok && Math.abs(p - fishing.at - fishing.zone / 2) < fishing.zone * .18;
     fishing = null; close();
-    if (ok) { const n = big ? 3 : 1; S.mats.fisch += n; scene.exploring.got.fisch = (scene.exploring.got.fisch || 0) + n; S.stats.gathered += n; sound('chest'); float(big ? 'Prachtfang! +3' : '+1 Fisch', hero.x, hero.y - 14, '#9ef0ff'); save(); exploreBar(); }
+    if (ok) { const n = (big ? 3 : 1) + (X.weather(S) === 'regen' ? 1 : 0) + T.extra(S, 'fischer'); S.mats.fisch += n; scene.exploring.got.fisch = (scene.exploring.got.fisch || 0) + n; S.stats.gathered += n; sound('chest'); float(big ? `Prachtfang! +${n}` : `+${n} Fisch`, hero.x, hero.y - 14, '#9ef0ff'); save(); exploreBar(); }
     else { sound('hurt', .3); float('Entwischt!', hero.x, hero.y - 14, '#ffb0a0'); }
   }, 'wide go')}`);
 }
@@ -456,7 +477,7 @@ let battle = null;
 function arenaSheet() {
   open(() => `<h2>Arena</h2><p>Monsterduelle, Zug um Zug: Du wählst einen Angriff, dann ist der Gegner dran. Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</p><p>Jeder Sieg öffnet die nächste Stufe, alle 5 Stufen gibt es einen Meisterkristall.</p><p class="big">Stufe ${S.arena + 1}</p>
     <p class="cost center">${S.team.map(id => `<i>${mpic(id, S.pets[id].lvl, 44)} ${S.pets[id].lvl}</i>`).join('')}</p>
-    ${btn('Kämpfen', () => { battle = W.startBattle(S); close(); fightSheet(); }, 'wide go', !S.team.length)}`);
+    ${btn('Kämpfen', () => { battle = W.startBattle(S); close(); fightSheet(); }, 'wide go', !S.team.length)}${btn('Duell mit Freunden', () => more.duel(), 'wide')}`);
 }
 function fightSheet() { openBattle({ S, B: battle, sound, pic, badge, onEnd: endFight }); }
 function endFight() {
@@ -491,14 +512,18 @@ function restoreSheet(back, locked = false) {
 const restoreLink = back => btn('Ich habe schon einen Spielstand-Code', () => restoreSheet(back, true), 'link');
 
 const SHEETS = {
+  reise: () => town.signpost(),
+  hoehle: () => more.cave(),
+  dorf: () => more.village(),
   arena: () => arenaSheet(),
   brett: () => open(() => `<h2>Auftragsbrett</h2><p>Liefere, was die Leute brauchen.</p>${W.orders(S).map((o, i) => `<div class="row">${resPic(o.k, 34)}<div><b>${o.who}</b><small>${o.n}× ${resName(o.k)} · du hast ${W.have(S, o.k)}</small><small>Lohn: ${o.gold} Gold${o.stones ? ` + ${o.stones} Fangsteine` : ''}</small>${btn('anderer Auftrag (10 Gold)', () => done(W.skip(S, i)), 'link')}</div>${btn('Liefern', () => { const r = W.deliver(S, i); if (r) sound('win', .5); done(!!r); }, 'buy go', W.have(S, o.k) < o.n)}</div>`).join('')}`),
   stall: () => open(() => {
     const own = Object.keys(S.pets), crops = Object.keys(R.CROPS).filter(k => S.crops[k] > 0);
     const card = id => { const p = S.pets[id], inTeam = S.team.includes(id), sp = M.SPECIES[id];
-      return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.master ? '' : ` · Meister ab ${M.MASTER} mit Kristall`}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div>${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern<br>◆ ${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</div>`; };
+      return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${'★'.repeat(p.stars || 0)} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.master ? '' : ` · Meister ab ${M.MASTER} mit Kristall`}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div>${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern<br>◆ ${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</div>`; };
     return `<h2>Monsterstall</h2><p>Team: ${S.team.length} / ${M.slots(S)}${M.slots(S) < 3 ? ' – weitere Plätze durch Bosssiege' : ''}<br><small>Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</small></p>
       ${[...S.team, ...own.filter(i => !S.team.includes(i))].map(card).join('')}
+      ${btn(S.egg ? (S.egg.left > 0 ? `🥚 Nest (noch ${S.egg.left})` : '🥚 Das Ei wackelt!') : '🥚 Nest: Monster züchten', () => more.nest(), 'wide go')}
       <h3>Monsterbuch ${own.length} / ${Object.keys(M.SPECIES).length}</h3><div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : (sp.legend ? '★ ' : '') + R.REGIONS[sp.region].name}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
   }),
   bett: () => goHome(),
@@ -535,7 +560,7 @@ function pause() {
 }
 function finish(quit = false) {
   const h = H; H = null; paused = false;
-  const res = R.finishHunt(S, { region: h.region, won: h.won, quit, gold: h.gold, seeds: h.seeds, kills: h.kills, time: h.time, bonus: W.bonus(S).gold }); save();
+  const res = R.finishHunt(S, { region: h.region, won: h.won, quit, gold: h.gold, seeds: h.seeds, kills: h.kills, time: h.time, bonus: W.bonus(S).gold }); X.expedition(S); save();
   const news = [];
   for (const c of h.caught) { const x = M.addPet(S, c.id, c.shiny); S.stats.caught++; news.push(x.dupe ? `${M.SPECIES[c.id].names[0]} doppelt: +25 Erfahrung` : `<b>Neu im Monsterbuch: ${M.SPECIES[c.id].names[0]}${c.shiny ? ' ✨' : ''}</b>`); }
   for (const p of h.pets) { const x = M.giveXp(S, p.id, Math.round(h.kills / 12) + (h.won ? 15 : 0)); if (x.to > x.from) news.push(x.evolved ? `<b>${M.SPECIES[p.id].names[0]} entwickelt sich zu ${M.petName(p.id, x.to)}!</b>` : `${M.petName(p.id, x.to)} erreicht Stufe ${x.to}`); }
@@ -575,6 +600,9 @@ function hud() {
   $('inv').innerHTML = Object.keys(R.CROPS).filter(k => R.seedOpen(S, k)).map(k => `<i>${cropPic(k, 18)}${S.crops[k]}</i>`).join('');
   $('quest').className = ready ? 'wood ready' : 'wood';
   $('quest').innerHTML = `<div><small>${ready ? 'Belohnung abholen!' : 'Ziel'}</small><b>${q.text}</b></div><em>${ready ? `+${q.gold} ${coin()}` : `${q.have}/${q.need}`}</em><u style="width:${q.have / q.need * 100}%"></u>`;
+  const won = X.newAwards(S); if (won.length) { save(); setTimeout(() => { sound('win', .5); banner(`🏆 ${won[0]}${won.length > 1 ? ` +${won.length - 1}` : ''}`); }, 50); }
+  const lv = T.level(S); if (lv > S.seen) { S.seen = lv; save(); setTimeout(() => { sound('win', .5); banner(`Level ${lv}!`); }, 80); }
+  $('awards').textContent = `${X.WEATHER[X.weather(S)].icon}${lv}`;
   $('seeds').innerHTML = Object.keys(R.CROPS).filter(k => R.seedOpen(S, k)).map(k => `<button data-seed="${k}" class="${S.seed === k ? 'on' : ''}">${cropPic(k, 28)}<span>${S.seeds[k]}</span></button>`).join('');
 }
 $('quest').addEventListener('click', claimQuest);
@@ -588,6 +616,7 @@ $('pause').addEventListener('click', pause);
 $('catch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (H && !paused && !H.catch() && S.stones < 1) toast('Keine Fangsteine mehr. Der Samenhändler verkauft welche.'); });
 $('go').addEventListener('click', () => { if (!H) walk(144, 88, () => SHEETS.tor()); });
 $('backup').addEventListener('click', () => { if (!H) { sound('click'); backupSheet(); } });
+$('awards').addEventListener('click', () => { if (!H) { sound('click'); more.awards(); } });
 $('home').addEventListener('click', () => { if (!H) walk(44, 90, goHome); });
 
 // ---------- Takt ----------
@@ -622,14 +651,16 @@ function step(dt, now) {
       for (const p of particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 140 * dt; g.fillStyle = p.c; g.fillRect(p.x, p.y, 2, 2); }
       for (const f of floats) { f.t += dt; text(f.s, f.x, f.y - f.t * 18, f.c, 8); }
       particles.splice(0, particles.length, ...particles.filter(p => p.t < .6)); floats.splice(0, floats.length, ...floats.filter(f => f.t < 1));
-    } else drawFarm(dt, now);
+    } else if (town.id) { town.tick(dt); town.draw(now); } else drawFarm(dt, now);
   }
 }
 
 function chooseStarter() {
   open(() => `<h2 class="gold">Wähle dein Monster</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Monsterstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}${restoreLink(chooseStarter)}`, true);
 }
-scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar, legendAppears });
+const more = initMore({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, badge, cropPic, coin, resPic, resName, need, $, stall: () => SHEETS.stall(), level: () => T.level(S) });
+const town = initTown({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, need, $, g, img, tile, sprite, shadow, text, drawHero, ground, hero, walk, setMode, sky, camera: (w, h) => [...farmCam(w, h), K] });
+scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar, legendAppears, sky });
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);
   save();
@@ -639,4 +670,4 @@ load().then(() => {
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });
 // Alles für unterwegs speichern und einmal Bescheid sagen
 navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (!localStorage.getItem(KEY + '-offline')) { localStorage.setItem(KEY + '-offline', '1'); toast('✓ Gespeichert: Mondhof läuft jetzt auch ohne Internet.'); } }).catch(() => {});
-window.game = { W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };
+window.game = { T, town, X, more, leave, W, scene: () => scene, goHome, startExplore, workbench, fish, meet, M, chooseStarter, R, get S() { return S; }, get H() { return H; }, hunt, finish, sheets: SHEETS, step, tap: farmTap, hero, save, hud, close };

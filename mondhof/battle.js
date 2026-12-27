@@ -67,8 +67,8 @@ export function openBattle({ S, B, sound, pic, badge, cropPic, onEnd }) {
     if (menu === 'main') {
       say(`Was soll ${name(me)} tun?`);
       add('⚔ Angriff', to('moves'), false, 'red'); add('🐾 Monster', to('team'), B.mine.filter(p => p.hp).length < 2, 'green');
-      add(`✚ Trank<small>${B.heal ? '1 übrig' : 'leer'}</small>`, go('heal'), !B.heal, 'yellow'); if (B.wild) add(`◆ Fangen<small>${Math.round(W.chance(B) * 100)} % · ${S.stones} Steine</small>`, to('catch'), false, 'violet');
-      add('➜ Flucht', () => { B.over = B.wild ? 'fled' : 'lost'; play([{ text: 'Du bist geflohen.' }]); }, false, B.wild ? 'blue wide2' : 'blue');
+      add(`✚ Trank<small>${B.heal ? B.heal + ' übrig' : 'leer'}</small>`, go('heal'), !B.heal, 'yellow'); if (B.wild) add(`◆ Fangen<small>${Math.round(W.chance(B) * 100)} % · ${S.stones} Steine</small>`, to('catch'), false, 'violet');
+      add('➜ Flucht', () => { B.over = B.wild || B.cave ? 'fled' : 'lost'; play([{ text: 'Du bist geflohen.' }]); }, false, B.wild ? 'blue wide2' : 'blue');
     } else if (menu === 'catch') {
       const locked = B.wild.legend && !B.wild.sealed;
       say(locked ? `Eine Legende! Ohne ${W.SEALS[B.wild.legend].name} hält kein Stein sie fest.` : S.stones ? 'Je schwächer es ist, desto eher bleibt es im Stein.' : 'Keine Fangsteine. Bau welche an der Werkbank.');

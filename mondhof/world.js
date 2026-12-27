@@ -1,5 +1,6 @@
 // Materialien, Werkbank, Möbel, Aufträge und Arena (reine Regeln)
 import * as M from './pets.js';
+import * as T from './town.js';
 import { CROPS } from './rules.js';
 
 export const MATS = {
@@ -65,7 +66,7 @@ export function rollLegend(S, region, rnd = Math.random) {
   const id = Object.keys(SEALS).find(k => M.SPECIES[k].region === region);
   if (S.pets[id]) return null;
   const sealed = !!S.seals[id]; if (sealed) S.pity[id] = (S.pity[id] || 0) + 1;
-  if (rnd() < (sealed ? .025 : .004) || (sealed && S.pity[id] >= 60)) { S.pity[id] = 0; return id; }
+  if (rnd() < (sealed ? .025 : .004) * (S.day % 5 === 4 ? 2 : 1) * (S.upgrades?.kompass ? 2 : 1) || (sealed && S.pity[id] >= 60)) { S.pity[id] = 0; return id; }
   return null;
 }
 
@@ -97,8 +98,11 @@ export const FURN = {
   uhr: { name: 'Wanduhr', w: 1, h: 2, comfort: 3, cost: { holz: 6, kupfer: 4 }, wall: true },
   geweih: { name: 'Geweih', w: 2, h: 2, comfort: 3, cost: { holz: 8, stein: 4 }, wall: true },
 };
+// Trophäen gibt es nur für Erfolge (kein Preis)
+for (const [k, name] of [['pokal_silber', 'Silberpokal'], ['pokal_gold', 'Goldpokal'], ['pokal_blau', 'Kristallpokal'], ['sternstatue', 'Sternstatue'], ['nest', 'Zuchtnest'], ['wappen', 'Bosswappen'], ['dorffahne', 'Dorfwappen']])
+  FURN[k] = { name, w: k === 'sternstatue' ? 2 : 1, h: 2, comfort: 6, wall: k === 'wappen' || k === 'dorffahne', cost: null };
 export const ROOMS = [{ w: 9, h: 8 }, { w: 11, h: 10, cost: { holz: 30, stein: 20 } }, { w: 13, h: 12, cost: { stein: 40, silber: 15, eis: 15 } }];
-export function craftFurn(S, k) { if (!pay(S, FURN[k].cost)) return false; S.furn[k] = (S.furn[k] || 0) + 1; S.stats.crafted++; return true; }
+export function craftFurn(S, k) { if (!FURN[k].cost || !pay(S, FURN[k].cost)) return false; S.furn[k] = (S.furn[k] || 0) + 1; S.stats.crafted++; return true; }
 export function grow(S) { const n = ROOMS[S.room.size + 1]; if (!n || !pay(S, n.cost)) return false; S.room.size++; clearDoor(S); return true; }
 export const door = S => ({ x: (ROOMS[S.room.size].w - 3) >> 1, y: ROOMS[S.room.size].h - 1 });
 const layer = k => FURN[k].wall ? 'wall' : FURN[k].flat ? 'flat' : 'floor';
@@ -139,7 +143,7 @@ function clearDoor(S) {
   for (const it of old) { const n = snap(S, it.k, it.x, it.y); if (n.x === it.x && n.y === it.y && fits(S, n)) keep.push(it); else S.furn[it.k] = (S.furn[it.k] || 0) + 1; }
 }
 export const comfort = S => S.room.items.reduce((a, i) => a + FURN[i.k].comfort, 0);
-export const bonus = S => ({ hp: Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0), dmg: .08 * (S.gear.amulett || 0), speed: .06 * (S.gear.schuhe || 0), gold: Math.floor(comfort(S) / 5) * .03 });
+export const bonus = S => ({ hp: Math.floor(comfort(S) / 5) * 8 + 25 * (S.gear.weste || 0) + T.levelBonus(S).hp, dmg: .08 * (S.gear.amulett || 0) + (S.village?.schmied ? .1 : 0) + T.levelBonus(S).dmg + .1 * T.extra(S, 'jaeger') + (S.upgrades?.runenklinge ? .2 : 0), speed: .06 * (S.gear.schuhe || 0), gold: .1 * T.extra(S, 'jaeger') + Math.floor(comfort(S) / 5) * .03 });
 
 // ---------- Aufträge ----------
 const WHO = ['Alte Mira', 'Fischer Tom', 'Schmied Borin', 'Kräuterfrau Ida', 'Wirtin Lene', 'Jäger Falk'];
@@ -156,7 +160,7 @@ export function deliver(S, i) { const o = S.orders[i]; if (!o || !pay(S, { [o.k]
 export function skip(S, i) { if (S.gold < 10) return false; S.gold -= 10; S.orders[i] = newOrder(S); return true; }
 
 // ---------- Arena: rundenweise Kämpfe, endlose Leiter ----------
-const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1)); return { id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p), energy: 1, guard: false }; };
+export const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1) * (1 + .05 * (p.stars || 0))); return { id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p), energy: 1, guard: false }; };
 export function startBattle(S, rnd = Math.random) {
   const floor = S.arena + 1, all = Object.values(M.SPECIES).filter(s => !s.legend), n = Math.min(3, 1 + Math.floor(S.arena / 3));
   const foes = Array.from({ length: n }, (_, i) => { const sp = all[rnd() * all.length | 0]; return fighter(sp.id, { lvl: Math.max(1, Math.round(floor * 1.1 - (n - 1 - i))), master: floor * 1.1 >= 18 }); });
@@ -168,9 +172,9 @@ export const LURE = { sonne: .1, mohn: .15, mond: .2, kristall: .35 };
 export function startWild(S, w, region, rnd = Math.random) {
   const boss = !!M.SPECIES[w.id].legend, lvl = boss ? 7 * (region + 1) : WILD_LVL[region] + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });
   if (boss) { f.max = f.hp = Math.round(f.max * 2.4); f.atk = Math.round(f.atk * 1); }
-  return { wild: { rare: M.SPECIES[w.id].rare, lure: 0, legend: boss ? w.id : null, sealed: boss && !!S.seals[w.id] }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null };
+  return { wild: { kompass: !!S.upgrades?.kompass, rare: M.SPECIES[w.id].rare, lure: 0, legend: boss ? w.id : null, sealed: boss && !!S.seals[w.id] }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null };
 }
-export const chance = B => B.wild.legend ? B.wild.sealed ? Math.min(.85, .08 + (1 - B.foes[0].hp / B.foes[0].max) * .5 + B.wild.lure) : 0 : Math.min(.95, M.catchChance(B.foes[0], B.wild.rare) + B.wild.lure);
+export const chance = B => B.wild.legend ? B.wild.sealed ? Math.min(.85, .08 + (1 - B.foes[0].hp / B.foes[0].max) * .5 + B.wild.lure) : 0 : Math.min(.95, M.catchChance(B.foes[0], B.wild.rare) + B.wild.lure + (B.wild.kompass ? .15 : 0));
 export function finishWild(S, B) {
   const f = B.foes[0], res = { over: B.over, id: f.id, lvl: f.lvl, up: [], xp: 0, dupe: false };
   if (B.over === 'won' || B.over === 'caught') { res.xp = 6 + f.lvl * 2; res.up = S.team.map(id => ({ id, ...M.giveXp(S, id, res.xp) })); }
@@ -218,7 +222,7 @@ export function turn(S, B, move, rnd = Math.random) {
   } else if (move.startsWith('swap')) {
     const i = +move.slice(4); if (i === B.a || !B.mine[i]?.hp) return B;
     B.events.push({ text: `Komm zurück, ${title(me)}!` }); B.a = i; B.events.push({ kind: 'send', side: 'mine', f: { ...B.mine[i] }, text: `Los, ${title(B.mine[i])}!` });
-  } else if (move === 'heal') { if (!B.heal) return B; B.heal = 0; me.hp = Math.min(me.max, me.hp + Math.round(me.max * .6)); B.events.push({ kind: 'move', side: 'mine', move, hp: me.hp, max: me.max, text: `${title(me)} trinkt einen Heiltrank.` }); }
+  } else if (move === 'heal') { if (!B.heal) return B; B.heal--; me.hp = Math.min(me.max, me.hp + Math.round(me.max * .6)); B.events.push({ kind: 'move', side: 'mine', move, hp: me.hp, max: me.max, text: `${title(me)} trinkt einen Heiltrank.` }); }
   else if (move === 'element' && me.energy < 2) return B;
   else act(B, 'mine', me, foe, move, rnd);
   if (foe.hp > 0) {

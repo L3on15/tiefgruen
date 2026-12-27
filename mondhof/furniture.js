@@ -31,6 +31,10 @@ export function drawFurn(g, img, k, px, py, now = 0) {
     case 'statue': house(1, 15, 2, 3); break;
     case 'wache': house(1, 19, 2, 3); break;
     case 'glutlampe': glow(8, 6, 14, 'rgba(255,150,60,.2)'); box('#8a5a34', 4, 2, 8, 14); r('#ffb040', 5, 4, 6, 8); r('#fff0a0', 7, 6, 2, 4); break;
+    case 'pokal_silber': case 'pokal_gold': case 'pokal_blau': { const c = { pokal_silber: '#c8d0dc', pokal_gold: '#f0c040', pokal_blau: '#70c8f0' }[k]; box('#6a4428', 2, 22, 12, 10); box(c, 3, 6, 10, 9); r(c, 1, 8, 2, 4); r(c, 13, 8, 2, 4); box(c, 6, 14, 4, 6); box(c, 4, 19, 8, 4); r('#ffffff', 5, 8, 2, 5); break; }
+    case 'sternstatue': glow(16, 10, 13, 'rgba(255,220,90,.25)'); box('#8a8a94', 6, 20, 20, 12); box('#f0c040', 12, 2, 8, 18); box('#f0c040', 6, 7, 20, 6); r('#f0c040', 13, 7, 6, 6); r('#fff0a0', 14, 4, 3, 8); break;
+    case 'nest': box('#8a5a34', 2, 20, 12, 12); box('#c89858', 0, 16, 16, 7); box('#f6f0e0', 4, 8, 8, 11); r('#7ac043', 6, 11, 2, 2); r('#7ac043', 9, 14, 2, 2); break;
+    case 'wappen': case 'dorffahne': { const c = k === 'wappen' ? '#a83248' : '#2a6a9a'; box('#e8b860', 1, 3, 14, 4); box(c, 2, 6, 12, 18); r(c, 4, 24, 3, 3); r(c, 9, 24, 3, 3); box('#f0c040', 5, 11, 6, 7); break; }
     case 'monsterbett': box('#8a5ae0', 2, 4, 28, 12); box('#c8a8ff', 6, 6, 20, 8); r('#e8d8ff', 9, 7, 9, 2); break;
   }
 }

@@ -1,3 +1,4 @@
+import { initZombies } from './zombies.js';
 import { initPixel, pixelIcons } from './pixel.js';
 import { initCellar } from './cellar.js';
 // Darstellung und Steuerung: Antippen = hinlaufen, gedrückt halten = folgen. Die Welten werden nur einmal gebaut.
@@ -311,7 +312,33 @@ function syncWorld() {
 
 // ---------- Im Bunker ----------
 let den, denGrid, denSpots = [], denId = null, moving = null;
-const bunker = () => S.bunkers[denId];
+const bunker = () => denId === -1 ? house : S.bunkers[denId];
+// ---------- In Häusern ----------
+let house = null, outPos = [0, 0], zed = null;
+const HOUSES = { haus: ['bett', 'tisch', 'stuhl', 'teppich'], laden: ['tisch', 'lampe'], werkhalle: ['tisch', 'lampe'], huette: ['bett', 'stuhl', 'teppich'], scheune: ['stuhl', 'pflanze'], tresor: ['lampe', 'teppich'] };
+function makeHouse(t) {
+  const rnd = seeded(S.seed + Math.round(t.x * 13 + t.z * 71) + 99991), boxes = t.type === 'haus' || t.type === 'huette' ? 3 : 4;
+  const furn = [[-2.5, -3.2], [0, -3.2], [2.5, -3.2], [2.8, .2]].slice(0, boxes).map(([x, z], i) => ({ k: ['spind', 'regal', 'kiste'][rnd() * 3 | 0], x, z, r: 0, loot: i }));
+  const deco = [[-1.8, -.6], [.6, 2.2], [2.6, 2.6], [.4, -.4]];
+  HOUSES[t.type].forEach((k, i) => furn.push({ k, x: deco[i][0], z: deco[i][1], r: rnd() * 2 | 0 }));
+  const zombies = rnd() < .45 ? [zed.make(1.5, -.5)] : [];
+  return { id: t.id, type: t.type, x: t.x, z: t.z, furn, store: {}, zombies, boxes };
+}
+function enterHouse(t) {
+  const L = LOOT[t.type];
+  if (S.tool < L.tool) return toast(`🔒 Die Tür ist zu. Dafür brauchst du: ${R.toolName(L.tool)}`);
+  house = makeHouse(t); outPos = here(); enter(-1);
+}
+function searchBox(s) {
+  const h = house, id = `${h.id}:${s.f.loot}`;
+  if (S.looted[h.id] || S.looted[id]) return toast('Schon leer.');
+  approach(s, () => {
+    work = { t: 0, time: 1.1, done: () => {
+      if (R.loot(id, h.type, h.x, h.z, Math.random, 1.4 / h.boxes)) { beep(520, .12); if ([...Array(h.boxes).keys()].every(i => S.looted[`${h.id}:${i}`])) { S.looted[h.id] = S.day; toast('Haus leergeräumt.'); } }
+      refresh();
+    } };
+  });
+}
 const FM = { bett: ['bed_single_A', 1.6], regal: ['shelf_A_big', 2.4], spind: ['cabinet_medium_decorated', 1.5], kiste: ['box_A', 1.1], tisch: ['table_medium', 1.7], stuhl: ['chair_A_wood', .8], teppich: ['rug_rectangle_stripes_A', 2.8], lampe: ['lamp_standing', .8], pflanze: ['cactus_medium_A', .8], sessel: ['armchair_pillows', 1.4] };
 // Was im Lager liegt, sieht man auch: Flaschen, Dosen, Holz, Barren …
 function goods(g, k, x, y, z) {
@@ -349,9 +376,9 @@ function buildDen() {
 function rebuildDen() { buildDen(); den.add(hero); if (!denGrid.free(hero.position.x, hero.position.z)) hero.position.set(-2.5, 0, 2.5); }
 function enter(id, instant) {
   const f = $('fade'); close(); wallMode(null); planBase(false); path = []; pending = work = null;
-  const go = () => { denId = id; S.in = id; if (id === null) { town.add(hero); const b = S.bunkers[S.last]; hero.position.set(b.x, 0, b.z + 3.2); syncWorld(); } else { S.last = id; rebuildDen(); hero.position.set(-2.6, 0, 2.5); hero.rotation.y = Math.PI / 2; } cam.copy(hero.position); ring.removeFromParent(); f.classList.remove('on'); refresh(); };
+  const go = () => { const was = denId; denId = id; S.in = id === -1 ? null : id; if (id === null) { town.add(hero); if (was === -1) { hero.position.set(outPos[0], 0, outPos[1]); house = null; } else { const b = S.bunkers[S.last]; hero.position.set(b.x, 0, b.z + 3.2); } syncWorld(); } else { if (id >= 0) S.last = id; rebuildDen(); hero.position.set(-2.6, 0, 2.5); hero.rotation.y = Math.PI / 2; } cam.copy(hero.position); ring.removeFromParent(); f.classList.remove('on'); refresh(); };
   if (instant) return go();
-  f.textContent = id === null ? 'Nach draußen' : 'In den Bunker'; f.classList.add('on'); beep(200, .3); setTimeout(go, 420);
+  f.textContent = id === null ? 'Nach draußen' : id === -1 ? 'Ins Haus' : 'In den Bunker'; f.classList.add('on'); beep(200, .3); setTimeout(go, 420);
 }
 
 // ---------- Figur ----------
@@ -381,6 +408,9 @@ function approach(t, then) {
   toast('Da kommst du nicht hin.'); return false;
 }
 function interact(t) {
+  if (t.type === 'zombie') { const list = denId === null ? zed.out : house?.zombies || []; if (Math.hypot(t.x - hero.position.x, t.z - hero.position.z) < 2) { path = []; pending = work = null; return zed.hit(list, t); } return walkTo(t.x, t.z); }
+  if (denId === -1 && t.type === 'furn') return t.f.loot === undefined ? walkTo(t.x, t.z + 1) : searchBox(t);
+  if (denId === null && HOUSES[t.type]) return approach(t, () => enterHouse(t));
   if (t.type === 'bunker') return approach(t, () => enter(S.bunkers.indexOf(t.b)));
   if (t.type === 'exit') return approach(t, () => enter(null));
   if (LOOT[t.type]) {
@@ -519,9 +549,9 @@ const bar = (k, v, c) => `<div class="need">${ICON[k]}<i><u style="width:${Math.
 let lastHud = '';
 function hud() {
   const [x, z] = here(), zone = zoneAt(x, z), need = R.danger(zone, Math.hypot(x, z)), safe = denId !== null || R.sheltered(x, z);
-  const h = bar('durst', S.durst, '#46b7e8') + bar('hunger', S.hunger, '#f29a3a') + bar('schutz', S.schutz, S.schutz < 35 ? '#ff5a4a' : '#a987f0');
+  const h = bar('leben', S.hp, '#e8485a') + bar('durst', S.durst, '#46b7e8') + bar('hunger', S.hunger, '#f29a3a') + bar('schutz', S.schutz, S.schutz < 35 ? '#ff5a4a' : '#a987f0');
   const clock = R.evening() ? 'Abend' : S.time > 30 ? 'Mittag' : 'Morgen';
-  const where = denId !== null ? 'Im Bunker' : R.bunkerAt(x, z) ? 'Am Bunker' : R.inBase(x, z) ? 'Basis' : ZONES[zone].name;
+  const where = denId === -1 ? 'Im Haus' : denId !== null ? 'Im Bunker' : R.bunkerAt(x, z) ? 'Am Bunker' : R.inBase(x, z) ? 'Basis' : ZONES[zone].name;
   const fogNeed = R.evening() ? Math.max(1, Math.floor((R.threat() + 1) / 2)) : 0;
   const info = `<div class="chip"><b>${clock}</b> ${where}</div><div class="chip map">Karte</div>${denId === null && (!S.base || R.inBase(...here())) ? '<div class="chip map cellar">Keller</div>' : ''}<div class="chip ${!safe && need + fogNeed > R.protect(zone) ? 'warn' : ''}">Gefahr ${safe ? 0 : need + fogNeed} · Sturm ${R.threat()}</div>`;
   const nav = keller?.open ? ['heim', 'Raus'] : !S.base && denId === null ? ['heim', plan ? 'Abbrechen' : 'Basis'] : denId !== null ? ['heim', 'Raus'] : !S.base ? ['heim', 'Basis'] : R.inBase(x, z) ? ['bauen', 'Bauen'] : ['heim', 'Heim'];
@@ -593,6 +623,15 @@ function step(dt) {
   } else play('idle');
   ring.material.opacity = Math.max(0, ring.material.opacity - dt * (path.length ? 0 : 3));
   mixer.update(dt);
+  if (!keller?.open && !$('load').offsetParent && $('sheet').hidden) {
+    const list = denId === null ? zed.out : denId === -1 ? house.zombies : null;
+    if (list && zed.update(dt, { list, G: grid(), hx: hero.position.x, hz: hero.position.z, outside: denId === null, idle: !path.length && !work })) {
+      path = []; work = pending = null; $('prog').hidden = true; zed.out.length = 0; const [x, z] = [S.x, S.z];
+      if (denId !== null) { house = null; denId = S.in = null; town.add(hero); }
+      hero.position.set(x, 0, z); syncWorld(); cam.copy(hero.position); refresh(); return;
+    }
+    if (S.hp < 100) hudT = 1;
+  }
   if (denId !== null) { S.schutz = Math.min(100, S.schutz + dt * 20); return; }
   const x = hero.position.x, z = hero.position.z, zone = zoneAt(x, z); S.x = x; S.z = z;
   if (R.exposure(zone, x, z, dt) && S.schutz <= 0) { R.faint(); path = []; work = pending = null; $('prog').hidden = true; hero.position.set(S.x, 0, S.z); syncWorld(); cam.copy(hero.position); refresh(); }
@@ -630,7 +669,7 @@ function render(dt) {
   const far = denId === null && S.base && Math.hypot(hero.position.x - S.base.x, hero.position.z - S.base.z) > 14, arrow = $('arrow'); arrow.hidden = !far || keller?.open;
   if (far) { const a = Math.atan2(S.base.z - hero.position.z, S.base.x - hero.position.x); arrow.style.transform = `translate(-50%,-50%) translate(${Math.cos(a) * w * .42}px,${Math.sin(a) * h * .28}px) rotate(${a}rad)`; }
   if (keller?.open) return keller.render(dt);
-  pixel.frame(dt, { S, hero, denId, things, props, decor, spots, denSpots, path, plan, zoom, cam, view, lift }); labels();
+  pixel.frame(dt, { room: denId === null ? null : bunker(), zombies: denId === null ? zed.out : denId === -1 ? house.zombies : [], S, hero, denId, things, props, decor, spots, denSpots, path, plan, zoom, cam, view, lift }); labels();
 }
 function loop(ms) {
   requestAnimationFrame(loop); const raw = (ms - last) / 1000, dt = Math.min(.05, raw || .016); last = ms; if (document.hidden) return;
@@ -649,7 +688,8 @@ loadModels().then(() => pixelIcons(ICON)).then(() => {
 }).catch(e => { console.error(e); $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; });
 navigator.serviceWorker?.register('../sw.js').catch(() => {});
 pixel = initPixel({ R, ZONES, $, layout: { zoneAt, lakeD, CITY: R.CITY } });
+zed = initZombies({ R, toast, beep });
 keller = initCellar({ THREE, R, $, renderer, put, box, mat, lib, clone: THREE.clone, sheet, close, btn, cost, here, sleepNow, refresh, toast, beep });
 // Start im Basisschnitt (wenn du zu Hause bist oder noch keinen Platz gewählt hast)
 const home = () => { if (denId === null && (!S.base || R.inBase(...here()))) keller.show(); };
-window.game = { keller, planBase, mapSheet, zoneAt, cull, chunks: () => chunks, roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, step, render, grid: () => grid() }; // für Tests
+window.game = { zed: () => zed, enterHouse, keller, planBase, mapSheet, zoneAt, cull, chunks: () => chunks, roomFor, enter, denSpots: () => denSpots, wallMode, camera, R, renderer, hero: () => hero, things: () => things, spots: () => spots, interact, walkTo, sync: syncWorld, refresh, step, render, grid: () => grid() }; // für Tests

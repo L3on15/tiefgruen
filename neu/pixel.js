@@ -74,6 +74,9 @@ const WALLC = [null, ['#8a5a34', '#b4804c', 14], ['#7a4a2a', '#a06a3c', 18], ['#
 // ---------- Figur ----------
 const figure = (frame, left) => sprite(`me${frame}${left}`, 14, 20, p => figureArt(left ? (c, x, y, w = 1, h = 1) => p(c, 28 - x - w, y, w, h) : p, frame), true);
 
+const ROT = { '#f2bd94': '#93b274', '#8a4526': '#3a382a', '#b4603a': '#55523c', '#3f8a5a': '#77685a', '#2c6646': '#57483e', '#46557a': '#4a4a46', '#d8a43a': '#77685a', '#f2c862': '#8a7a68', '#e8917a': '#7a9460', '#ffffff': '#ff5a3a', '#2a1a14': '#c22a1a', '#7a5a34': '#57483e' };
+const zombie = (frame, left) => sprite(`z${frame}${left}`, 14, 20, p => { const q = (c, x, y, w = 1, h = 1) => p(ROT[c] || c, left ? 28 - x - w : x, y, w, h); figureArt(q, frame); q('#93b274', 20, 23, 8, 4); q('#77685a', 18, 22, 5, 5); q('#8a2a20', 9, 27, 4, 3); q('#8a2a20', 14, 17, 4, 2); }, true);
+
 export function initPixel({ R, ZONES, $, layout }) {
   const el = document.createElement('canvas'); el.id = 'world'; $('c').after(el);
   const out = el.getContext('2d'), buf = document.createElement('canvas'), g = buf.getContext('2d');
@@ -141,15 +144,18 @@ export function initPixel({ R, ZONES, $, layout }) {
     const moved = Math.hypot(hero.position.x - lastX, hero.position.z - lastZ); if (Math.abs(hero.position.x - lastX) > .005) left = hero.position.x < lastX; moving = moved > .005 ? .12 : moving - dt; lastX = hero.position.x; lastZ = hero.position.z;
     const me = figure(moving > 0 ? 1 + (t * 8 & 1) : 0, left);
 
+    const zombies = () => { for (const z of v.zombies) add(zombie(1 + (z.step * 4 & 1), z.left), z.x, z.z + .15, z); };
+    const bars = () => { for (const z of v.zombies) if (z.hp < z.max) { px(OUT, X(z.x) - 8, Z(z.z) - 25, 16, 4); px('#e8485a', X(z.x) - 7, Z(z.z) - 24, 14 * z.hp / z.max, 2); } };
     if (inside) {
       px('#17100b', 0, 0, W, H);
-      const b = S.bunkers[denId], x0 = X(-4), y0 = Z(-4), size = 8 * ppm;
+      const b = v.room, x0 = X(-4), y0 = Z(-4), size = 8 * ppm;
       px(OUT, x0 - 14, y0 - 62, size + 28, size + 74); px('#6f675c', x0 - 12, y0 - 60, size + 24, size + 70);
       px('#a89c8a', x0, y0 - 56, size, 56); for (let y = 0; y < 56; y += 10) for (let x = (y / 10 % 2) * 12; x < size; x += 24) px('#8c8070', x0 + x, y0 - 56 + y, 1, 10); for (let y = 10; y < 56; y += 10) px('#8c8070', x0, y0 - 56 + y, size, 1);
       px('#d89a3a', x0, y0 - 22, size, 3); px('#8a5b3c', x0, y0 - 48, size, 5);
       for (let a = 0; a < 8; a++) for (let c = 0; c < 8; c++) { px((a + c) % 2 ? '#8a7860' : '#93816a', X(a - 4), Z(c - 4), ppm, ppm); px('#00000025', X(a - 4), Z(c - 4), ppm, 1); px('#00000018', X(a - 4), Z(c - 4), 1, ppm); }
       // Leiter nach oben
-      for (const d of [0, 14]) px('#e59a24', X(-3.9) + d, Z(1.2), 3, 48); for (let y = 4; y < 48; y += 8) px('#e59a24', X(-3.9), Z(1.2) + y, 17, 2); hits.push({ x: X(-4), y: Z(1.2), w: 26, h: 52, ref: denSpots.find(s => s.type === 'exit') });
+      if (denId === -1) { const x = X(-3.95), y = Z(1.2); px(OUT, x, y, 22, 50); px('#7a4e2c', x + 2, y + 2, 18, 46); for (const d of [6, 24]) px('#5a3820', x + 5, y + d, 12, 14); px('#e8c46a', x + 15, y + 26, 3, 3); }
+      else { for (const d of [0, 14]) px('#e59a24', X(-3.9) + d, Z(1.2), 3, 48); for (let y = 4; y < 48; y += 8) px('#e59a24', X(-3.9), Z(1.2) + y, 17, 2); } hits.push({ x: X(-4), y: Z(1.2), w: 26, h: 52, ref: denSpots.find(s => s.type === 'exit') });
       for (const s of denSpots) if (s.type === 'furn') {
         const k = s.f.k, key = { spind: 'schrank', regal: 'regal' }[k] || k; let img = furniture(key);
         if (s.f.r === 1 || s.f.r === 2) img = cache['m' + key] ||= (() => { const m = document.createElement('canvas'); m.width = img.width; m.height = img.height; const c = m.getContext('2d'); c.scale(-1, 1); c.drawImage(img, -img.width, 0); return m; })();
@@ -157,9 +163,11 @@ export function initPixel({ R, ZONES, $, layout }) {
       }
       const stock = Object.entries(b.store).flatMap(([k, n]) => Array(Math.ceil(n / 3)).fill(k)).slice(0, 20), tone = { wasser: '#5fb8e0', essen: '#d9642f', holz: '#a96f3d', metall: '#b8c2cc', stoff: '#c65b6b', teile: '#e0a63a', dreck: '#8a6a3c', saat: '#c9a36b' };
       const shelf = b.furn.find(f => f.k === 'regal' || f.k === 'kiste');
+      zombies();
       add(me, hero.position.x, hero.position.z + .2);
       list.sort((a, c) => a.z - c.z); for (const o of list) { g.drawImage(o.img, o.sx, o.sy, o.w ?? o.img.width / 2, o.h ?? o.img.height / 2); if (o.ref) hits.push({ x: o.sx, y: o.sy, w: o.w, h: o.h, ref: o.ref }); }
       if (shelf) stock.forEach((k, i) => { const x = X(shelf.x) - 24 + (i % 10) * 5, y = Z(shelf.z) + 14 + (i / 10 | 0) * 8; px(OUT, x - 1, y - 1, 6, 8); px(tone[k] || '#ccc', x, y, 4, 6); });
+      bars();
       for (const [lx, lz] of [[-2, -2], [2, 1]]) { const gr = g.createRadialGradient(X(lx), Z(lz), 4, X(lx), Z(lz), 90); gr.addColorStop(0, '#ffcf7a38'); gr.addColorStop(1, '#ffcf7a00'); g.fillStyle = gr; g.fillRect(X(lx) - 90, Z(lz) - 90, 180, 180); }
     } else {
       for (let cx = Math.floor(-ox / ppm / T); cx <= Math.floor((W - ox) / ppm / T); cx++) for (let cz = Math.floor(-oy / ppm / T); cz <= Math.floor((H - oy) / ppm / T); cz++) g.drawImage(tile(cx, cz), ox + cx * T * ppm, oy + cz * T * ppm, T * ppm, T * ppm);
@@ -198,6 +206,7 @@ export function initPixel({ R, ZONES, $, layout }) {
         }
       }
       for (const o of things) if (o.w > 4 && S.looted[o.id] && o.g.visible && near(o.x, o.z)) list.push({ img: sprite('done', 9, 9, p => { p('#5ee08a', 1, 4, 3, 3); p('#5ee08a', 3, 5, 3, 3); p('#5ee08a', 5, 1, 3, 5); }), sx: X(o.x) - 5, sy: Z(o.z - o.d / 2) - 10, z: 1e9 });
+      zombies();
       add(me, hero.position.x, hero.position.z + .15);
       list.sort((a, b) => a.z - b.z);
       for (const o of list) {
@@ -205,6 +214,7 @@ export function initPixel({ R, ZONES, $, layout }) {
       }
       // Du bleibst sichtbar, auch hinter Bäumen und Häusern
       g.globalAlpha = .4; g.drawImage(me, Math.round(X(hero.position.x) - me.width / 4), Math.round(Z(hero.position.z + .15) - me.height / 2), me.width / 2, me.height / 2); g.globalAlpha = 1;
+      bars();
       // Umrisse vor dem Gründen
       if (plan) { const cx = Math.round(hero.position.x / 2) * 2, cz = Math.round(hero.position.z / 2) * 2; for (const [half, col, fill] of [[5, '#ffd23a', true], [27, '#ffffff']]) { if (fill) px('#ffd23a30', X(cx - 5), Z(cz - 5), 10 * ppm, 10 * ppm); for (let a = -half * ppm; a < half * ppm; a += 20) { px(col, X(cx) + a, Z(cz - half), 12, 3); px(col, X(cx) + a, Z(cz + half), 12, 3); px(col, X(cx - half), Z(cz) + a, 3, 12); px(col, X(cx + half), Z(cz) + a, 3, 12); } } }
       // Abend und Wetter

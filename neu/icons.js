@@ -2,6 +2,7 @@
 const s = body => `<svg class="ic" viewBox="0 0 32 32" stroke="#14100c" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 const p = (d, f) => `<path d="${d}" fill="${f}"/>`;
 export const ICON = {
+  leben: s(p('M16 28C4 19 3 14 3 10a6.5 6.5 0 0 1 13-2 6.5 6.5 0 0 1 13 2c0 4-1 9-13 18z', '#e8485a') + p('M7 9a3 3 0 0 1 4-2', '#ffb0b8')),
   wasser: s(p('M12 4h8v4l3 4v15a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2V12l3-4z', '#bfe6f5') + p('M10 17h12v9H10z', '#3fa7d6') + p('M12 3h8v3h-8z', '#2f6f95')),
   essen: s(p('M7 7h18v19c0 4-18 4-18 0z', '#c9cdd2') + p('M7 12h18v10H7z', '#d9642f') + `<ellipse cx="16" cy="7" rx="9" ry="3" fill="#e8ebee"/>` + p('M16 14l3 3-3 3-3-3z', '#f6d58b')),
   holz: s(p('M4 19l17-11 7 8-17 11z', '#a96f3d') + `<ellipse cx="7.6" cy="23" rx="4.2" ry="5" transform="rotate(-38 7.6 23)" fill="#e3b97c"/><ellipse cx="7.6" cy="23" rx="1.6" ry="2" transform="rotate(-38 7.6 23)" fill="none"/>` + p('M15 13l8 8', 'none')),

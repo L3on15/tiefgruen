@@ -38,12 +38,13 @@ export const NEAR = 9, BUNKER_COST = { holz: 14, metall: 12, stoff: 4 };
 export let S; export const events = [];
 const say = t => events.push(t);
 export function reset(seed = 1 + Math.floor(Math.random() * 1e6)) {
-  S = { v: 1, seed, day: 1, hunger: 85, durst: 85, schutz: 100, tool: 1, sack: 0, gear: {}, wear: null, bag: { holz: 6, wasser: 2, essen: 3 }, map: 2, base: null, bunkers: [], looted: {}, done: {}, x: 0, z: 2 };
+  S = { v: 1, seed, day: 1, hunger: 85, durst: 85, schutz: 100, hp: 100, tool: 1, sack: 0, gear: {}, wear: null, bag: { holz: 6, wasser: 2, essen: 3 }, map: 2, base: null, bunkers: [], looted: {}, done: {}, x: 0, z: 2 };
 }
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ohne Speichern weiter */ } };
 export function load() { cache = null; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; } if (S?.v !== 1) { reset(); return false; } migrate(); return true; }
 // Alte quadratische Mauer in einzelne Stücke umwandeln, damit nichts verloren geht
 function migrate() {
+  S.hp ??= 100;
   if (S.map !== 2) { S.map = 2; S.looted = {}; }
   for (const b of S.bunkers) b.furn = b.furn || furniture();
   const b = S.base; if (!b || b.walls) return; b.walls = {};
@@ -88,7 +89,7 @@ export function unload(store, cap = Infinity, keep = []) { let n = 0; for (const
 export function consume(k, x, z) {
   const what = k === 'wasser' ? 'durst' : 'hunger';
   if (have(k, x, z) < 1) return say(k === 'wasser' ? 'Kein Wasser dabei.' : 'Kein Essen dabei.'), false;
-  pay({ [k]: 1 }, x, z); S[what] = Math.min(100, S[what] + (k === 'wasser' ? 40 : 35)); return true;
+  pay({ [k]: 1 }, x, z); if (k === 'essen') S.hp = Math.min(100, S.hp + 12); S[what] = Math.min(100, S[what] + (k === 'wasser' ? 40 : 35)); return true;
 }
 export const EVENING = 65;
 export const evening = () => (S.time || 0) >= EVENING;
@@ -109,18 +110,18 @@ export function exposure(zone, x, z, dt) {
 export function faint() {
   for (const k in S.bag) S.bag[k] = Math.floor(S.bag[k] / 3);
   const spots = [...S.bunkers, ...(S.base ? [S.base] : [])].sort((a, b) => Math.hypot(a.x - S.x, a.z - S.z) - Math.hypot(b.x - S.x, b.z - S.z));
-  const to = spots[0] || { x: 0, z: 0 }; S.x = to.x; S.z = to.z + 3; S.schutz = 100; say('💫 Bewusstlos. Du hast einen Großteil deiner Sachen verloren.');
+  const to = spots[0] || { x: 0, z: 0 }; S.x = to.x; S.z = to.z + 3; S.schutz = 100; S.hp = 100; say('💫 Bewusstlos. Du hast einen Großteil deiner Sachen verloren.');
 }
 
-export function loot(id, type, x, z, rand = Math.random) {
+export function loot(id, type, x, z, rand = Math.random, share = 1) {
   const L = LOOT[type], dist = Math.hypot(x, z);
   if (S.looted[id]) return false;
   if (S.tool < L.tool) return say(`🔒 Dafür brauchst du: ${toolName(L.tool)}`), false;
   if (!room()) return say('🎒 Rucksack voll. Lade in der Basis oder einem Bunker ab.'), false;
   const got = [], bonus = 1 + dist / 160 + (S.tool - L.tool) * .15;
-  for (const [k, v] of Object.entries(L.give)) { const n = Math.min(Math.floor(v * bonus * (.6 + rand() * .8) + rand()), room()); if (n > 0) { S.bag[k] = (S.bag[k] || 0) + n; got.push(`+${n} ${MAT[k]}`); } }
-  if (rand() < .03 + dist / 3000 && room() >= 3) { S.bag.teile = (S.bag.teile || 0) + 3; got.push('🎁 Versteck! +3 ⚙️'); }
-  S.looted[id] = S.day; spend(1.5); count('loot'); say(got.join('  ') || 'Leer.'); return true;
+  for (const [k, v] of Object.entries(L.give)) { const n = Math.min(Math.floor(v * share * bonus * (.6 + rand() * .8) + rand()), room()); if (n > 0) { S.bag[k] = (S.bag[k] || 0) + n; got.push(`+${n} ${MAT[k]}`); } }
+  if (rand() < (.03 + dist / 3000) * share && room() >= 3) { S.bag.teile = (S.bag.teile || 0) + 3; got.push('🎁 Versteck! +3 ⚙️'); }
+  S.looted[id] = S.day; spend(1.5 * share); count('loot'); say(got.join('  ') || 'Leer.'); return true;
 }
 
 // ---------- Basis, Mauer, Bunker ----------
@@ -190,7 +191,7 @@ export function sleep(x, z, home) {
   const w = meal('wasser'), e = meal('essen');
   S.durst = w ? Math.min(100, S.durst + 20) : Math.max(8, S.durst - 30); S.hunger = e ? Math.min(100, S.hunger + 15) : Math.max(8, S.hunger - 25);
   if (!w || !e) say('Du gehst hungrig schlafen.');
-  const force = threat(); S.day++; S.time = 0; S.schutz = 100;
+  const force = threat(); S.day++; S.time = 0; S.schutz = 100; S.hp = Math.min(100, S.hp + 60);
   cellarDay();
   if (S.base) {
     const base = S.base;
@@ -262,3 +263,6 @@ function cellarDay() {
   if (got.length) say('Dein Keller hat geliefert. Es liegt in der Vorratskiste.');
   const c = Math.min(30, comfort()); S.durst = Math.min(100, S.durst + c / 2); S.hunger = Math.min(100, S.hunger + c / 2);
 }
+
+// Ein Biss. Wahr, wenn du dabei zusammenbrichst
+export function hurt(n) { S.hp -= n; if (S.hp > 0) return false; faint(); return true; }

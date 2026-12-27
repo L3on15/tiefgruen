@@ -573,7 +573,12 @@ function hud() {
   $('seeds').innerHTML = Object.keys(R.CROPS).filter(k => R.seedOpen(S, k)).map(k => `<button data-seed="${k}" class="${S.seed === k ? 'on' : ''}">${cropPic(k, 28)}<span>${S.seeds[k]}</span></button>`).join('');
 }
 $('quest').addEventListener('click', claimQuest);
-$('seeds').addEventListener('click', e => { const b = e.target.closest('[data-seed]'); if (b) { S.seed = b.dataset.seed; sound('click', .3); save(); hud(); } });
+// schon beim Berühren auswählen: auf dem iPhone geht ein Klick sonst leicht verloren
+$('seeds').addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-seed]'); if (!b) return;
+  e.preventDefault(); S.seed = b.dataset.seed; sound('click', .3); save(); hud();
+  $('toast').replaceChildren(); toast(S.seeds[S.seed] > 0 ? `${R.CROPS[S.seed].name} gewählt – tippe auf ein leeres Beet.` : `Keine Saat für ${R.CROPS[S.seed].name}. Der Samenhändler verkauft welche.`);
+});
 $('pause').addEventListener('click', pause);
 $('catch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (H && !paused && !H.catch() && S.stones < 1) toast('Keine Fangsteine mehr. Der Samenhändler verkauft welche.'); });
 $('go').addEventListener('click', () => { if (!H) walk(144, 88, () => SHEETS.tor()); });

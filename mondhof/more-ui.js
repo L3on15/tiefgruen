@@ -95,7 +95,7 @@ export function initMore(c) {
       else if (v.day === S.day) h += '<p>Heute schon beschenkt. Komm nach dem nächsten Ausflug wieder.</p>';
       else h += `<p>Ein Geschenk bringt ein Herz, Gold und Fangsteine.</p><p class="cost center">${Object.keys(R.CROPS).filter(x => S.crops[x] > 0).map(x => btn(`${cropPic(x, 20)} schenken`, () => { const r = X.gift(S, k, x); if (r) { save(); hud(); sound('win', .5); toast(`+${r.gold} Gold, +2 Fangsteine`); } refresh(); }, 'feed')).join('') || 'Du hast keine Ernte dabei.'}</p>`;
       if (k === 'haendler') h += `<h3>Handel (je 5 Stück)</h3>${Object.keys(X.PRICES).filter(m => W.MATS[m].region <= S.cleared.filter(Boolean).length).map(m => `<div class="row">${resPic(m, 30)}<div><b>${resName(m)}</b><small>du hast ${S.mats[m]}</small></div>${btn(`Kaufen<br>${X.PRICES[m] * 5} ${coin()}`, () => { const ok = X.buyMat(S, m); if (ok) { save(); hud(); sound('chest', .4); } refresh(); }, 'buy', S.gold < X.PRICES[m] * 5)}${btn(`Verkaufen<br>+${Math.round(X.PRICES[m] * 2.5)}`, () => { const ok = X.sellMat(S, m); if (ok) { save(); hud(); sound('chest', .4); } refresh(); }, 'buy', S.mats[m] < 5)}</div>`).join('')}`;
-      return h + btn('Alle Bewohner', village, 'wide');
+      return h + c.story(k, () => refresh()) + btn('Alle Bewohner', village, 'wide');
     });
   }
 

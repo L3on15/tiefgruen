@@ -228,6 +228,7 @@ export function initScenes(x) {
   return {
     custom: e => { E = e; house = false; },
     explore, roam, enter, leave: () => { E = null; house = false; edit = false; sel = -1; held = null; },
+    travel(z) { if (!E?.world) return; Object.assign(hero, { x: z.x + WL.ZONE / 2, y: z.y + WL.ZONE / 2, to: null, then: null }); E.work = null; },
     get exploring() { return E; }, get inHouse() { return house; },
     get editing() { return house && edit; }, set editing(v) { edit = v; sel = -1; held = null; if (v) hero.to = hero.then = null; },
     get selected() { return sel >= 0 ? S.room.items[sel] : null; }, grab, dragTo, drop, add, stash, turn,

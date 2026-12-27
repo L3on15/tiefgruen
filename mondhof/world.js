@@ -211,7 +211,9 @@ export function deliver(S, i) { const o = S.orders[i]; if (!o || !pay(S, { [o.k]
 export function skip(S, i) { if (S.gold < 10) return false; S.gold -= 10; S.orders[i] = newOrder(S); return true; }
 
 // ---------- Arena: rundenweise Kämpfe, endlose Leiter ----------
-export const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1) * (1 + .05 * (p.stars || 0)) * (1 + .12 * (p.gear?.panzer || 0))); return { id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p), kern: p.gear?.kern || null, chain: null, shield: false }; };
+export const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1) * (1 + .05 * (p.stars || 0)) * (1 + .12 * (p.gear?.panzer || 0)) * (p.tal?.[0] === 0 ? 1.15 : 1)); const tal = p.tal || {}; return { tal, id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p) * (tal[0] === 1 ? 1.12 : 1), kern: p.gear?.kern || null, chain: null, shield: tal[3] === 1 }; };
+let boost = [];
+export const setSeason = els => { boost = els; };
 export const ELEMENTS = ['feuer', 'wasser', 'natur', 'eis', 'blitz', 'stein', 'licht', 'schatten'];
 export const ORB = {
   feuer: { icon: '🔥', name: 'Glut', side: 'kräftig' }, wasser: { icon: '💧', name: 'Flut', side: 'Schild' }, natur: { icon: '🌿', name: 'Ranke', side: 'heilt' }, eis: { icon: '❄️', name: 'Frost', side: 'stoppt Kette' },
@@ -238,6 +240,10 @@ export function preview(me, foe, el) {
   if (el === 'blitz') mult *= .55;
   if (el === 'eis') mult *= 1.12;
   if (me.blind) mult *= .75;
+  if (boost.includes(el)) mult *= 1.15;
+  if (me.tal?.[1] === (own ? 0 : 1)) mult *= 1.2;
+  if (burst && me.tal?.[3] === 0) mult *= 1.35;
+  if (foe.tal?.[2] === 0) mult *= .85;
   const hits = (special === 'doppel' ? 2 : 1) * (el === 'blitz' ? 2 : 1), dmg = Math.max(1, Math.round(me.atk * mult * (foe.shield && special !== 'brand' && el !== 'stein' ? .55 : 1)));
   return { el, n, burst, own, eff, special, hits, dmg, name: burst ? special ? '★ ' + sp.legend.move : BURST[el] : ORB[el].name };
 }
@@ -275,6 +281,7 @@ function act(B, side, me, foe, el, rnd) {
     B.events.push({ kind: 'move', side, move: p.burst ? 'element' : 'hit', type: el, hp: foe.hp, max: foe.max, text: `${dmg} Schaden${p.eff > 1 ? ' – sehr wirksam!' : p.eff < 1 ? ' – schwach …' : '!'}` });
   }
   const heal = q => { me.hp = Math.min(me.max, me.hp + Math.round(q)); B.events.push({ kind: 'move', side, move: 'heal', hp: me.hp, max: me.max, text: `${nm} heilt sich.` }); };
+  if (me.tal?.[2] === 1 && me.hp < me.max) heal(p.dmg * .1);
   if (el === 'natur' && me.hp < me.max) heal(me.max * (p.burst ? .3 : .13));
   if (el === 'wasser') { me.shield = true; B.events.push({ kind: 'move', side, move: 'guard', text: `${nm} hüllt sich in einen Schild.` }); }
   if (p.special === 'sog' && me.hp < me.max) heal(p.dmg / 2);

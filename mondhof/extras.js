@@ -4,6 +4,12 @@ export const SLOTS = { waffe: { name: 'Waffe', pic: 't_sword', stat: 'dmg', name
   helm: { name: 'Helm', pic: 't_helm', stat: 'hp', names: ['Kappe', 'Helm', 'Krone', 'Haube'] }, stiefel: { name: 'Stiefel', pic: 't_boot', stat: 'speed', names: ['Sandalen', 'Stiefel', 'Läufer', 'Sporen'] } };
 export const STATS = { dmg: ['% Schaden', 4], hp: [' Leben', 12], gold: ['% Gold', 4], speed: ['% Tempo', 2] };
 export const BAG = 30;
+// Zwei oder drei angelegte Teile desselben Sets geben einen Bonus
+export const SETS = {
+  drache: { name: 'Drachen', two: { dmg: 12 }, three: { dmg: 28, hp: 40 } }, waechter: { name: 'Wächter', two: { hp: 60 }, three: { hp: 140, dmg: 10 } },
+  glueck: { name: 'Glücks', two: { gold: 20 }, three: { gold: 45, speed: 8 } }, wind: { name: 'Wind', two: { speed: 10 }, three: { speed: 20, dmg: 14 } },
+};
+export const setCount = (S, k) => Object.keys(SLOTS).filter(slot => worn(S, slot)?.set === k).length;
 export const ORE = [1, 2, 4, 8, 16];
 export const forgeCost = it => ({ ore: 2 + 2 * (it.up || 0), gold: 50 * ((it.up || 0) + 1) });
 export function forge(S, id) {
@@ -17,7 +23,9 @@ export function makeItem(power, luck = 0, rnd = Math.random) {
   const val = k => Math.round(STATS[k][1] * R.mult * (1 + power * .18) * (.8 + rnd() * .4));
   const v = { [D.stat]: val(D.stat) };
   for (let i = 0; i < (rar >= 2) + (rar >= 4); i++) { const rest = Object.keys(STATS).filter(k => !v[k]), k = rest[rnd() * rest.length | 0]; v[k] = Math.round(val(k) * .6) || 1; }
-  return { id: rnd().toString(36).slice(2, 9), slot, rar, v, name: D.names[rnd() * D.names.length | 0] };
+  const it = { id: rnd().toString(36).slice(2, 9), slot, rar, v, name: D.names[rnd() * D.names.length | 0] };
+  if (rar >= 1 && rnd() < .5) it.set = Object.keys(SETS)[rnd() * 4 | 0];
+  return it;
 }
 export const score = it => !it ? 0 : Object.entries(it.v).reduce((a, [k, v]) => a + v / STATS[k][1], 0);
 export const worth = it => Math.round(20 * RARITY[it.rar].mult * (1 + score(it) * .3));
@@ -30,7 +38,9 @@ export function drop(S, power, luck = 0, rnd = Math.random) {
 }
 export function sell(S, id) { const i = S.loot.findIndex(x => x.id === id), it = S.loot[i]; if (!it || S.worn[it.slot] === id) return 0; S.loot.splice(i, 1); const g = worth(it); S.gold += g; return g; }
 export const worn = (S, slot) => (S.loot || []).find(i => i.id === S.worn?.[slot]);
-export function total(S) { const t = { dmg: 0, hp: 0, gold: 0, speed: 0 }; for (const slot in SLOTS) { const it = worn(S, slot); for (const [k, v] of Object.entries(it?.v || {})) t[k] += v; if (it?.gem && GEMS[it.gem]) t[GEMS[it.gem].stat] += GEMS[it.gem].n; } return t; }
+export function total(S) { const t = { dmg: 0, hp: 0, gold: 0, speed: 0 }; for (const slot in SLOTS) { const it = worn(S, slot); for (const [k, v] of Object.entries(it?.v || {})) t[k] += v; if (it?.gem && GEMS[it.gem]) t[GEMS[it.gem].stat] += GEMS[it.gem].n; }
+  for (const k in SETS) { const n = setCount(S, k); if (n >= 2) for (const [s, v] of Object.entries(SETS[k][n >= 3 ? 'three' : 'two'])) t[s] += v; }
+  return t; }
 
 // ---------- Fische: je Welt und Wetter andere ----------
 const fish = (id, name, base, hue, rar = 0, weather = null) => ({ id, name, base, hue, rar, weather });

@@ -1,3 +1,4 @@
+import { bake, figure, pineArt } from './art.js';
 // Der Schnitt durch deine Basis in Pixel Art: oben das Gelände, darunter ein Raum pro Zeile, ohne Zoomen
 // ---------- Möbel: jedes Bild wird einmal gemalt und bekommt eine dunkle Kontur ----------
 const BOOKS = ['#c8503f', '#4a7fb8', '#e0ad3f', '#6a9a50', '#e8dcc0', '#8a62a8'];
@@ -26,7 +27,7 @@ export function initCellar({ R, $, renderer, sheet, close, btn, cost, here, slee
   const W = 195, TOP = 150, RH = 84, FLOOR = 70; // Pixel: Breite, Gelände, Raumhöhe, Bodenkante im Raum
   // Plätze je Raum: hinten vier an der Wand, vorne drei
   const SPOTS = [[29, 0], [74, 0], [121, 0], [166, 0], [52, 1], [98, 1], [144, 1]], BASE = [FLOOR - 6, FLOOR + 7];
-  const el = document.createElement('canvas'); el.id = 'cellar'; el.hidden = true; renderer.domElement.after(el);
+  const el = document.createElement('canvas'); el.id = 'cellar'; el.hidden = true; (document.getElementById('world') || renderer.domElement).after(el);
   const out = el.getContext('2d'), buf = document.createElement('canvas'), g = buf.getContext('2d');
   let open = false, scroll = 0, down = null, t = 0, H = 420, s = 3;
 
@@ -35,35 +36,31 @@ export function initCellar({ R, $, renderer, sheet, close, btn, cost, here, slee
   const cache = {};
   function sprite(k) {
     if (cache[k]) return cache[k];
-    const w = 48, h = 48, raw = document.createElement('canvas'); raw.width = w; raw.height = h; const c = raw.getContext('2d');
-    let top = h, left = w, right = 0, bottom = 0;
-    ART[k]((col, x, y, pw, ph) => { c.fillStyle = col; c.fillRect(x + 1, y + 1, pw, ph); left = Math.min(left, x); right = Math.max(right, x + pw); top = Math.min(top, y); bottom = Math.max(bottom, y + ph); });
-    const shade = document.createElement('canvas'); shade.width = w; shade.height = h; const d = shade.getContext('2d');
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) d.drawImage(raw, dx, dy);
-    d.globalCompositeOperation = 'source-in'; d.fillStyle = '#24140d'; d.fillRect(0, 0, w, h); d.globalCompositeOperation = 'source-over'; d.drawImage(raw, 0, 0);
-    return cache[k] = { img: shade, cx: Math.round((left + right) / 2) + 1, by: bottom + 1, w: right - left, h: bottom - top };
+    let top = 99, left = 99, right = -99, bottom = -99;
+    ART[k]((col, x, y, w, h) => { left = Math.min(left, x); right = Math.max(right, x + w); top = Math.min(top, y); bottom = Math.max(bottom, y + h); });
+    const w = right - left, h = bottom - top;
+    return cache[k] = { img: bake(w, h, p => ART[k]((col, x, y, pw, ph) => p(col, x - left, y - top, pw, ph)), k.length * 13 + w), w, h };
   }
-  const stamp = (k, x, y) => { const a = sprite(k); px('#00000040', x - a.w / 2, y - 1, a.w, 2); g.drawImage(a.img, Math.round(x - a.cx), Math.round(y - a.by)); };
+  const stamp = (k, x, y) => { const a = sprite(k); px('#00000040', x - a.w / 2 - 1, y - 1, a.w + 2, 3); g.drawImage(a.img, Math.round(x - a.w / 2) - 1, y - a.h - 1, a.img.width / 2, a.img.height / 2); };
 
   // ---------- Figur ----------
-  const BODY = ['....hhhhh....', '...hhhhhhh...', '..hhhhhhhhh..', '..hhsssssh...', '..hsseseshh..', '..hssssssh...', '...sssmss....', '...ggggggg...', '..gGgggggGg..', '.ssGgggggGss.', '.ss.ggggg.ss.', '....bbbbb....', '....pp.pp....', '....pp.pp....'];
-  const INK = { h: '#8a4a28', s: '#f0b890', e: '#2a1a14', m: '#b86a58', g: '#3f8a5a', G: '#2f6a46', b: '#5a3a24', p: '#46557a', o: '#2a1a14' };
-  const me = { x: 100, goal: 100, wait: 1, dir: 1 };
+  const me = { x: 100, goal: 100, wait: 1, dir: 1 }, frames = {};
   function person(x, y, walking) {
-    const step = walking ? (t * 8 | 0) % 2 : 0, rows = [...BODY, step ? '...pp...pp...' : '....pp.pp....', step ? '..oo.....oo..' : '...ooo.ooo...'];
-    px('#00000040', x - 11, y - 2, 22, 3);
-    rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') px(INK[ch], x + 2 * (me.dir > 0 ? i - 6 : 6 - i), y + 2 * (j - rows.length) - (walking && step ? 1 : 0), 2, 2); }));
+    const f = walking ? 1 + (t * 8 & 1) : 0, key = f + '' + me.dir;
+    const img = frames[key] ||= bake(14, 20, p => figure(me.dir < 0 ? (c, a, b, w = 1, h = 1) => p(c, 28 - a - w, b, w, h) : p, f), 5, true);
+    px('#00000040', x - 9, y - 2, 18, 3); g.drawImage(img, Math.round(x) - 8, y - img.height / 2 + 1, img.width / 2, img.height / 2);
   }
 
   // ---------- Gelände ----------
-  function pine(x, y, size, c1, c2) { px('#4a3020', x - 1, y - 5, 3, 5); for (let k = 0; k < 4; k++) { const w = size - k * 3, yy = y - 5 - k * 7; for (let i = 0; i < 9; i++) { const half = Math.round(w / 2 * (i + 2) / 10); px(i > 6 ? c2 : c1, x - half, yy - 9 + i, half * 2 + 1, 1); } } }
+  const pines = [];
+  const pine = (x, y, size, v) => { const img = pines[v] ||= bake(30, 48, p => pineArt(p, v), v + 3, true); g.drawImage(img, Math.round(x - size / 2), Math.round(y - size * 1.55), size, size * 1.55); };
   function surface() {
     const sky = ['#5a96c8', '#74acd4', '#90c2dc', '#aed5e0', '#cbe4dc', '#e6eecf'];
     sky.forEach((c, i) => px(c, 0, -scroll * 0 + i * 22, W, i === 5 ? 40 : 22));
     for (const [x, y, w] of [[18, 46, 30], [110, 34, 42], [160, 62, 24]]) { const cx = (x + t * 2) % (W + 50) - 30; px('#ffffffcc', cx, y, w, 5); px('#ffffffcc', cx + 6, y - 4, w - 16, 4); }
     const r = rand(21);
-    for (let i = 0; i < 22; i++) pine(i * 9 + r() * 6, TOP - 16, 14 + (r() * 8 | 0), '#4f7f66', '#3f6b58');
-    for (let i = 0; i < 14; i++) pine(i * 15 + r() * 8, TOP - 8, 17 + (r() * 9 | 0), '#33613c', '#274c30');
+    for (let i = 0; i < 22; i++) pine(i * 9 + r() * 6, TOP - 14, 22 + (r() * 8 | 0), 2);
+    for (let i = 0; i < 14; i++) pine(i * 15 + r() * 8, TOP - 4, 28 + (r() * 8 | 0), r() < .5 ? 0 : 1);
     const lvl = R.wallLevel(); // die Mauer ist deine echte Mauerstufe
     if (lvl) for (let x = 2; x < W; x += 6) { if (x > 68 && x < 126) continue; const h = 14 + Math.min(5, lvl) * 3, c = lvl < 3 ? ['#8a5a34', '#a8733f'] : lvl < 4 ? ['#79838e', '#9aa5b0'] : ['#a8a498', '#c8c4b8']; px('#24140d', x - 1, TOP - h - 1, 7, h + 1); px(c[0], x, TOP - h, 5, h); px(c[1], x, TOP - h, 2, h); px(c[1], x + 1, TOP - h - 3, 3, 3); }
     // Eingang zum Keller
@@ -86,7 +83,8 @@ export function initCellar({ R, $, renderer, sheet, close, btn, cost, here, slee
     const y = TOP + 16 + n * RH, [wall, stripe, floor] = WALLS[n % WALLS.length];
     earth(y - 9, RH, 100 + n);
     px('#24140d', 3, y - 1, W - 6, RH - 6); px(wall, 5, y + 1, W - 10, FLOOR - 12);
-    for (let x = 11; x < W - 8; x += 12) px(stripe, x, y + 1, 4, FLOOR - 12);
+    const q = rand(40 + n);
+    for (let row = 0, yy = y + 1; yy < y + FLOOR - 12; yy += 5, row++) { px('#00000022', 5, yy + 4, W - 10, .5); for (let x = 5 + (row % 2) * 6; x < W - 8; x += 12) { px('#00000022', x, yy, .5, 4); const k = q(); if (k < .2) px(stripe, x + .5, yy, 11.5, 4); else if (k > .88) px('#ffffff14', x + .5, yy, 11.5, 4); else if (k > .84) px('#00000030', x + 3, yy + 2, 3, .5); } }
     px('#00000030', 5, y + 1, W - 10, 3); px('#5a3c28', 5, y + FLOOR - 14, W - 10, 3);
     px(floor, 5, y + FLOOR - 11, W - 10, RH - 2 - FLOOR + 3); for (let k = 0; k < 4; k++) { px('#00000028', 5, y + FLOOR - 11 + k * 6, W - 10, 1); for (let x = 14 + k * 13; x < W - 8; x += 38) px('#00000028', x, y + FLOOR - 11 + k * 6, 1, 6); }
     // Bilder, Uhr, Fenster zum Lichtschacht
@@ -117,11 +115,11 @@ export function initCellar({ R, $, renderer, sheet, close, btn, cost, here, slee
     if (el.width !== cw || el.height !== ch) { el.width = cw; el.height = ch; }
     s = cw / W; H = Math.ceil(ch / s);
     const n = rooms().length, total = TOP + 7 + n * RH + 100; scroll = Math.max(0, Math.min(scroll, total - H));
-    if (buf.width !== W || buf.height !== total + H) { buf.width = W; buf.height = total + H; }
-    g.imageSmoothingEnabled = false; plate = draw();
+    if (buf.width !== W * 2 || buf.height !== (total + H) * 2) { buf.width = W * 2; buf.height = (total + H) * 2; }
+    g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false; plate = draw();
     // Figur läuft im obersten Raum umher
     if (n) { if (me.wait > 0) me.wait -= dt; else if (Math.abs(me.goal - me.x) < 1) { me.goal = 20 + Math.random() * (W - 40); me.wait = 1 + Math.random() * 3; } else { me.dir = Math.sign(me.goal - me.x); me.x += me.dir * dt * 18; } person(me.x, TOP + 16 + FLOOR + 1, me.wait <= 0); }
-    out.imageSmoothingEnabled = false; out.fillStyle = '#4a3020'; out.fillRect(0, 0, cw, ch); out.drawImage(buf, 0, Math.round(scroll), W, H, 0, 0, W * s, H * s);
+    out.imageSmoothingEnabled = false; out.fillStyle = '#4a3020'; out.fillRect(0, 0, cw, ch); out.drawImage(buf, 0, Math.round(scroll) * 2, W * 2, H * 2, 0, 0, W * s, H * s);
     out.fillStyle = '#2a1a0c'; out.textAlign = 'center'; out.font = `900 ${Math.round(7.5 * s)}px Nunito, sans-serif`; out.fillText('Stockwerk ausheben', 97.5 * s, (plate.dy - scroll + 16) * s);
   }
 

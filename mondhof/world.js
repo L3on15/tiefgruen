@@ -10,6 +10,9 @@ export const MATS = {
   eis: { name: 'Ewiges Eis', tile: [1, 14], region: 2 }, silber: { name: 'Silber', tile: [5, 14], region: 2 },
   obsidian: { name: 'Obsidian', tile: [6, 14], region: 3 }, glut: { name: 'Glutstein', tile: [0, 14], region: 3 },
   fisch: { name: 'Fisch', fish: true, region: 0 },
+  geisterholz: { name: 'Geisterholz', tile: [12, 12], region: 4 }, nebelerz: { name: 'Nebelerz', tile: [6, 16], region: 4 },
+  sturmglas: { name: 'Sturmglas', tile: [1, 16], region: 5 }, titan: { name: 'Titan', tile: [5, 16], region: 5 },
+  daemonit: { name: 'Dämonit', tile: [0, 16], region: 6 }, sternerz: { name: 'Sternerz', tile: [2, 16], region: 6 },
   // Funde aus den Entdeckungsgebieten: nur fürs Expeditionsbuch
   ...Object.fromEntries(Object.values(AREAS).map(a => [a.find.id, { name: a.find.name, tile: a.find.tile, region: -1 }])),
 };
@@ -19,9 +22,13 @@ export const NODES = [
   [['stein', [13, 8], 2, 8], ['kupfer', [4, 16], 1, 6], ['holz', [4, 0], 2, 4], ['kraut', [13, 11], 1, 4]],
   [['eis', [1, 14], 1, 7], ['silber', [4, 14], 1, 6], ['holz', [8, 0], 2, 5], ['stein', [16, 8], 2, 3]],
   [['obsidian', [6, 14], 1, 8], ['glut', [0, 14], 1, 6], ['holz', [4, 0], 2, 4], ['kupfer', [4, 16], 1, 3]],
+  [['geisterholz', [4, 0], 2, 8], ['nebelerz', [6, 16], 1, 7], ['holz', [2, 0], 2, 4], ['kraut', [13, 11], 1, 4]],
+  [['sturmglas', [1, 16], 1, 7], ['titan', [5, 16], 1, 7], ['holz', [10, 0], 2, 5], ['stein', [16, 8], 2, 4]],
+  [['daemonit', [0, 16], 1, 7], ['sternerz', [2, 16], 1, 7], ['holz', [4, 0], 2, 5], ['glut', [0, 14], 1, 3]],
 ];
 
 export function migrate(S) {
+  while (S.cleared.length < 7) S.cleared.push(0);
   S.mats ||= {}; for (const k of Object.keys(MATS)) S.mats[k] ||= 0;
   S.tool ||= 1; S.gear ||= {}; S.furn ||= {}; S.room ||= { size: 0, items: [] }; S.orders ||= []; S.arena ||= 0;
   S.seals ||= {}; S.pity ||= {};
@@ -36,8 +43,8 @@ export const can = (S, cost) => Object.entries(cost).every(([k, v]) => have(S, k
 export function pay(S, cost) { if (!can(S, cost)) return false; for (const [k, v] of Object.entries(cost)) { if (k in MATS) S.mats[k] -= v; else if (k in CROPS) S.crops[k] -= v; else S.gold -= v; } return true; }
 
 // ---------- Werkbank ----------
-const TOOL = [{ holz: 8, kraut: 4 }, { stein: 8, kupfer: 6, holz: 10 }, { eis: 8, silber: 6, kupfer: 6 }, { obsidian: 8, glut: 6, silber: 8 }];
-export const TOOLS = ['', 'Holzwerkzeug', 'Kupferwerkzeug', 'Silberwerkzeug', 'Obsidianwerkzeug', 'Glutwerkzeug'];
+const TOOL = [{ holz: 8, kraut: 4 }, { stein: 8, kupfer: 6, holz: 10 }, { eis: 8, silber: 6, kupfer: 6 }, { obsidian: 8, glut: 6, silber: 8 }, { geisterholz: 10, nebelerz: 8, glut: 8 }, { sturmglas: 10, titan: 8, nebelerz: 8 }, { daemonit: 10, sternerz: 10, titan: 10 }];
+export const TOOLS = ['', 'Holzwerkzeug', 'Kupferwerkzeug', 'Silberwerkzeug', 'Obsidianwerkzeug', 'Glutwerkzeug', 'Mondwerkzeug', 'Sturmwerkzeug', 'Sternwerkzeug'];
 export const toolCost = S => TOOL[S.tool - 1] || null;
 export const regionTool = r => r + 1; // welches Werkzeug die Bäume und Erze dort brauchen
 export function craftTool(S) { const c = toolCost(S); if (!c || !pay(S, c)) return false; S.tool++; S.stats.crafted++; return true; }
@@ -171,7 +178,7 @@ export const bonus = S => ({ hp: 4 * stages(S) + Math.floor(comfort(S) / 5) * 8 
 const WHO = ['Alte Mira', 'Fischer Tom', 'Schmied Borin', 'Kräuterfrau Ida', 'Wirtin Lene', 'Jäger Falk'];
 const reached = S => S.cleared.filter(Boolean).length;
 export function newOrder(S, rnd = Math.random) {
-  const region = Math.min(3, reached(S));
+  const region = Math.min(6, reached(S));
   const pool = [...Object.keys(MATS).filter(k => MATS[k].region >= 0 && MATS[k].region <= region), ...Object.keys(CROPS).filter(k => CROPS[k].region <= region)];
   const free = pool.filter(p => !S.orders.some(o => o.k === p)), k = (free.length ? free : pool)[rnd() * (free.length || pool.length) | 0], n = 3 + (rnd() * 6 | 0) + Math.min(10, S.stats.orders >> 1);
   const worth = k in CROPS ? CROPS[k].price : 8 + MATS[k].region * 7;
@@ -206,7 +213,7 @@ export function startBattle(S, rnd = Math.random) {
   return field({ floor, mine: S.team.map(id => fighter(id, S.pets[id])), foes, a: 0, b: 0, heal: 1, events: [], over: null }, rnd);
 }
 // Wilde Begegnung beim Erkunden: ein Gegner, den du fangen oder vertreiben kannst
-const WILD_LVL = [1, 5, 10, 15];
+const WILD_LVL = [1, 5, 10, 15, 21, 27, 33];
 export const LURE = { sonne: .1, mohn: .15, mond: .2, kristall: .35 };
 export function startWild(S, w, region, rnd = Math.random) {
   const boss = !!M.SPECIES[w.id].legend, lvl = boss ? 7 * (region + 1) : WILD_LVL[region] + (M.SPECIES[w.id].area && !boss ? 2 : 0) + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });

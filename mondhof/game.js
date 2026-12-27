@@ -23,7 +23,7 @@ let scene; // Welten und Haus
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 // ---------- Bilder ----------
-const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'Water', 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
+const NAMES = ['Floor', 'Nature', 'Field', 'House', 'hero', ...new Set([...R.REGIONS.flatMap(r => r.foes), ...Object.values(M.SPECIES).flatMap(s => s.sprites)].map(f => 'm_' + f)), ...R.REGIONS.map(r => 'b_' + r.boss), 'Water', 'Ruins', 'n_OldMan', 'n_OldWoman', 'n_Villager', 'n_Hunter', 'p_Kunai', 'p_Fireball', 'p_EnergyBall', 'p_IceSpike', 'pickaxe', 'fx_slash', 'fx_thunder', 'fx_flam', 'fx_ice', 'fx_smoke', 'coin', 'chest', 'i_Onigiri', 'i_TeaLeaf', 'i_Noodle', 'i_Honey', 'i_Sushi', 'i_Seed1'];
 const img = {}, white = {};
 const load = () => Promise.all(NAMES.map(n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(img[n] = i); i.onerror = () => no(n); i.src = `a/${n}.png`; })));
 const flashImg = n => white[n] ||= (() => { const c = document.createElement('canvas'), i = img[n]; c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); return c; })();
@@ -487,7 +487,7 @@ function bookSheet() {
 let fishing = null;
 function fish(region) {
   const zone = .16 + S.tool * .03, at = .1 + Math.random() * (.8 - zone);
-  fishing = { t: 0, zone, at, region, speed: .75 + region * .18 };
+  fishing = { t: 0, zone, at, region, speed: .75 + Math.min(3, region) * .18 };
   open(() => `<h2>Angeln</h2><p>Tippe auf „Anbeißen!“, wenn der Zeiger im grünen Feld ist.</p><div class="fishbar"><i style="left:${at * 100}%;width:${zone * 100}%"></i><b id="needle"></b></div>${btn('Anbeißen!', () => {
     const p = Math.abs((fishing.t * fishing.speed) % 2 - 1), ok = p >= fishing.at && p <= fishing.at + fishing.zone, big = ok && Math.abs(p - fishing.at - fishing.zone / 2) < fishing.zone * .18;
     fishing = null; close();
@@ -620,7 +620,7 @@ function finish(quit = false) {
   open(() => `<h2 class="${h.won ? 'gold' : ''}">${h.won ? 'Sieg!' : quit ? 'Heimgekehrt' : 'Niedergestreckt'}</h2>
     <p>${Math.floor(h.time / 60)}:${String(Math.floor(h.time % 60)).padStart(2, '0')} überlebt · ${h.kills} Gegner · Stufe ${h.level}</p>
     <p class="big">+${res.gold} ${coin()}</p><p class="cost center">${got}</p>
-    ${res.first ? `<p class="good"><b>Neu freigeschaltet:</b> ${h.region < 3 ? R.REGIONS[h.region + 1].name + ' und neue Saat beim Händler' : 'alle Gebiete bezwungen – jetzt warten die Sterne-Ränge'}</p>` : ''}
+    ${res.first ? `<p class="good"><b>Neu freigeschaltet:</b> ${h.region < R.REGIONS.length - 1 ? R.REGIONS[h.region + 1].name + (h.region < 2 ? ' und neue Saat beim Händler' : '') : 'alle Gebiete bezwungen – jetzt warten die Sterne-Ränge'}</p>` : ''}
     ${news.map(n => `<p class="good">${n}</p>`).join('')}
     <p>Ein neuer Tag bricht an – deine gegossenen Pflanzen sind gewachsen.</p>${btn('Zum Hof', close, 'wide go')}`, true);
 }
@@ -708,7 +708,7 @@ function chooseStarter() {
 }
 const more = initMore({ S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, badge, cropPic, coin, resPic, resName, need, $, stall: () => SHEETS.stall(), level: () => T.level(S), toNext: () => T.xpFor(T.level(S) + 1) - T.xp(S) });
 const town = initTown({ goFarm: (x, y) => { leave(); Object.assign(hero, { x, y, face: 1 }); }, farmBottom: [96, FH - 40], S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, need, $, g, img, tile, sprite, shadow, text, drawHero, ground, hero, walk, setMode, sky, camera: (w, h) => [...farmCam(w, h), K] });
-scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar, legendAppears, sky });
+scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar, legendAppears, sky, cave: () => more.cave() });
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);
   save();

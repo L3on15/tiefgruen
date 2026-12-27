@@ -68,7 +68,10 @@ export function toggleTeam(S, id) {
 }
 // Füttern kostet Ernte: so hängen Hof und Monster zusammen
 export function feed(S, id, crop) { const worth = { sonne: 6, mohn: 9, mond: 16, kristall: 28 }[crop]; if (!S.crops[crop]) return null; S.crops[crop]--; return giveXp(S, id, worth); }
+// Die späten Welten: bekannte Arten, aber stärker und öfter schillernd
+const LATE = { 4: ['geistel', 'pilzling', 'knochi', 'larvi'], 5: ['eulin', 'schuppi', 'flossi', 'okto'], 6: ['biest', 'zyklo', 'drako', 'glubsch'] };
 export function wildFor(region, rnd = Math.random) {
+  if (LATE[region]) return { id: LATE[region][rnd() * LATE[region].length | 0], shiny: rnd() < .08 };
   const all = Object.values(SPECIES).filter(s => !s.legend && !s.area), normal = all.filter(s => s.region === region && !s.rare), rare = all.filter(s => s.rare && s.region >= 0 && s.region <= region);
   const pool = rare.length && rnd() < .12 ? rare : normal;
   return { id: pool[rnd() * pool.length | 0].id, shiny: rnd() < .04 };

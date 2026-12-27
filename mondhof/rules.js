@@ -38,6 +38,9 @@ export const REGIONS = [
   { name: 'Dürrland', floor: [0, 5], alt: [[1, 5], [2, 5]], props: [[4, 0], [0, 8], [4, 0]], deco: [[12, 10], [13, 11], [4, 13]], foes: ['Mouse', 'Mole', 'Lizard', 'Skull'], boss: 'racoon', bossName: 'Alter Grimm', music: 'hunt', hard: 2.8 },
   { name: 'Frostfeld', floor: [0, 19], alt: [[1, 19], [2, 19]], props: [[8, 0], [10, 0], [8, 0]], deco: [[5, 12], [10, 12], [10, 13]], foes: ['Spirit', 'Owl', 'Reptile', 'Eye'], boss: 'spirit', bossName: 'Frostgeist', music: 'dark', hard: 4.2 },
   { name: 'Aschenschlucht', floor: [11, 19], alt: [[12, 19], [13, 19]], props: [[4, 0], [4, 0], [0, 8]], deco: [[7, 13], [12, 12], [4, 13]], foes: ['Flam', 'SpiderRed', 'Cyclope', 'Beast'], boss: 'flam', bossName: 'Glutherz', music: 'dark', hard: 6.5 },
+  { name: 'Geisterwald', type: 'natur', floor: [11, 12], alt: [[12, 12], [13, 12]], props: [[2, 0], [4, 0], [2, 0]], deco: [[8, 11], [13, 11], [9, 10]], foes: ['Spirit2', 'Mushroom2', 'SkullBlue', 'Cyclope2'], boss: 'tengu', bossName: 'Nebelfürst', music: 'dark', hard: 8 },
+  { name: 'Sturmklippen', type: 'wasser', floor: [0, 5], alt: [[1, 5], [2, 5]], props: [[10, 0], [0, 8], [10, 0]], deco: [[12, 11], [13, 11], [15, 18]], foes: ['Reptile2', 'Owl2', 'FishRed', 'Octopus2'], boss: 'samurai', bossName: 'Sturmritter', music: 'hunt', hard: 9.8 },
+  { name: 'Dämonenfeste', type: 'feuer', floor: [11, 19], alt: [[12, 19], [13, 19]], props: [[4, 0], [4, 0], [0, 8]], deco: [[0, 14], [7, 13], [12, 12]], foes: ['Eye2', 'Beast2', 'SpiderRed', 'Flam2'], boss: 'demon', bossName: 'Einaug der Alte', music: 'dark', hard: 11.5 },
 ];
 export const PLOTS = 16;
 export const fresh = () => ({

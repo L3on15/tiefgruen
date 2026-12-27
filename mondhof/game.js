@@ -5,6 +5,7 @@ import * as M from './pets.js';
 import * as W from './world.js';
 import { initScenes } from './scenes.js';
 import { openBattle } from './battle.js';
+import { encode, decode } from './backup.js';
 import { drawFurn, FLOORS, WALLS } from './furniture.js';
 
 const $ = id => document.getElementById(id), KEY = 'mondhof';
@@ -458,6 +459,32 @@ function endFight() {
   open(() => `<h2 class="${res.won ? 'gold' : ''}">${res.won ? 'Sieg!' : 'Niederlage'}</h2><p>Dein Team bekommt ${res.xp} Erfahrung.</p>${res.gold ? `<p class="big">+${res.gold} ${coin()}</p>` : ''}${res.extra ? `<p class="good"><b>${res.extra}</b></p>` : ''}${res.up.filter(u => u.to > u.from).map(u => `<p class="good">${u.evolved ? `<b>${M.SPECIES[u.id].names[0]} entwickelt sich zu ${M.SPECIES[u.id].names[1]}!</b>` : `${M.petName(u.id, u.to)} erreicht Stufe ${u.to}`}</p>`).join('')}${btn('Weiter', () => arenaSheet(), 'wide go')}${btn('Zum Hof', close, 'wide')}`, true);
 }
 
+// ---------- Spielstand sichern ----------
+function backupSheet() {
+  const code = encode(S);
+  open(() => `<h2>Spielstand</h2><p>Kopiere den Code und heb ihn gut auf, zum Beispiel in deinen Notizen. Er enthält alles, was du bis jetzt erspielt hast.</p>
+    <textarea id="code" readonly rows="4">${code}</textarea>
+    ${btn('Code kopieren', async () => {
+      try { await navigator.clipboard.writeText(code); toast('✓ Kopiert. Füg ihn jetzt in deine Notizen ein.'); }
+      catch { const t = $('code'); t.focus(); t.setSelectionRange(0, code.length); toast('Halte den markierten Text gedrückt und wähle „Kopieren“.'); }
+    }, 'wide go')}
+    ${btn('Code einfügen und laden', () => restoreSheet(backupSheet), 'wide')}`);
+}
+function restoreSheet(back, locked = false) {
+  let sure = false;
+  open(() => `<h2>Spielstand laden</h2><p>Füg hier deinen Code ein. Er <b>ersetzt</b> den Spielstand auf diesem Symbol.</p>
+    <textarea id="paste" rows="4" placeholder="MONDHOF1:…"></textarea>
+    ${btn('Aus der Zwischenablage einfügen', async () => { try { $('paste').value = await navigator.clipboard.readText(); } catch { toast('Halte das Feld gedrückt und wähle „Einsetzen“.'); } }, 'wide')}
+    ${btn('Laden', () => {
+      const loaded = decode($('paste').value);
+      if (!loaded) return toast('Das ist kein vollständiger Code. Kopiere ihn noch einmal ganz.');
+      if (!sure && !isNew) { sure = true; return toast(`Tag ${loaded.day}, ${loaded.gold} Gold. Zum Ersetzen noch einmal auf „Laden“ tippen.`); }
+      localStorage.setItem(KEY, JSON.stringify(loaded)); location.reload();
+    }, 'wide go')}
+    ${btn('Zurück', back, 'link')}`, locked);
+}
+const restoreLink = back => btn('Ich habe schon einen Spielstand-Code', () => restoreSheet(back, true), 'link');
+
 const SHEETS = {
   arena: () => arenaSheet(),
   brett: () => open(() => `<h2>Auftragsbrett</h2><p>Liefere, was die Leute brauchen.</p>${W.orders(S).map((o, i) => `<div class="row">${resPic(o.k, 34)}<div><b>${o.who}</b><small>${o.n}× ${resName(o.k)} · du hast ${W.have(S, o.k)}</small><small>Lohn: ${o.gold} Gold${o.stones ? ` + ${o.stones} Fangsteine` : ''}</small>${btn('anderer Auftrag (10 Gold)', () => done(W.skip(S, i)), 'link')}</div>${btn('Liefern', () => { const r = W.deliver(S, i); if (r) sound('win', .5); done(!!r); }, 'buy go', W.have(S, o.k) < o.n)}</div>`).join('')}`),
@@ -550,6 +577,7 @@ $('seeds').addEventListener('click', e => { const b = e.target.closest('[data-se
 $('pause').addEventListener('click', pause);
 $('catch').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (H && !paused && !H.catch() && S.stones < 1) toast('Keine Fangsteine mehr. Der Samenhändler verkauft welche.'); });
 $('go').addEventListener('click', () => { if (!H) walk(144, 88, () => SHEETS.tor()); });
+$('backup').addEventListener('click', () => { if (!H) { sound('click'); backupSheet(); } });
 $('home').addEventListener('click', () => { if (!H) walk(44, 90, goHome); });
 
 // ---------- Takt ----------
@@ -589,13 +617,14 @@ function step(dt, now) {
 }
 
 function chooseStarter() {
-  open(() => `<h2 class="gold">Wähle dein Monster</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Monsterstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}`, true);
+  open(() => `<h2 class="gold">Wähle dein Monster</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Monsterstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}${restoreLink(chooseStarter)}`, true);
 }
 scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar });
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);
   save();
-  if (isNew) open(() => `<h2 class="gold">Mondhof</h2><p>Du hast einen alten Hof am Rand der Wildnis geerbt, in der wilde Monster leben.</p><p><b>Fang sie</b>, zieh sie groß und kämpft gemeinsam gegen die Horden.<br><b>Bestell dein Feld</b> – deine Ernte füttert dich und dein Team.</p>${btn('Los geht’s', () => { close(); chooseStarter(); }, 'wide go')}`, true);
+  const intro = () => open(() => `<h2 class="gold">Mondhof</h2><p>Du hast einen alten Hof am Rand der Wildnis geerbt, in der wilde Monster leben.</p><p><b>Fang sie</b>, zieh sie groß und kämpft gemeinsam gegen die Horden.<br><b>Bestell dein Feld</b> – deine Ernte füttert dich und dein Team.</p>${btn('Los geht’s', () => { close(); chooseStarter(); }, 'wide go')}${restoreLink(intro)}`, true);
+  if (isNew) intro();
   else if (!S.team.length) chooseStarter();
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });
 // Alles für unterwegs speichern und einmal Bescheid sagen

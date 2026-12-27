@@ -26,6 +26,11 @@ export function initScenes(x) {
     if (n.need > S.tool) return toast(`Dafür brauchst du ${W.TOOLS[n.need]}. Bau es an der Werkbank in deinem Haus.`);
     E.work = { n, t: 0 };
   }
+  function callLegend() {
+    const id = W.rollLegend(S, E.region); if (!id || E.wild.some(w => w.id === id)) return;
+    const x0 = Math.max(40, Math.min(SIZE - 40, hero.x + (hero.x < SIZE / 2 ? 60 : -60))), y0 = Math.max(60, Math.min(SIZE - 40, hero.y - 40));
+    E.wild.push({ id, shiny: false, x: x0, y: y0, hx: x0, hy: y0, t: 0 }); x.legendAppears(id);
+  }
   function openChest(n) {
     E.nodes.splice(E.nodes.indexOf(n), 1); sound('chest'); burst(n.x, n.y, '#ffe27a', 20);
     const roll = Math.random(), mats = Object.keys(W.MATS).filter(k => W.MATS[k].region === E.region);
@@ -38,7 +43,7 @@ export function initScenes(x) {
   const nearPond = () => Math.hypot(hero.x - E.pond.x, hero.y - E.pond.y) < 50;
   function tapExplore(px, py) {
     E.work = null;
-    const w = E.wild.find(w => Math.hypot(px - w.x, py - w.y) < 16);
+    const w = E.wild.find(w => Math.hypot(px - w.x, py - w.y) < (M.SPECIES[w.id].legend ? 28 : 16));
     if (w) return x.walk(w.x - 18, w.y + 2, () => x.meet(w, E));
     const n = E.nodes.find(n => n.kind === 'node' && n.w === 2 ? px > n.x - 18 && px < n.x + 18 && py > n.y - 26 && py < n.y + 10 : Math.hypot(px - n.x, py - n.y) < 14);
     if (n) return x.walk(n.x + (hero.x < n.x ? -14 : 14), n.y + 2, () => { hero.face = hero.x < n.x ? 3 : 2; n.kind === 'chest' ? openChest(n) : use(n); });
@@ -58,7 +63,7 @@ export function initScenes(x) {
       const k = E.work; k.t += dt;
       if (k.t > .42) {
         k.t = 0; const n = k.n; n.hp -= 1 + (S.tool > n.need ? 1 : 0) + (n.need === 0 ? 1 : 0); n.shake = .2; sound(n.w === 2 ? 'hit' : 'slash', .35); burst(n.x, n.y - 6, n.mat === 'holz' ? '#a8713f' : n.mat === 'kraut' ? '#7ac043' : '#cfd8e0', 6);
-        if (n.hp <= 0) { E.nodes.splice(E.nodes.indexOf(n), 1); give(n.mat, 1 + (Math.random() < .5 ? 1 : 0) + Math.max(0, S.tool - n.need > 1 ? 1 : 0), n); sound('plant'); E.work = null; save(); hud(); }
+        if (n.hp <= 0) { E.nodes.splice(E.nodes.indexOf(n), 1); give(n.mat, 1 + (Math.random() < .5 ? 1 : 0) + Math.max(0, S.tool - n.need > 1 ? 1 : 0), n); sound('plant'); E.work = null; callLegend(); save(); hud(); }
       }
     }
     const list = [];
@@ -69,7 +74,7 @@ export function initScenes(x) {
       if ((now * 1.5 + n.x | 0) % 4 === 0) text('✦', n.x + 6, n.y - 8, '#fff6a0', 6);
     }]);
     for (const w of E.wild) { w.t += dt; const ox = w.x; w.x = w.hx + Math.sin(w.t * .5) * 22; w.y = w.hy + Math.cos(w.t * .37) * 14; const dir = w.x < ox ? 2 : 3;
-      list.push([w.y + 7, () => { shadow(w.x, w.y + 6, 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, 1.2); text(M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - 11, w.shiny ? '#ffe27a' : '#fff', 6); }]); }
+      const big = !!M.SPECIES[w.id].legend; list.push([w.y + 7, () => { if (big) { g.fillStyle = `rgba(255,220,90,${.28 + Math.sin(now * 4) * .1})`; g.beginPath(); g.arc(w.x, w.y, 24 + Math.sin(now * 4) * 2, 0, 7); g.fill(); } shadow(w.x, w.y + (big ? 16 : 6), big ? 13 : 6); sprite('m_' + M.SPECIES[w.id].sprites[0], dir * 16, (now * 5 | 0) % 4 * 16, 16, 16, w.x, w.y, big ? 1 : 1.2); text((big ? '★ ' : '') + M.SPECIES[w.id].names[0] + (w.shiny ? ' ✨' : ''), w.x, w.y - (big ? 22 : 11), big || w.shiny ? '#ffe27a' : '#fff', big ? 8 : 6); }]); }
     list.push([hero.y + 8, () => { drawHero(hero.x, hero.y, hero.face, !!hero.to || E.moving, hero.t); if (E.work) { const n = E.work.n; const swing = Math.sin(E.work.t / .42 * Math.PI); g.save(); g.translate(hero.x + (hero.x < n.x ? 7 : -7), hero.y + 2); g.rotate((hero.x < n.x ? 1 : -1) * (swing * 1.6 - .6)); g.fillStyle = '#6a4428'; g.fillRect(-1, -10, 2, 11); g.fillStyle = '#c8d0d8'; g.fillRect(-4, -11, 8, 4); g.restore(); } }]);
     list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   }

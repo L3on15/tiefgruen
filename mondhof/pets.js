@@ -28,12 +28,18 @@ export const SPECIES = Object.fromEntries([
   f('drako', 'Drakling', 'Sonnendrache', 'Dragon', 'DragonYellow', 'feuer', 'shot', 3, true),
   f('schale', 'Schalli', 'Riffpanzer', 'Mollusc', 'Mollusc2', 'wasser', 'pulse', 3, true),
 ].map(s => [s.id, s]));
+// Legenden: eine je Welt, mit eigener Spezialattacke, nur mit Siegel zu fangen
+const legend = (id, name, sprite, type, style, region, power, move, info) => { SPECIES[id] = { ...f(id, name, name, sprite, sprite, type, style, region), legend: { power, move, info } }; };
+legend('moosgrimm', 'Moosgrimm', 'Moosgrimm', 'natur', 'pulse', 0, 'sog', 'Lebenssog', 'trifft hart und heilt sich um die Hälfte');
+legend('goldpranke', 'Goldpranke', 'Goldpranke', 'feuer', 'dash', 1, 'brand', 'Sonnenbrand', 'sehr stark, durchbricht jeden Schutz');
+legend('sturmfuerst', 'Sturmfürst', 'Sturmfuerst', 'wasser', 'shot', 2, 'bann', 'Frostbann', 'der Gegner setzt eine Runde aus');
+legend('glutschwinge', 'Glutschwinge', 'Glutschwinge', 'feuer', 'shot', 3, 'doppel', 'Doppelsturm', 'schlägt zweimal zu');
 export const STARTERS = ['zuendel', 'blubbi', 'sprossi'];
 export const EVOLVE = 6, MASTER = 15;
 export const stage = l => l >= EVOLVE ? 1 : 0;
 export const petName = (id, l, master) => SPECIES[id].names[stage(l)] + (master ? ' ✦' : '');
 export const petSprite = (id, l) => SPECIES[id].sprites[stage(l)];
-export const power = (id, p) => Math.round((8 + p.lvl * 2.5) * (stage(p.lvl) ? 1.35 : 1) * (p.master ? 1.4 : 1) * (p.shiny ? 1.25 : 1) * (SPECIES[id].rare ? 1.2 : 1));
+export const power = (id, p) => Math.round((8 + p.lvl * 2.5) * (stage(p.lvl) ? 1.35 : 1) * (p.master ? 1.4 : 1) * (p.shiny ? 1.25 : 1) * (SPECIES[id].rare ? 1.2 : 1) * (SPECIES[id].legend ? 1.35 : 1));
 export const needXp = l => 12 + l * 9;
 export const slots = S => 1 + (S.cleared[0] > 0 ? 1 : 0) + (S.cleared[2] > 0 ? 1 : 0);
 
@@ -48,7 +54,7 @@ export function addPet(S, id, shiny = false) {
 export function giveXp(S, id, n) {
   const p = S.pets[id], from = p.lvl; p.xp += n;
   while (p.xp >= needXp(p.lvl)) { p.xp -= needXp(p.lvl); p.lvl++; }
-  return { from, to: p.lvl, evolved: stage(p.lvl) > stage(from) };
+  return { from, to: p.lvl, evolved: !SPECIES[id].legend && stage(p.lvl) > stage(from) };
 }
 export function toggleTeam(S, id) {
   const i = S.team.indexOf(id);
@@ -58,7 +64,7 @@ export function toggleTeam(S, id) {
 // Füttern kostet Ernte: so hängen Hof und Monster zusammen
 export function feed(S, id, crop) { const worth = { sonne: 6, mohn: 9, mond: 16, kristall: 28 }[crop]; if (!S.crops[crop]) return null; S.crops[crop]--; return giveXp(S, id, worth); }
 export function wildFor(region, rnd = Math.random) {
-  const all = Object.values(SPECIES), normal = all.filter(s => s.region === region && !s.rare), rare = all.filter(s => s.rare && s.region >= 0 && s.region <= region);
+  const all = Object.values(SPECIES).filter(s => !s.legend), normal = all.filter(s => s.region === region && !s.rare), rare = all.filter(s => s.rare && s.region >= 0 && s.region <= region);
   const pool = rare.length && rnd() < .12 ? rare : normal;
   return { id: pool[rnd() * pool.length | 0].id, shiny: rnd() < .04 };
 }

@@ -20,6 +20,7 @@ export const NODES = [
 export function migrate(S) {
   S.mats ||= {}; for (const k of Object.keys(MATS)) S.mats[k] ||= 0;
   S.tool ||= 1; S.gear ||= {}; S.furn ||= {}; S.room ||= { size: 0, items: [] }; S.orders ||= []; S.arena ||= 0;
+  S.seals ||= {}; S.pity ||= {};
   S.stats.gathered ||= 0; S.stats.crafted ||= 0; S.stats.orders ||= 0;
   S.room.owned ||= {}; S.room.floor ||= 'dielen'; S.room.wall ||= 'holz';
   S.room.items = S.room.items.filter(it => FURN[it.k]); for (const it of S.room.items) if (FURN[it.k].wall) it.y = 0;
@@ -49,6 +50,24 @@ export const ITEMS = {
   kristall: { name: 'Meisterkristall', info: 'ab Stufe 15: letzte Entwicklung eines Monsters', cost: { kupfer: 8, silber: 6, fisch: 4 }, give: S => S.crystals = (S.crystals || 0) + 1 },
 };
 export function craftItem(S, k) { if (!pay(S, ITEMS[k].cost)) return false; ITEMS[k].give(S); S.stats.crafted++; return true; }
+
+// ---------- Legenden ----------
+export const SEALS = {
+  moosgrimm: { name: 'Moossiegel', cost: { holz: 25, kraut: 25, fisch: 8 } },
+  goldpranke: { name: 'Sonnensiegel', cost: { stein: 25, kupfer: 20, mohn: 6 } },
+  sturmfuerst: { name: 'Sturmsiegel', cost: { eis: 25, silber: 20, mond: 6 } },
+  glutschwinge: { name: 'Glutsiegel', cost: { obsidian: 20, glut: 15, kristall: 6 } },
+};
+export const sealOpen = (S, id) => S.cleared[M.SPECIES[id].region] > 0;
+export function craftSeal(S, id) { if (S.seals[id] || S.pets[id] || !sealOpen(S, id) || !pay(S, SEALS[id].cost)) return false; S.seals[id] = 1; S.stats.crafted++; return true; }
+// Bei jedem abgebauten Rohstoff: ganz selten zeigt sich die Legende der Welt. Mit Siegel öfter und spätestens nach 60 Mal.
+export function rollLegend(S, region, rnd = Math.random) {
+  const id = Object.keys(SEALS).find(k => M.SPECIES[k].region === region);
+  if (S.pets[id]) return null;
+  const sealed = !!S.seals[id]; if (sealed) S.pity[id] = (S.pity[id] || 0) + 1;
+  if (rnd() < (sealed ? .025 : .004) || (sealed && S.pity[id] >= 60)) { S.pity[id] = 0; return id; }
+  return null;
+}
 
 // ---------- Haus ----------
 // layer: flat = Teppich unter allem, wall = hängt an der Wand, sonst steht es auf dem Boden
@@ -139,7 +158,7 @@ export function skip(S, i) { if (S.gold < 10) return false; S.gold -= 10; S.orde
 // ---------- Arena: rundenweise Kämpfe, endlose Leiter ----------
 const fighter = (id, p) => { const max = Math.round((45 + p.lvl * 9) * (M.stage(p.lvl) ? 1.3 : 1) * (p.master ? 1.3 : 1)); return { id, lvl: p.lvl, master: p.master, shiny: p.shiny, hp: max, max, atk: M.power(id, p), energy: 1, guard: false }; };
 export function startBattle(S, rnd = Math.random) {
-  const floor = S.arena + 1, all = Object.values(M.SPECIES), n = Math.min(3, 1 + Math.floor(S.arena / 3));
+  const floor = S.arena + 1, all = Object.values(M.SPECIES).filter(s => !s.legend), n = Math.min(3, 1 + Math.floor(S.arena / 3));
   const foes = Array.from({ length: n }, (_, i) => { const sp = all[rnd() * all.length | 0]; return fighter(sp.id, { lvl: Math.max(1, Math.round(floor * 1.1 - (n - 1 - i))), master: floor * 1.1 >= 18 }); });
   return { floor, mine: S.team.map(id => fighter(id, S.pets[id])), foes, a: 0, b: 0, heal: 1, events: [], over: null };
 }
@@ -147,15 +166,16 @@ export function startBattle(S, rnd = Math.random) {
 const WILD_LVL = [1, 5, 10, 15];
 export const LURE = { sonne: .1, mohn: .15, mond: .2, kristall: .35 };
 export function startWild(S, w, region, rnd = Math.random) {
-  const lvl = WILD_LVL[region] + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });
-  return { wild: { rare: M.SPECIES[w.id].rare, lure: 0 }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null };
+  const boss = !!M.SPECIES[w.id].legend, lvl = boss ? 7 * (region + 1) : WILD_LVL[region] + (rnd() * (region ? 3 : 2) | 0), f = fighter(w.id, { lvl, shiny: w.shiny });
+  if (boss) { f.max = f.hp = Math.round(f.max * 2.4); f.atk = Math.round(f.atk * 1); }
+  return { wild: { rare: M.SPECIES[w.id].rare, lure: 0, legend: boss ? w.id : null, sealed: boss && !!S.seals[w.id] }, mine: S.team.map(id => fighter(id, S.pets[id])), foes: [f], a: 0, b: 0, heal: 1, events: [], over: null };
 }
-export const chance = B => Math.min(.95, M.catchChance(B.foes[0], B.wild.rare) + B.wild.lure);
+export const chance = B => B.wild.legend ? B.wild.sealed ? Math.min(.85, .08 + (1 - B.foes[0].hp / B.foes[0].max) * .5 + B.wild.lure) : 0 : Math.min(.95, M.catchChance(B.foes[0], B.wild.rare) + B.wild.lure);
 export function finishWild(S, B) {
   const f = B.foes[0], res = { over: B.over, id: f.id, lvl: f.lvl, up: [], xp: 0, dupe: false };
   if (B.over === 'won' || B.over === 'caught') { res.xp = 6 + f.lvl * 2; res.up = S.team.map(id => ({ id, ...M.giveXp(S, id, res.xp) })); }
   if (B.over === 'caught') { // Neue Monster behalten ihre wilde Stufe
-    res.dupe = M.addPet(S, f.id, f.shiny).dupe; if (!res.dupe) S.pets[f.id].lvl = f.lvl; S.stats.caught++;
+    res.dupe = M.addPet(S, f.id, f.shiny).dupe; if (!res.dupe) S.pets[f.id].lvl = f.lvl; S.stats.caught++; delete S.seals[f.id];
   }
   return res;
 }
@@ -165,13 +185,19 @@ const title = (f, foe) => (foe ? 'Gegner-' : '') + M.SPECIES[f.id].names[M.stage
 // Jeder Zug hinterlässt Ereignisse, die der Kampfbildschirm nacheinander zeigt
 function act(B, side, me, foe, move, rnd) {
   const sp = M.SPECIES[me.id], nm = title(me, side === 'foe' && !B.wild);
+  if (me.stun) { me.stun = false; B.events.push({ text: `${nm} ist erstarrt und setzt aus!` }); return; }
   if (move === 'guard') { me.guard = true; me.energy = Math.min(3, me.energy + 1); B.events.push({ kind: 'move', side, move, text: `${nm} geht in Deckung.` }); return; }
+  const special = move === 'element' ? sp.legend?.power : null, eff = move === 'element' ? M.effect(sp.type, M.SPECIES[foe.id].type) : 1;
   let mult = 1;
-  if (move === 'element') { me.energy -= 2; mult = 1.8 * M.effect(sp.type, M.SPECIES[foe.id].type); } else me.energy = Math.min(3, me.energy + 1);
-  const dmg = Math.max(1, Math.round(me.atk * mult * (.85 + rnd() * .3) * (foe.guard ? .35 : 1)));
-  foe.hp = Math.max(0, foe.hp - dmg); foe.guard = false;
-  B.events.push({ kind: 'move', side, move, type: sp.type, hp: foe.hp, max: foe.max, text: `${nm} setzt ${move === 'element' ? ELEMENT[sp.type] : MOVES.hit} ein!` });
-  const eff = move === 'element' ? M.effect(sp.type, M.SPECIES[foe.id].type) : 1;
+  if (move === 'element') { me.energy -= 2; mult = ({ brand: 2.4, bann: 1.5, doppel: 1.2 }[special] || 1.8) * eff; } else me.energy = Math.min(3, me.energy + 1);
+  const attack = move === 'element' ? sp.legend?.move || ELEMENT[sp.type] : MOVES.hit;
+  for (let i = 0; i < (special === 'doppel' ? 2 : 1) && foe.hp > 0; i++) {
+    const dmg = Math.max(1, Math.round(me.atk * mult * (.85 + rnd() * .3) * (foe.guard && special !== 'brand' ? .35 : 1)));
+    foe.hp = Math.max(0, foe.hp - dmg); foe.guard = false;
+    B.events.push({ kind: 'move', side, move, type: sp.type, hp: foe.hp, max: foe.max, text: i ? 'Und noch einmal!' : `${nm} setzt ${attack} ein!` });
+    if (special === 'sog') { me.hp = Math.min(me.max, me.hp + Math.round(dmg / 2)); B.events.push({ kind: 'move', side, move: 'heal', hp: me.hp, max: me.max, text: `${nm} saugt Lebenskraft auf.` }); }
+  }
+  if (special === 'bann' && foe.hp > 0) { foe.stun = true; B.events.push({ text: `${title(foe, side === 'mine' && !B.wild)} erstarrt im Eis!` }); }
   if (eff !== 1) B.events.push({ text: eff > 1 ? 'Das ist sehr wirksam!' : 'Das ist nicht sehr wirksam …' });
 }
 // Ein Zug: du wählst, der Gegner antwortet
@@ -184,7 +210,7 @@ export function turn(S, B, move, rnd = Math.random) {
     S.crops[k]--; B.wild.lure += LURE[k]; B.events.push({ kind: 'move', side: 'foe', move: 'guard', text: `${title(foe)} frisst und wird zutraulicher.` }); return B;
   }
   if (move === 'stone') {
-    if (!B.wild || S.stones < 1) return B;
+    if (!B.wild || S.stones < 1 || (B.wild.legend && !B.wild.sealed)) return B;
     const ok = rnd() < chance(B); S.stones--;
     B.events.push({ kind: 'stone', ok, text: 'Du wirfst einen Fangstein …' });
     if (ok) { B.over = 'caught'; B.events.push({ text: `Geschafft! ${title(foe)} ist gefangen!` }); return B; }

@@ -209,6 +209,10 @@ export function startHunt(S, region, fx) {
       const t = nearest(p, 1, sp.style === 'pulse' ? 34 : 110).filter(f => !(f.wild && f.hp <= f.max * .12))[0];
       if (!t) return;
       p.cool = sp.style === 'pulse' ? 1.7 : 1.25;
+      const power = sp.legend?.power;
+      if (power === 'doppel') p.cool /= 2;
+      if (power === 'sog') H.hp = Math.min(H.max, H.hp + 2);
+      if (power === 'brand' || power === 'bann') { H.fxs.push({ ring: power === 'bann' ? '#bfe8ff' : '#ffb040', x: t.x, y: t.y, t: 0, dur: .45, s: 34 }); for (const f of H.foes) if (!f.dead && dist(t, f) < 34 + f.r) petHit(p, f, pow * .8); }
       if (sp.style === 'shot') { const b = Math.atan2(t.y - p.y, t.x - p.x); shot({ img: 'p_EnergyBall', fw: 16, tint: M.TYPES[sp.type].color, x: p.x, y: p.y, vx: Math.cos(b) * 150, vy: Math.sin(b) * 150, dmg: pow * damage() * M.effect(sp.type, FOE_TYPE[H.region]), pierce: p.master ? 4 : 1, life: 1, r: 6 }); }
       else if (sp.style === 'dash') { p.target = t; p.dash = .5; }
       else { H.fxs.push({ ring: M.TYPES[sp.type].color, x: p.x, y: p.y, t: 0, dur: .35, s: 36 }); for (const f of H.foes) if (!f.dead && dist(p, f) < 36 + f.r) petHit(p, f, pow); }

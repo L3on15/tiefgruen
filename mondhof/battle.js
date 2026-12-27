@@ -17,7 +17,7 @@ export function openBattle({ S, B, sound, pic, badge, cropPic, onEnd }) {
 
   // side: 'mine' von hinten (Blick nach oben), 'foe' von vorn
   function send(side, f) {
-    const mon = q(`.mon.${side}`), size = side === 'mine' ? 150 : 112;
+    const mon = q(`.mon.${side}`), size = (side === 'mine' ? 150 : 112) * (M.SPECIES[f.id].legend ? 1.3 : 1);
     mon.className = `mon ${side} enter`; mon.innerHTML = pic('m_' + look(f), ...(side === 'mine' ? back(look(f)) : [0, 0]), 16, 16, size);
     q(`.status.${side}`).innerHTML = `<b>${name(f)}${f.shiny ? ' ✨' : ''} <span>Lv. ${f.lvl}</span></b>${badge(f.id)}<span class="hpbar"><i></i></span><small></small>`;
     hp(side, f.shown ?? f.hp, f.max);
@@ -70,15 +70,17 @@ export function openBattle({ S, B, sound, pic, badge, cropPic, onEnd }) {
       add(`✚ Trank<small>${B.heal ? '1 übrig' : 'leer'}</small>`, go('heal'), !B.heal, 'yellow'); if (B.wild) add(`◆ Fangen<small>${Math.round(W.chance(B) * 100)} % · ${S.stones} Steine</small>`, to('catch'), false, 'violet');
       add('➜ Flucht', () => { B.over = B.wild ? 'fled' : 'lost'; play([{ text: 'Du bist geflohen.' }]); }, false, B.wild ? 'blue wide2' : 'blue');
     } else if (menu === 'catch') {
-      say(S.stones ? 'Je schwächer es ist, desto eher bleibt es im Stein.' : 'Keine Fangsteine. Bau welche an der Werkbank.');
-      add(`Fangstein werfen<small>${Math.round(W.chance(B) * 100)} % Chance</small>`, go('stone'), !S.stones, 'violet wide2');
+      const locked = B.wild.legend && !B.wild.sealed;
+      say(locked ? `Eine Legende! Ohne ${W.SEALS[B.wild.legend].name} hält kein Stein sie fest.` : S.stones ? 'Je schwächer es ist, desto eher bleibt es im Stein.' : 'Keine Fangsteine. Bau welche an der Werkbank.');
+      add(`Fangstein werfen<small>${locked ? W.SEALS[B.wild.legend].name + ' fehlt' : Math.round(W.chance(B) * 100) + ' % Chance'}</small>`, go('stone'), !S.stones || locked, 'violet wide2');
       for (const k of Object.keys(W.LURE)) if (S.crops[k] > 0) add(`${cropPic(k, 22)} füttern<small>+${Math.round(W.LURE[k] * 100)} % · du hast ${S.crops[k]}</small>`, go('feed:' + k), false, 'green');
       add('← Zurück', to('main'));
     } else if (menu === 'moves') {
       say(`Energie ${'◆'.repeat(me.energy)}${'◇'.repeat(3 - me.energy)}`);
       add('Rempler<small>lädt 1 Energie</small>', go('hit'));
       const eff = M.effect(type, M.SPECIES[B.foes[B.b].id].type);
-      add(`${W.ELEMENT[type]}<small>kostet 2 · ${eff > 1 ? 'sehr wirksam' : eff < 1 ? 'schwach' : 'normal'}</small>`, go('element'), me.energy < 2, type);
+      const special = M.SPECIES[me.id].legend;
+      add(`${special ? '★ ' + special.move : W.ELEMENT[type]}<small>kostet 2 · ${eff > 1 ? 'sehr wirksam' : eff < 1 ? 'schwach' : 'normal'}</small>`, go('element'), me.energy < 2, type);
       add('Schutz<small>weniger Schaden, +1</small>', go('guard')); add('← Zurück', to('main'));
     } else {
       say('Wen schickst du los?');

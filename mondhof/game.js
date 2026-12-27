@@ -24,7 +24,7 @@ const flashImg = n => white[n] ||= (() => { const c = document.createElement('ca
 const thumbs = {};
 // Ausschnitt eines Bildes als <img> für die Menüs
 function pic(name, x = 0, y = 0, w, h, size = 32) {
-  const i = img[name]; w ||= i.width; h ||= i.height; const key = [name, x, y, w, h].join();
+  const i = img[name], k = w ? bogen(name) : 1; x *= k; y *= k; w = w ? w * k : i.width; h = h ? h * k : i.height; const key = [name, x, y, w, h].join();
   if (!thumbs[key]) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(i, x, y, w, h, 0, 0, w, h); thumbs[key] = c.toDataURL(); }
   return `<img src="${thumbs[key]}" style="width:${size}px;height:${size}px" alt="">`;
 }
@@ -63,7 +63,9 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 const tile = (sheet, tx, ty, x, y, w = 1, h = 1) => g.drawImage(img[sheet], tx * 16, ty * 16, w * 16, h * 16, Math.round(x), Math.round(y), w * 16, h * 16);
-const sprite = (name, sx, sy, sw, sh, x, y, scale = 1) => g.drawImage(img[name], sx, sy, sw, sh, Math.round(x - sw * scale / 2), Math.round(y - sh * scale / 2), sw * scale, sh * scale);
+// Legenden haben größere Bögen als 64×64: Ausschnitt umrechnen und größer zeichnen
+const bogen = name => name.startsWith('m_') && img[name].width > 64 ? img[name].width / 64 : 1;
+const sprite = (name, sx, sy, sw, sh, x, y, scale = 1) => { const k = bogen(name), s = scale * (k > 1 ? 2 : 1); g.drawImage(img[name], sx * k, sy * k, sw * k, sh * k, Math.round(x - sw * s / 2), Math.round(y - sh * s / 2), sw * s, sh * s); };
 const shadow = (x, y, r) => { g.fillStyle = '#0003'; g.beginPath(); g.ellipse(x, y, r, r * .45, 0, 0, 7); g.fill(); };
 const text = (s, x, y, c = '#fff', size = 7) => { g.font = `700 ${size}px N, system-ui`; g.textAlign = 'center'; g.lineWidth = 2; g.strokeStyle = '#1a1018'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
 
@@ -346,6 +348,7 @@ const furnPic = (k, max = 40) => {
 };
 
 // ---------- Haus und Werkbank ----------
+function legendAppears(id) { sound('boom', .6); banner(`★ ${M.SPECIES[id].names[0]} ist erschienen!`); }
 function goHome() { close(); scene.enter(); setMode('house'); hud(); }
 function leave() { scene.leave(); setMode('farm'); Object.assign(hero, { x: 44, y: 92, to: null, then: null, face: 0 }); hud(); }
 function setMode(m) { document.body.dataset.mode = m; if (m === 'house') houseBar(); if (m === 'explore') exploreBar(); }
@@ -403,7 +406,7 @@ $('modebar').addEventListener('click', e => {
 let benchTab = 'werk';
 function workbench() {
   open(() => {
-    const tabs = [['werk', 'Ausrüstung'], ['moebel', 'Möbel'], ['haus', 'Ausbau']];
+    const tabs = [['werk', 'Ausrüstung'], ['moebel', 'Möbel'], ['haus', 'Ausbau'], ['sage', '★ Legenden']];
     let h = `<h2>Werkbank</h2><div class="tabs">${tabs.map(([k, n]) => btn(n, () => { benchTab = k; refresh(); }, benchTab === k ? 'on' : '')).join('')}</div>`;
     const after = ok => { done(ok); houseBar(); };
     if (benchTab === 'werk') {
@@ -412,6 +415,8 @@ function workbench() {
       h += Object.entries(W.GEAR).map(([k, x]) => { const c = W.gearCost(S, k); return row(`<span class="orb" style="background:${x.color}">${x.icon}</span>`, `${x.name} <u>${S.gear[k] || 0}</u>`, `${x.info}${c ? need(c) : ''}`, c ? btn('Bauen', () => after(W.craftGear(S, k)), 'buy', !W.can(S, c)) : ''); }).join('');
       h += Object.entries(W.ITEMS).map(([k, x]) => row('<span class="orb">◆</span>', `${x.name} <u>${k === 'steine' ? S.stones : S.crystals}</u>`, `${x.info}${need(x.cost)}`, btn('Bauen', () => after(W.craftItem(S, k)), 'buy', !W.can(S, x.cost)))).join('');
     }
+    if (benchTab === 'sage') h += '<p>Legenden zeigen sich ganz selten, während du in ihrer Welt Rohstoffe abbaust. Mit dem passenden Siegel öfter, und nur damit kannst du sie fangen.</p>' + Object.entries(W.SEALS).map(([id, s]) => { const sp = M.SPECIES[id], got = S.pets[id], open = W.sealOpen(S, id), world = R.REGIONS[sp.region];
+      return row(mpic(id, 1, 48, !got), `${got || S.seals[id] ? sp.names[0] : '???'} ${badge(id)}`, `${world.name} · ★ ${sp.legend.move}: ${sp.legend.info}${got ? '<br><b>Gefangen!</b>' : S.seals[id] ? `<br><b>${s.name} dabei – geh sammeln!</b>` : open ? need(s.cost) : `<br>Besiege zuerst den Boss dieser Welt.`}`, got || S.seals[id] || !open ? '' : btn(`${s.name}<br>bauen`, () => after(W.craftSeal(S, id)), 'buy', !W.can(S, s.cost))); }).join('');
     if (benchTab === 'moebel') h += Object.entries(W.FURN).map(([k, f]) => row(furnPic(k, 36), `${f.name}${S.furn[k] ? ` <u>${S.furn[k]}</u>` : ''}`, `Gemütlichkeit +${f.comfort}${need(f.cost)}`, btn('Bauen', () => after(W.craftFurn(S, k)), 'buy', !W.can(S, f.cost)))).join('');
     if (benchTab === 'haus') { const n = W.ROOMS[S.room.size + 1]; h += n ? row('<span class="orb">⌂</span>', 'Haus vergrößern', `auf ${n.w} × ${n.h} Felder ${need(n.cost)}`, btn('Bauen', () => after(W.grow(S)), 'buy', !W.can(S, n.cost))) : '<p>Dein Haus hat die volle Größe.</p>'; h += `<p>Je 5 Punkte Gemütlichkeit: +8 Leben und +3 % Gold auf der Jagd.</p>`; }
     return h;
@@ -494,7 +499,7 @@ const SHEETS = {
       return `<div class="row ${inTeam ? 'on' : ''}">${mpic(id, p.lvl, 44)}<div><b>${M.petName(id, p.lvl, p.master)}${p.shiny ? ' ✨' : ''} ${badge(id)}</b><small>Stufe ${p.lvl} · Stärke ${M.power(id, p)} · ${M.STYLES[sp.style]}${p.lvl < M.EVOLVE ? ` · entwickelt sich bei ${M.EVOLVE}` : p.master ? '' : ` · Meister ab ${M.MASTER} mit Kristall`}</small><span class="xpline"><i style="width:${p.xp / M.needXp(p.lvl) * 100}%"></i></span><span class="cost">${crops.map(k => btn(`${cropPic(k, 18)}füttern`, () => { const x = M.feed(S, id, k); sound(x && x.to > x.from ? 'level' : 'plant'); if (x?.evolved) banner(`${sp.names[0]} wird zu ${M.petName(id, x.to)}!`); save(); refresh(); }, 'feed')).join('')}</span></div>${btn(inTeam ? 'Im Team' : 'Ins Team', () => { M.toggleTeam(S, id); done(true); }, inTeam ? 'buy go' : 'buy')}${!p.master && p.lvl >= M.MASTER ? btn(`Meistern<br>◆ ${S.crystals}`, () => done(M.crown(S, id)), 'buy', !S.crystals) : ''}</div>`; };
     return `<h2>Monsterstall</h2><p>Team: ${S.team.length} / ${M.slots(S)}${M.slots(S) < 3 ? ' – weitere Plätze durch Bosssiege' : ''}<br><small>Feuer schlägt Natur, Natur schlägt Wasser, Wasser schlägt Feuer.</small></p>
       ${[...S.team, ...own.filter(i => !S.team.includes(i))].map(card).join('')}
-      <h3>Monsterbuch ${own.length} / ${Object.keys(M.SPECIES).length}</h3><div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : R.REGIONS[sp.region].name}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
+      <h3>Monsterbuch ${own.length} / ${Object.keys(M.SPECIES).length}</h3><div class="dex">${Object.keys(M.SPECIES).map(id => { const has = S.pets[id], sp = M.SPECIES[id]; return `<div>${mpic(id, has ? has.lvl : 1, 40, !has)}<small>${has ? M.petName(id, has.lvl) : sp.region < 0 ? '???' : (sp.legend ? '★ ' : '') + R.REGIONS[sp.region].name}${sp.rare ? ' ★' : ''}</small></div>`; }).join('')}</div>`;
   }),
   bett: () => goHome(),
   info: () => open(() => `<h2>Dein Haus</h2><p>Tag ${S.day} · ${S.stats.kills} Gegner besiegt · ${S.stats.bosses} Bosse</p>
@@ -624,7 +629,7 @@ function step(dt, now) {
 function chooseStarter() {
   open(() => `<h2 class="gold">Wähle dein Monster</h2><p>Es kämpft an deiner Seite. Weitere fängst du in der Wildnis mit Fangsteinen.</p>${M.STARTERS.map(id => btn(row(mpic(id, 1, 52), `${M.SPECIES[id].names[0]} ${badge(id)}`, `${M.STYLES[M.SPECIES[id].style]} · wird zu ${M.SPECIES[id].names[1]}`, ''), () => { M.addPet(S, id); save(); sound('win'); close(); hud(); toast('Besuche deinen Monsterstall unten links, oder säe auf einem Beet.'); }, 'card')).join('')}${restoreLink(chooseStarter)}`, true);
 }
-scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar });
+scene = initScenes({ S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view: { world: viewBox, room: viewRoom }, walk, meet, fish, workbench, rest, leave, houseBar, legendAppears });
 load().then(() => {
   $('load').remove(); musicName = 'farm'; hud(); requestAnimationFrame(frame);
   save();

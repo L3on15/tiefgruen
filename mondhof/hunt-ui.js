@@ -79,17 +79,18 @@ export function initHuntUi({ open, close, btn, refresh, sound, wpic, tpic, hero,
         } else if (sel.kind === 'offer' && s.offers[sel.i] && !s.offers[sel.i].sold) {
           const o = s.offers[sel.i], v = look(o);
           title = `<b class="t${o.t}">${v.name}</b>`; text = `${v.info}${H.fits(o) ? '' : '<br><span class="minus">Kein Platz: Verkaufe zuerst etwas.</span>'}`;
+          if (H.fits(o)) acts = btn(`Kaufen ${st('shard', 14)}${o.price}`, () => { const i = sel.i; if (H.buy(i)) { sel = null; sound('chest'); } refresh(); }, 'hx-b go', !H.canBuy(o));
         } else return '';
         return `<div class="hx-detail"><div>${title}${btn('✕', () => { sel = null; refresh(); }, 'hx-x')}</div><p>${text}</p>${acts ? `<div class="hx-acts">${acts}</div>` : ''}</div>`;
       };
-      const body = tab === 'me' ? sheetHtml(H) : `${s.offers.map(offer).join('')}
+      const body = tab === 'me' ? sheetHtml(H) : `${detail() || s.offers.map(offer).join('')}
         <h4>Waffen ${H.weapons.length}/${SLOTS}</h4><div class="hx-slots">${Array.from({ length: SLOTS }, (_, i) => slot(i)).join('')}</div>
         <h4>Turm-Mondlinge ${H.turrets.length}/${TSLOTS}</h4><div class="hx-slots">${Array.from({ length: TSLOTS }, (_, i) => turret(i)).join('')}</div>
         ${owned.length ? `<h4>Gegenstände</h4><div class="hx-bag">${owned.map((it, i) => btn(itemImg(it, 24), pick('item', i), `hx-slot q${it.tier} ${on('item', i)}`)).join('')}</div>` : ''}`;
       return `<div class="hx"><div class="hx-top"><b class="hx-title">Welle ${H.wave} <i>/ ${WAVES}</i></b>${shards(H.coins)}</div>
         <div class="hx-tabs">${btn('Laden', () => { tab = 'shop'; up(); refresh(); }, tab === 'shop' ? 'on' : '')}${btn('Charakter', () => { tab = 'me'; up(); refresh(); }, tab === 'me' ? 'on' : '')}</div>
         ${body}
-        ${tab === 'shop' ? detail() : ''}<div class="hx-foot">${tab === 'shop' ? btn(`Würfeln ${st('shard', 14)}${H.rerollCost()}`, () => { if (H.reroll()) up(); refresh(); }, 'hx-b', H.coins < H.rerollCost()) : ''}${btn(H.wave + 1 === WAVES ? 'Zum Boss!' : `Welle ${H.wave + 1} ▶`, () => { close(); H.nextWave(); hud(); }, 'hx-b go start')}</div></div>`;
+        <div class="hx-foot">${tab === 'shop' ? btn(`Würfeln ${st('shard', 14)}${H.rerollCost()}`, () => { if (H.reroll()) up(); refresh(); }, 'hx-b', H.coins < H.rerollCost()) : ''}${btn(H.wave + 1 === WAVES ? 'Zum Boss!' : `Welle ${H.wave + 1} ▶`, () => { close(); H.nextWave(); hud(); }, 'hx-b go start')}</div></div>`;
     }, true);
   }
   return { level, shop, character };

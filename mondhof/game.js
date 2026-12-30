@@ -415,8 +415,15 @@ function open(render, locked = false) {
   if (!current) $('toast').replaceChildren();
   drag.on = false; current = { render, locked }; const s = $('sheet'), keep = s.querySelector('.panel')?.scrollTop || 0, was = !s.hidden;
   acts = []; s.innerHTML = `<div class="panel">${locked ? '' : btn('✕', close, 'x')}${render()}</div>`; s.hidden = false; explain(s.firstChild);
+  if (was) s.firstChild.style.animation = 'none'; // nicht bei jedem Tippen neu aufklappen
+  settle();
   if (was) s.querySelector('.panel').scrollTop = keep;
 }
+// iPhone: Seite darf beim Wischen nicht nachfedern, sonst liegen die Tippflächen neben den Knöpfen
+const settle = () => { if (scrollX || scrollY) scrollTo(0, 0); };
+document.addEventListener('touchmove', e => { const p = e.target.closest?.('.panel'); if (!p || p.scrollHeight <= p.clientHeight + 1) e.preventDefault(); }, { passive: false });
+for (const ev of ['scroll', 'resize', 'orientationchange', 'pageshow', 'touchend']) addEventListener(ev, settle, { passive: true });
+document.addEventListener('visibilitychange', settle);
 const refresh = () => { if (current) open(current.render, current.locked); hud(); };
 function close() { $('sheet').hidden = true; current = null; fishing = null; }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) acts[+b.dataset.a]?.(); });

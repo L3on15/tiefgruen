@@ -13,7 +13,7 @@ export const TIER_NAME = ['', 'I', 'II', 'III', 'IV'];
 const TMUL = [0, 1, 1.55, 2.2, 3.2], TCD = [0, 1, .92, .85, .75], TL = [0, 1, 2, 3, 5];
 // So viel zäher wird es mit jeder Welle
 const GROW = 1.23;
-export const NEWS = { 3: 'Stürmer greifen an!', 5: 'Spucker greifen an!', 7: 'Sprengköpfe greifen an!', 9: 'Alles auf einmal!' };
+export const NEWS = { 2: 'Einschläge! Bleib in Bewegung!', 3: 'Stürmer greifen an!', 5: 'Spucker greifen an!', 7: 'Sprengköpfe greifen an!', 9: 'Alles auf einmal!' };
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), one = a => a[Math.random() * a.length | 0];
 
@@ -193,6 +193,8 @@ export function startHunt(S, region, fx) {
     const w = H.weapons[i]; if (!w || !H.canCombine(i)) return false;
     const j = twin(w.k, w.t, i); w.t++; H.weapons.splice(j, 1); return true;
   };
+  H.turretValue = i => Math.round(price([0, 20, 40, 75][H.turrets[i].t]) * .5);
+  H.sellTurret = i => { if (!H.turrets[i]) return false; H.coins += H.turretValue(i); H.turrets.splice(i, 1); return true; };
   H.sellValue = i => Math.round(wPrice(H.weapons[i].t) * .5);
   H.sell = i => { if (H.weapons.length < 2 || !H.weapons[i]) return false; H.coins += H.sellValue(i); H.weapons.splice(i, 1); return true; };
 
@@ -201,7 +203,7 @@ export function startHunt(S, region, fx) {
     H.wave++; H.held = H.shop?.offers; H.shop = null; H.hp = H.max; H.inv = 1;
     H.x = AW / 2; H.y = AH / 2;
     H.turrets.forEach((t, i) => { const a = -Math.PI / 2 + i / Math.max(3, H.turrets.length) * TAU; t.x = AW / 2 + Math.cos(a) * 55; t.y = AH / 2 + Math.sin(a) * 65; t.cool = .5; });
-    H.dur = H.left = DUR[H.wave - 1] || 0; H.spawn = .2; H.marks = []; H.shots = []; H.foes = []; H.drops = []; H.fxs = []; H.texts = []; H.wild = null;
+    H.dur = H.left = DUR[H.wave - 1] || 0; H.spawn = .2; H.strikes = []; H.nextStrike = 3; H.marks = []; H.shots = []; H.foes = []; H.drops = []; H.fxs = []; H.texts = []; H.wild = null;
     H.nextWild = H.wave === 3 || H.wave === 7 ? 6 : Infinity;
     for (const w of H.weapons) w.cd = .4;
     if (H.wave === 3 || H.wave === 6 || H.wave === 9) for (let i = 0; i < H.wave / 3; i++) mark(R.foes[2], true, 'shoot');
@@ -218,7 +220,7 @@ export function startHunt(S, region, fx) {
   }
   function endWave() {
     for (const d of H.drops) collect(d);
-    H.drops = []; H.foes = []; H.marks = []; H.shots = []; H.orbs = []; H.wild = null;
+    H.drops = []; H.foes = []; H.strikes = []; H.marks = []; H.shots = []; H.orbs = []; H.wild = null;
     H.gold += Math.round((8 + H.wave * 2) * (H.region + 1) * (1 + H.rank * .5));
     H.coins += Math.round(6 + H.wave * 2 + st.harvest / 10) + Math.min(40, Math.round(H.coins * st.interest / 100));
     fx.sound('win', .4);
@@ -241,6 +243,13 @@ export function startHunt(S, region, fx) {
         mark(R.foes[Math.random() * unlocked | 0], false, ai);
       }
     }
+    if (H.wave >= 2 && (H.nextStrike -= dt) <= 0) {
+      H.nextStrike = Math.max(1.1, 4 - H.wave * .28);
+      H.strikes.push({ x: H.x, y: H.y, t: 1, r: 20 });
+      if (H.wave >= 6) H.strikes.push({ x: clamp(H.x + rnd(-55, 55), 8, AW - 8), y: clamp(H.y + rnd(-55, 55), 10, AH - 10), t: 1.2, r: 20 });
+    }
+    for (const k of H.strikes) if ((k.t -= dt) <= 0) { H.fxs.push({ img: 'fx_flam', x: k.x, y: k.y, w: 32, h: 32, n: 5, t: 0, dur: .3, s: 1.4 }); if (dist(H, k) < k.r && H.inv <= 0) hurtHero(H.max * (.07 + .006 * H.wave)); }
+    H.strikes = H.strikes.filter(k => k.t > 0);
     for (const m of H.marks) if ((m.t -= dt) <= 0) spawnFoe(m.kind, m.elite, false, m.x, m.y, m.ai);
     H.marks = H.marks.filter(m => m.t > 0);
 
@@ -317,7 +326,8 @@ export function startHunt(S, region, fx) {
   };
   function hurtHero(n) {
     if (Math.random() * 100 < Math.min(60, st.dodge)) { H.inv = .3; H.texts.push({ x: H.x, y: H.y - 14, t: 0, s: 'ausgewichen', c: '#8ae8ff' }); return; }
-    n = st.armor >= 0 ? n * 15 / (15 + st.armor) : n * (1 - st.armor / 15); H.hp -= Math.max(1, n); H.inv = .5; H.shake = .5; fx.sound('hurt', .5); fx.flash();
+    n = Math.max(n, H.max * (.012 + .0042 * H.wave)); // jeder Treffer kostet mindestens einen Teil deines Lebens
+    n = st.armor >= 0 ? n * 15 / (15 + st.armor) : n * (1 - st.armor / 15); H.hp -= Math.max(1, n); H.inv = .4; H.shake = .5; fx.sound('hurt', .5); fx.flash();
     if (H.hp <= 0 && !H.revived && H.items.some(x => x.name === 'Phönixfeder')) { H.revived = true; H.hp = H.max / 2; H.inv = 2; blast(H.x, H.y, 90, 100 * damage()); fx.sound('level'); }
   }
   // Der Boss hat drei Phasen und ruft Verstärkung

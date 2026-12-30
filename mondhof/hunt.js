@@ -1,4 +1,4 @@
-// Die Jagd: acht kurze Wellen in einer Arena, bis zu sechs Waffen, dazwischen Stufenaufstiege und ein Laden
+// Die Jagd: zehn kurze Wellen in einer Arena, bis zu sechs Waffen, dazwischen Stufenaufstiege und ein Laden
 import { REGIONS, WEAPONS, ELIXIRS } from './rules.js';
 import * as M from './pets.js';
 import { bonus } from './world.js';
@@ -6,8 +6,10 @@ import { bonus } from './world.js';
 // Welche Art die gewöhnlichen Gegner je Gebiet haben (für Vor- und Nachteile)
 const FOE_TYPE = ['natur', 'stein', 'eis', 'feuer', 'schatten', 'blitz', 'schatten'];
 
-export const WAVES = 8, AW = 300, AH = 420, SLOTS = 6;
-const DUR = [20, 22, 25, 28, 30, 32, 35];
+export const WAVES = 10, AW = 300, AH = 420, SLOTS = 6;
+const DUR = [20, 21, 23, 25, 26, 28, 30, 32, 34];
+// Die Gegner wachsen etwas langsamer als die Wellenzahl
+const hardness = w => 1 + (w - 1) * .95;
 export const TIER_NAME = ['', 'I', 'II', 'III', 'IV'];
 const TMUL = [0, 1, 1.6, 2.4, 3.6], TCD = [0, 1, .92, .85, .75], TL = [0, 1, 2, 3, 5];
 export const STATS = { hp: 'Leben', dmg: '% Schaden', aspd: '% Angriffstempo', crit: '% Volltreffer', range: '% Reichweite', move: '% Lauftempo', armor: 'Rüstung', regen: 'Erholung', leech: '% Lebensraub', harvest: '% Ernte', luck: 'Glück', magnet: '% Sammelradius' };
@@ -67,7 +69,7 @@ export function startHunt(S, region, fx) {
   }
 
   function spawnFoe(kind, elite, boss, x, y) {
-    const min = ((H.wave - 1) * 24 + H.time % 60 * .3) / 60, i = R.foes.indexOf(kind);
+    const min = ((hardness(H.wave) - 1) * 24 + H.time % 60 * .3) / 60, i = R.foes.indexOf(kind);
     const tank = i === 3, fast = i === 1, base = (9 + i * 3 + min * 8) * H.hard * (tank ? 2.6 : 1) * (elite ? 9 : 1);
     const f = { kind, x, y, hp: base, speed: (fast ? 36 : tank ? 17 : 24) + min * 2, dmg: (5 + i + min * 1.5) * (1 + (H.hard - 1) * .25) * (elite ? 1.6 : 1), elite, tank, r: elite ? 11 : tank ? 8 : 6, size: elite ? 2 : tank ? 1.3 : 1, flash: 0, slow: 0, t: rnd(0, 9) };
     if (boss) Object.assign(f, { boss: true, hp: 1600 * H.hard, speed: 20, dmg: 22 * (1 + (H.hard - 1) * .25), r: 18, size: 1.4, atk: 3 });
@@ -155,9 +157,9 @@ export function startHunt(S, region, fx) {
   function startWave() {
     H.wave++; H.held = H.shop?.offers; H.shop = null; H.hp = H.max; H.inv = 1;
     H.dur = H.left = DUR[H.wave - 1] || 0; H.spawn = .2; H.marks = []; H.shots = []; H.foes = []; H.drops = []; H.fxs = []; H.texts = []; H.wild = null;
-    H.nextWild = H.wave === 3 || H.wave === 6 ? 6 : Infinity;
+    H.nextWild = H.wave === 3 || H.wave === 7 ? 6 : Infinity;
     for (const w of H.weapons) w.cd = .4;
-    if (H.wave === 4 || H.wave === 6) mark(R.foes[2], true);
+    if (H.wave === 4 || H.wave === 7) mark(R.foes[2], true);
     if (H.wave === WAVES) { H.boss = spawnFoe(R.foes[0], false, true, AW / 2, H.y > AH / 2 ? 60 : AH - 60); H.shake = 1; fx.sound('boss'); fx.boss(R.bossName); }
     else fx.wave(H.wave);
   }
@@ -187,8 +189,8 @@ export function startHunt(S, region, fx) {
 
     // Nachschub: jede Welle dichter
     if ((H.spawn -= dt) <= 0) {
-      H.spawn = Math.max(.55, 1.2 - H.wave * .08) * (H.boss ? 2.6 : 1);
-      const n = 1 + Math.floor(H.wave / 2), unlocked = Math.min(4, 1 + Math.floor(H.wave / 2));
+      H.spawn = Math.max(.55, 1.2 - hardness(H.wave) * .08) * (H.boss ? 2.6 : 1);
+      const n = 1 + Math.floor(hardness(H.wave) / 2), unlocked = Math.min(4, 1 + Math.floor(hardness(H.wave) / 2));
       for (let i = 0; i < n && H.foes.length + H.marks.length < 90; i++) mark(R.foes[Math.random() * unlocked | 0]);
     }
     for (const m of H.marks) if ((m.t -= dt) <= 0) spawnFoe(m.kind, m.elite, false, m.x, m.y);

@@ -620,7 +620,7 @@ function gate() {
   // [ab Stufe, schon benutzt, Kachel]
   const unlock = list => { let teased = false; return `<div class="grid">${list.map(([at, used, make]) => { if (lv >= at || used) return make(); if (teased) return ''; teased = true; return `<div class="tile locked"><i class="icon">${icon('chest', 0, 0, 16, 16)}</i><b>Noch mehr</b><small>ab Stufe ${at}</small></div>`; }).join('')}</div>`; };
   const pages = {
-    jagd: () => `<p class="hint">${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>` : 'In der Küche kannst du dich stärken'} · 8 Wellen, dann der Boss · Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b></p><div class="grid">${R.REGIONS.map((r, i) => {
+    jagd: () => `<p class="hint">${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>` : 'In der Küche kannst du dich stärken'} · 10 Wellen, dann der Boss · Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b></p><div class="grid">${R.REGIONS.map((r, i) => {
       const ok = R.regionOpen(S, i), n = 'b_' + r.boss, h = img[n].height;
       return `<div class="tile"><i class="icon">${pic(n, 0, 0, h, h, 50)}</i><b>${ok ? r.name : '🔒 ' + r.name}</b><small>${ok ? `${r.bossName}${S.cleared[i] ? ` · ★${S.cleared[i]}` : ''}` : `Erst ${R.REGIONS[i - 1].bossName} besiegen`}</small>${ok ? btn('Jagd', () => hunt(i), 'go') + btn('Erkunden', () => startExplore(i), 'buy') : ''}</div>`;
     }).join('')}</div>`,

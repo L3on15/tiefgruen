@@ -1,7 +1,7 @@
 // Die Fenster während der Jagd: Stufenwahl, Laden und Charakterübersicht im dunklen Pixel-Stil
 import { WEAPONS } from './rules.js';
 import { WAVES, SLOTS, TSLOTS, TIER_NAME } from './hunt.js';
-import { STATS, STAT_ICON, TURRETS, fxText } from './arsenal.js';
+import { STATS, STAT_ICON, TURRETS, SPECIAL, fxText } from './arsenal.js';
 
 const st = (k, size = 18) => `<img class="px" src="a/st_${k}.png" width="${size}" height="${size}" alt="">`;
 const itemImg = (i, size = 30) => `<img class="px" src="a/${i.icon}.png" style="max-width:${size}px;max-height:${size}px;width:${size}px;height:${size}px;object-fit:contain" alt="">`;
@@ -24,11 +24,12 @@ export function initHuntUi({ open, close, btn, refresh, sound, wpic, tpic, hero,
   // ---------- Charakter ----------
   function sheetHtml(H) {
     const counts = new Map(); for (const i of H.items) counts.set(i, (counts.get(i) || 0) + 1);
-    const rows = Object.entries(STATS).map(([k, n]) => {
+    const rows = Object.entries(STATS).filter(([k]) => !SPECIAL.includes(k) || H.st[k]).map(([k, n]) => {
       const v = k === 'hp' ? H.max : H.st[k], base = BASE[k] || 0, pct = n.startsWith('%');
       return `<div class="hx-stat">${st(STAT_ICON[k], 16)}<span>${k === 'hp' ? 'Max. Leben' : n.replace('% ', '')}</span><b class="${k !== 'hp' && v > base ? 'plus' : v < base ? 'minus' : ''}">${k !== 'hp' && v > 0 ? '+' : ''}${v}${pct ? ' %' : ''}</b></div>`;
     }).join('');
     return `<div class="hx-hero">${hero()}<div><b>Stufe ${H.level}</b><small>Leben ${Math.ceil(H.hp)} / ${H.max} · ${H.kills} Gegner besiegt</small></div></div>
+      <div class="hx-type"><b>${H.type.name}</b><small class="plus">${H.type.good}</small><small class="minus">${H.type.bad}</small></div>
       <div class="hx-stats">${rows}</div>
       <h4>Waffen</h4>${H.weapons.map(w => { const s = H.weaponStats(w); return `<div class="hx-line">${wpic(w.k, 22)}<b class="t${w.t}">${WEAPONS[w.k].name} ${TIER_NAME[w.t]}</b><small>${WEAPONS[w.k].info} · ${s.mul} %</small></div>`; }).join('')}
       ${H.turrets.length ? `<h4>Turm-Mondlinge</h4>${H.turrets.map(t => `<div class="hx-line">${tpic(TURRETS[t.k].sprite, 22)}<b class="t${t.t}">${TURRETS[t.k].name} ${TIER_NAME[t.t]}</b><small>${TURRETS[t.k].info}</small></div>`).join('')}` : ''}
@@ -57,7 +58,7 @@ export function initHuntUi({ open, close, btn, refresh, sound, wpic, tpic, hero,
           <span class="hx-act">${btn(!H.fits(o) ? 'Voll' : `${st('shard', 14)}${o.price}`, () => { if (H.buy(i)) { sound('chest'); sel = null; } refresh(); }, 'hx-buy', !H.canBuy(o))}${btn(o.locked ? '🔒 gemerkt' : '🔓 merken', () => { o.locked = !o.locked; up(); refresh(); }, 'hx-lock')}</span></div>`;
       };
       const slot = i => { const w = H.weapons[i]; return w ? btn(`${wpic(w.k, 26)}<small>${TIER_NAME[w.t]}</small>`, pick('w', i), `hx-slot q${w.t} ${on('w', i)} ${H.canCombine(i) ? 'merge' : ''}`) : '<span class="hx-slot empty"></span>'; };
-      const turret = i => { const t = H.turrets[i]; return t ? btn(`${tpic(TURRETS[t.k].sprite, 26)}<small>${TIER_NAME[t.t]}</small>`, pick('t', i), `hx-slot q${t.t} ${on('t', i)}`) : '<span class="hx-slot empty"></span>'; };
+      const turret = i => { const t = H.turrets[i]; return t ? btn(`${tpic(TURRETS[t.k].sprite, 26)}<small>${TIER_NAME[t.t]}</small>`, pick('t', i), `hx-slot q${t.t} ${on('t', i)} ${H.canFuseTurret(i) ? 'merge' : ''}`) : '<span class="hx-slot empty"></span>'; };
       const owned = [...new Set(H.items)];
       const detail = () => {
         if (!sel) return '';
@@ -70,7 +71,8 @@ export function initHuntUi({ open, close, btn, refresh, sound, wpic, tpic, hero,
         } else if (sel.kind === 't' && H.turrets[sel.i]) {
           const i = sel.i, t = H.turrets[i];
           title = `<b class="t${t.t}">${TURRETS[t.k].name} ${TIER_NAME[t.t]}</b>`; text = `Fester Turm: ${TURRETS[t.k].info}.`;
-          acts = btn(`Verkaufen ${st('shard', 14)}${H.turretValue(i)}`, () => { if (H.sellTurret(i)) { sel = null; sound('gold'); } refresh(); }, 'hx-b');
+          if (H.canFuseTurret(i)) { text += ' Zwei gleiche kannst du verschmelzen.'; acts += btn('Verschmelzen', () => { if (H.fuseTurret(i)) { sel = null; sound('level'); } refresh(); }, 'hx-b go'); }
+          acts += btn(`Verkaufen ${st('shard', 14)}${H.turretValue(i)}`, () => { if (H.sellTurret(i)) { sel = null; sound('gold'); } refresh(); }, 'hx-b');
         } else if (sel.kind === 'item' && owned[sel.i]) {
           const it = owned[sel.i], n = H.items.filter(x => x === it).length;
           title = `<b class="t${it.tier}">${it.name}${n > 1 ? ` ×${n}` : ''}</b>`; text = effects(it);

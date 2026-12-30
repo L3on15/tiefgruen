@@ -1,5 +1,6 @@
 // Die Jagd: zehn kurze Wellen in einer Arena, bis zu sechs Waffen, dazwischen Stufenaufstiege und ein Laden
 import { REGIONS, WEAPONS } from './rules.js';
+import * as Town from './town.js';
 import { STATS, UPGRADES, ITEMS, TURRETS, SHOOTERS } from './arsenal.js';
 import * as M from './pets.js';
 import { bonus } from './world.js';
@@ -19,28 +20,36 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), one = a => a[Math.random
 
 export function startHunt(S, region, fx) {
   const R = REGIONS[region], rank = S.cleared[region], meal = S.meal;
-  const B = bonus(S), hp = 100 + B.hp + 6 * S.elixir.leben + (meal === 'brot' ? 40 : 0);
+  const B = bonus(S), type = Town.huntType(S), train = S.train || {}, hp = Math.max(40, 100 + B.hp + 6 * S.elixir.leben + (meal === 'brot' ? 40 : 0) + (type.fx.hp || 0) + 10 * (train.hp || 0));
+  // Mit jedem besiegten Boss wird die nächste Jagd härter
+  const tier = S.cleared.reduce((a, n) => a + n, 0);
   S.meal = null;
   const H = {
     region, rank, meal, hard: R.hard * (1 + rank * .7), time: 0, kills: 0, gold: 0, seeds: {}, hp, max: hp, level: 1, xp: 0, need: 4, pending: 0, coins: 0,
     x: AW / 2, y: AH / 2, face: 0, moving: false, inv: 0, weapons: [{ k: S.weapon, t: 1, cd: .3 }], items: [], meta: S.weapons, foes: [], marks: [], shots: [], drops: [], fxs: [], texts: [], orbs: [],
-    st: { ...Object.fromEntries(Object.keys(STATS).map(k => [k, 0])), crit: 3 }, turrets: [], revived: false,
+    st: { ...Object.fromEntries(Object.keys(STATS).map(k => [k, 0])), crit: 3 }, turrets: [], revived: false, type, tier, shields: 0, strikes: [],
     wave: 0, left: 0, dur: 0, spawn: 0, nextWild: 0, wild: null, throwing: null, caught: [], shop: null,
     pets: (S.team || []).map((id, i) => ({ id, ...S.pets[id], x: AW / 2 - 14 + i * 14, y: AH / 2 + 14, cool: 1 + i * .3, dash: 0 })), boss: null, won: false, over: false, shake: 0, offer: null, orbit: 0, dmgBase: (1 + .05 * S.elixir.kraft + B.dmg) * (meal === 'suppe' ? 1.3 : 1),
   };
   const st = H.st;
-  const damage = () => H.dmgBase * Math.max(.2, 1 + st.dmg / 100);
+  const damage = () => H.dmgBase * Math.max(.2, 1 + st.dmg / 100) * (H.hp < H.max / 2 ? 1 + st.rage / 100 : 1) * (H.moving ? 1 + st.runner / 100 : 1);
   const extra = () => meal === 'mahl' ? 1 : 0;
   const reachMul = () => Math.max(.4, 1 + st.range / 100);
   const smith = k => 1 + .12 * ((H.meta[k] || 1) - 1);
   // Wer dauerhaft stärker geworden ist, trifft auch auf zähere Gegner
   H.power = Math.max(1, H.dmgBase * smith(S.weapon));
+  // Dein Charaktertyp und dein Training
+  for (const [k, v] of Object.entries(type.fx)) if (k !== 'hp') st[k] += v;
+  st.dmg += 3 * (train.dmg || 0); st.harvest += 6 * (train.harvest || 0); st.luck += 5 * (train.luck || 0); H.coins += 12 * (train.start || 0);
+  if (type.turret) H.turrets.push({ k: type.turret, t: 1, cool: 0, x: 0, y: 0 });
 
   function hurtFoe(f, n, kx = 0, ky = 0) {
     const crit = Math.random() * 100 < st.crit;
     n = Math.round(n * rnd(.85, 1.15) * (crit ? 1.8 + st.critd / 100 : 1));
     if (f.boss) { n = Math.min(n, Math.floor(f.budget)); f.budget -= n; if (n <= 0) return; } // der Boss hält eine Weile durch
-    f.hp -= n; f.flash = .1; if (!f.boss) { f.x += kx; f.y += ky; }
+    f.hp -= n; f.flash = .1; if (!f.boss && !f.tree) { f.x += kx; f.y += ky; }
+    if (st.execute > 0 && !f.boss && !f.tree && f.hp > 0 && f.hp < f.max * .2 && Math.random() * 100 < st.execute) f.hp = 0;
+    if (st.chain > 0 && !H.chain && !f.tree && Math.random() * 100 < st.chain) { const g = H.foes.find(g => g !== f && !g.dead && !g.tree && dist(f, g) < 70); if (g) { H.chain = true; H.fxs.push({ img: 'fx_thunder', x: g.x, y: g.y - 8, w: 20, h: 28, n: 8, t: 0, dur: .25, s: 1 }); hurtFoe(g, n * .6); H.chain = false; } }
     if (H.texts.length < 40) H.texts.push({ x: f.x + rnd(-4, 4), y: f.y - 10, t: 0, s: crit ? n + '!' : String(n), c: crit ? '#ffd23a' : '#fff' });
     if (st.leech > 0 && Math.random() * 100 < st.leech) H.hp = Math.min(H.max, H.hp + 1);
     if (f.hp <= 0 && !f.dead) die(f);
@@ -51,6 +60,7 @@ export function startHunt(S, region, fx) {
   }
   function die(f) {
     if (f.wild) { f.dead = false; f.hp = 1; return; } // wilde Monster kann man nur fangen
+    if (f.tree) { f.dead = true; H.drops.push({ k: 'fruit', x: f.x, y: f.y }); H.fxs.push({ img: 'fx_smoke', x: f.x, y: f.y, w: 32, h: 32, n: 6, t: 0, dur: .4, s: 1.6 }); S.stats.trees = (S.stats.trees || 0) + 1; fx.sound('chest', .4); return; }
     f.dead = true; H.kills++; fx.sound('kill', .25);
     H.fxs.push({ img: 'fx_smoke', x: f.x, y: f.y, w: 32, h: 32, n: 6, t: 0, dur: .35, s: f.boss ? 3 : f.elite ? 1.5 : .8 });
     if (f.boss) { H.won = true; H.shake = 1; fx.sound('boom'); for (let i = 0; i < 40; i++) H.drops.push({ k: 'gold', x: f.x + rnd(-40, 40), y: f.y + rnd(-40, 40), v: 2 + H.region * 2 }); return; }
@@ -66,12 +76,12 @@ export function startHunt(S, region, fx) {
   }
 
   // Gegner einer Welle: jede Welle deutlich zäher, ab Welle 3, 5 und 7 mit neuen Angriffen
-  const tough = () => H.hard ** .5 * GROW ** (H.wave - 1) * H.power ** .85;
-  const bite = () => (1 + (H.wave - 1) * .13) * (1 + (H.hard - 1) * .07);
+  const tough = () => H.hard ** .5 * GROW ** (H.wave - 1) * H.power ** .85 * (1 + .14 * tier);
+  const bite = () => (1 + (H.wave - 1) * .13) * (1 + (H.hard - 1) * .07) * (1 + .05 * tier);
   function spawnFoe(kind, elite, boss, x, y, ai) {
     const i = Math.max(0, R.foes.indexOf(kind)), tank = i === 3, fast = i === 1;
     const f = { kind, x, y, ai, hp: (11 + i * 4) * tough() * (tank ? 2.6 : 1) * (elite ? 14 : 1), speed: (fast ? 38 : tank ? 19 : 26) + H.wave * 2, dmg: (5 + i * 1.2) * bite() * (elite ? 1.6 : 1), elite, tank, r: elite ? 11 : tank ? 8 : 6, size: elite ? 2 : tank ? 1.3 : 1, flash: 0, slow: 0, t: rnd(0, 9), cool: rnd(1, 2.5), atk: 2 };
-    if (boss) Object.assign(f, { boss: true, ai: null, hp: 1100 * H.hard ** .5 * GROW ** (WAVES - 1) * H.power ** .85 / 4, speed: 24, dmg: 12 * bite(), r: 18, size: 1.4, atk: 2.5, phase: 1, budget: 0 });
+    if (boss) Object.assign(f, { boss: true, ai: null, hp: 1100 * H.hard ** .5 * GROW ** (WAVES - 1) * H.power ** .85 * (1 + .18 * tier) / 4, speed: 24, dmg: 12 * bite(), r: 18, size: 1.4, atk: 2.5, phase: 1, budget: 0 });
     f.max = f.hp; H.foes.push(f); return f;
   }
   // Erst eine Warnung am Boden, dann erscheint der Gegner
@@ -171,7 +181,7 @@ export function startHunt(S, region, fx) {
     H.shop = { offers: [...keep, ...Array.from({ length: 4 - keep.length }, roll)], rerolls: 0 };
   }
   const twin = (k, t, not) => H.weapons.findIndex((w, i) => i !== not && w.k === k && w.t === t);
-  const tTwin = o => H.turrets.find(x => x.k === o.k && x.t === o.t && x.t < 3);
+  const tTwin = o => H.turrets.find(x => x.k === o.k && x.t === o.t && x.t < 4);
   H.fits = o => o.type === 'i' ? !(o.item.max && have(o.item) >= o.item.max) : o.type === 't' ? H.turrets.length < TSLOTS || !!tTwin(o) : H.weapons.length < SLOTS || (o.t < 4 && twin(o.k, o.t) >= 0);
   H.canBuy = o => !o.sold && H.coins >= o.price && H.fits(o);
   H.buy = i => {
@@ -193,16 +203,21 @@ export function startHunt(S, region, fx) {
     const w = H.weapons[i]; if (!w || !H.canCombine(i)) return false;
     const j = twin(w.k, w.t, i); w.t++; H.weapons.splice(j, 1); return true;
   };
-  H.turretValue = i => Math.round(price([0, 20, 40, 75][H.turrets[i].t]) * .5);
+  H.turretValue = i => Math.round(price([0, 20, 40, 75, 140][H.turrets[i].t]) * .5);
+  const tMatch = i => H.turrets.findIndex((t, j) => j !== i && t.k === H.turrets[i].k && t.t === H.turrets[i].t);
+  H.canFuseTurret = i => !!H.turrets[i] && H.turrets[i].t < 4 && tMatch(i) >= 0;
+  H.fuseTurret = i => { if (!H.canFuseTurret(i)) return false; const j = tMatch(i); H.turrets[i].t++; H.turrets.splice(j, 1); return true; };
   H.sellTurret = i => { if (!H.turrets[i]) return false; H.coins += H.turretValue(i); H.turrets.splice(i, 1); return true; };
   H.sellValue = i => Math.round(wPrice(H.weapons[i].t) * .5);
   H.sell = i => { if (H.weapons.length < 2 || !H.weapons[i]) return false; H.coins += H.sellValue(i); H.weapons.splice(i, 1); return true; };
 
   // ---------- Wellen ----------
   function startWave() {
-    H.wave++; H.held = H.shop?.offers; H.shop = null; H.hp = H.max; H.inv = 1;
+    H.wave++; H.waveStart = H.time; H.held = H.shop?.offers; H.shop = null; H.hp = H.max; H.inv = 1;
     H.x = AW / 2; H.y = AH / 2;
-    H.turrets.forEach((t, i) => { const a = -Math.PI / 2 + i / Math.max(3, H.turrets.length) * TAU; t.x = AW / 2 + Math.cos(a) * 55; t.y = AH / 2 + Math.sin(a) * 65; t.cool = .5; });
+    H.turrets.forEach((t, i) => { let n = 0; do { t.x = rnd(30, AW - 30); t.y = rnd(40, AH - 40); } while (++n < 30 && H.turrets.slice(0, i).some(o => dist(o, t) < 55)); t.cool = .5; });
+    H.shields = st.shield; H.nextShield = 8; H.nextMeteor = 3;
+    H.nextTrees = H.wave >= 2 && !H.boss ? Array.from({ length: (H.wave % 2 === 0 ? 1 : Math.random() < .35 ? 1 : 0) + st.trees }, () => rnd(2, 10)) : [];
     H.dur = H.left = DUR[H.wave - 1] || 0; H.spawn = .2; H.strikes = []; H.nextStrike = 3; H.marks = []; H.shots = []; H.foes = []; H.drops = []; H.fxs = []; H.texts = []; H.wild = null;
     H.nextWild = H.wave === 3 || H.wave === 7 ? 6 : Infinity;
     for (const w of H.weapons) w.cd = .4;
@@ -215,10 +230,12 @@ export function startHunt(S, region, fx) {
     d.dead = true;
     if (d.k === 'xp') { const v = d.v * (meal === 'tee' ? 1.3 : 1); H.xp += v; H.coins += d.v; fx.sound('coin', .12); while (H.xp >= H.need) levelUp(); }
     if (d.k === 'gold') { H.gold += d.v; fx.sound('gold', .2); }
+    if (d.k === 'fruit') { H.hp = Math.min(H.max, H.hp + H.max * .3); for (const o of H.drops) if (o !== d) o.pull ||= 220; st.dmg += st.fruit; S.stats.fruits = (S.stats.fruits || 0) + 1; H.texts.push({ x: H.x, y: H.y - 14, t: 0, s: 'Mondfrucht!', c: '#7ee08a' }); fx.sound('level', .5); }
     if (d.k === 'heal') { H.hp = Math.min(H.max, H.hp + 30); fx.sound('water'); }
     if (d.k === 'chest') { const k = seedDrop(), n = 2; H.seeds[k] = (H.seeds[k] || 0) + n; H.gold += 8 + H.region * 6; H.coins += 10; S.stones++; fx.sound('chest'); fx.loot(k, n); }
   }
   function endWave() {
+    S.stats.waves = (S.stats.waves || 0) + 1;
     for (const d of H.drops) collect(d);
     H.drops = []; H.foes = []; H.strikes = []; H.marks = []; H.shots = []; H.orbs = []; H.wild = null;
     H.gold += Math.round((8 + H.wave * 2) * (H.region + 1) * (1 + H.rank * .5));
@@ -244,18 +261,26 @@ export function startHunt(S, region, fx) {
       }
     }
     if (H.wave >= 2 && (H.nextStrike -= dt) <= 0) {
-      H.nextStrike = Math.max(1.1, 4 - H.wave * .28);
+      H.nextStrike = Math.max(1.1, 4 - H.wave * .28) * Math.max(.6, 1 - .05 * tier);
       H.strikes.push({ x: H.x, y: H.y, t: 1, r: 20 });
       if (H.wave >= 6) H.strikes.push({ x: clamp(H.x + rnd(-55, 55), 8, AW - 8), y: clamp(H.y + rnd(-55, 55), 10, AH - 10), t: 1.2, r: 20 });
     }
     for (const k of H.strikes) if ((k.t -= dt) <= 0) { H.fxs.push({ img: 'fx_flam', x: k.x, y: k.y, w: 32, h: 32, n: 5, t: 0, dur: .3, s: 1.4 }); if (dist(H, k) < k.r && H.inv <= 0) hurtHero(H.max * (.07 + .006 * H.wave)); }
     H.strikes = H.strikes.filter(k => k.t > 0);
+    H.nextTrees = H.nextTrees.filter(t => {
+      if (H.time - H.waveStart < t) return true;
+      const hp = 30 * tough(); H.foes.push({ tree: true, kind: R.foes[0], x: rnd(30, AW - 30), y: rnd(50, AH - 30), hp, max: hp, speed: 0, dmg: 0, r: 11, size: 1, flash: 0, slow: 0, t: 0 }); return false;
+    });
+    if (st.shield > 0 && (H.nextShield -= dt) <= 0) { H.nextShield = 8; H.shields = Math.min(st.shield, H.shields + 1); }
+    if (st.meteor > 0 && (H.nextMeteor -= dt) <= 0) { H.nextMeteor = 4.5 / st.meteor; const t = one(H.foes.filter(f => !f.dead)); if (t) { blast(t.x, t.y, 30, (14 + H.wave * 7) * damage()); fx.sound('boom', .1); } }
     for (const m of H.marks) if ((m.t -= dt) <= 0) spawnFoe(m.kind, m.elite, false, m.x, m.y, m.ai);
     H.marks = H.marks.filter(m => m.t > 0);
 
     for (const f of H.foes) {
       if (f.dead) continue;
       f.t += dt; f.flash -= dt; f.slow -= dt;
+      if (f.tree) continue;
+      if (st.aura > 0 && dist(H, f) < 28 + st.aura * 7) f.slow = Math.max(f.slow, .2);
       const a = Math.atan2(H.y - f.y, H.x - f.x), d = dist(H, f), v = f.speed * (f.slow > 0 ? .45 : 1) * dt;
       const stay = f.ai === 'shoot' && d < 85;
       if (d > f.r && !stay && !(f.dash > 0)) { f.x += Math.cos(a) * v; f.y += Math.sin(a) * v; }
@@ -276,7 +301,7 @@ export function startHunt(S, region, fx) {
     // Gegner schieben sich etwas auseinander
     for (let i = 0; i < H.foes.length; i++) for (let j = i + 1; j < Math.min(H.foes.length, i + 14); j++) {
       const p = H.foes[i], q = H.foes[j], x = q.x - p.x, y = q.y - p.y, m = p.r + q.r - 2, d2 = x * x + y * y;
-      if (d2 < m * m && d2 > .01) { const d = Math.sqrt(d2), s = (m - d) / d * .25; if (!p.boss) { p.x -= x * s; p.y -= y * s; } if (!q.boss) { q.x += x * s; q.y += y * s; } }
+      if (d2 < m * m && d2 > .01) { const d = Math.sqrt(d2), s = (m - d) / d * .25; if (!p.boss && !p.tree) { p.x -= x * s; p.y -= y * s; } if (!q.boss && !q.tree) { q.x += x * s; q.y += y * s; } }
     }
 
     H.weapons.forEach((w, i) => {
@@ -326,6 +351,7 @@ export function startHunt(S, region, fx) {
   };
   function hurtHero(n) {
     if (Math.random() * 100 < Math.min(60, st.dodge)) { H.inv = .3; H.texts.push({ x: H.x, y: H.y - 14, t: 0, s: 'ausgewichen', c: '#8ae8ff' }); return; }
+    if (H.shields > 0) { H.shields--; H.inv = .6; H.texts.push({ x: H.x, y: H.y - 14, t: 0, s: 'geblockt', c: '#8ae8ff' }); return; }
     n = Math.max(n, H.max * (.012 + .0042 * H.wave)); // jeder Treffer kostet mindestens einen Teil deines Lebens
     n = st.armor >= 0 ? n * 15 / (15 + st.armor) : n * (1 - st.armor / 15); H.hp -= Math.max(1, n); H.inv = .4; H.shake = .5; fx.sound('hurt', .5); fx.flash();
     if (H.hp <= 0 && !H.revived && H.items.some(x => x.name === 'Phönixfeder')) { H.revived = true; H.hp = H.max / 2; H.inv = 2; blast(H.x, H.y, 90, 100 * damage()); fx.sound('level'); }
@@ -338,7 +364,7 @@ export function startHunt(S, region, fx) {
     if ((f.atk -= dt) > 0) return;
     f.atk = 2.6 - phase * .45; f.turn = ((f.turn || 0) + 1) % 3;
     const ball = (b, v) => shot({ enemy: true, img: 'p_EnergyBall', fw: 16, x: f.x, y: f.y, vx: Math.cos(b) * v, vy: Math.sin(b) * v, dmg: f.dmg * .75, life: 4, r: 5 });
-    if (f.turn === 0) for (let i = 0, n = 10 + H.region * 2 + phase * 3; i < n; i++) ball(i / n * TAU + f.t, 55 + phase * 8);
+    if (f.turn === 0) for (let i = 0, n = 10 + H.region * 2 + phase * 3 + Math.min(12, tier * 2); i < n; i++) ball(i / n * TAU + f.t, 55 + phase * 8);
     else if (f.turn === 1) f.dash = .6;
     else for (let i = -1 - phase; i <= 1 + phase; i++) ball(a + i * .2, 85);
   }
@@ -347,7 +373,7 @@ export function startHunt(S, region, fx) {
     const power = (1 + st.turret / 100) * damage() * GROW ** ((H.wave - 1) * .5);
     for (const t of H.turrets) {
       if ((t.cool -= dt) > 0) continue;
-      const d = TURRETS[t.k], k = [0, 1, 1.7, 2.8][t.t]; t.cool = d.cd;
+      const d = TURRETS[t.k], k = [0, 1, 1.7, 2.8, 4.3][t.t]; t.cool = d.cd;
       if (t.k === 'herz') { if (dist(H, t) < d.range && H.hp < H.max) { H.hp = Math.min(H.max, H.hp + 2 * k * (1 + st.turret / 100)); H.fxs.push({ img: 'fx_smoke', x: H.x, y: H.y, w: 32, h: 32, n: 6, t: 0, dur: .3, s: .6 }); } continue; }
       const list = nearest(t, t.k === 'frost' ? 20 : 1, d.range * reachMul());
       if (!list.length) { t.cool = .2; continue; }

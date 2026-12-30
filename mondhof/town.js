@@ -1,7 +1,9 @@
 // Persönliches Level, Beruf, Arbeitspartner und die Dörfer (reine Regeln, ohne world.js)
 
 export function migrate(S) {
-  S.job ??= null; S.shifts ||= { n: 0, day: 0, today: 0 }; S.chains ||= {}; S.upgrades ||= {}; S.seen ||= 1;
+  S.job ??= null; S.jobs ||= {}; S.train ||= {}; S.switches ||= 0; S.shifts ||= { n: 0, day: 0, today: 0 }; S.chains ||= {}; S.upgrades ||= {}; S.seen ||= 1;
+  if (S.job && !S.jobs[S.job.id]) S.jobs[S.job.id] = { lvl: Math.min(10, 1 + Math.floor(S.shifts.n / 5)), base: null };
+  if (S.job) S.jobs[S.job.id].base ||= snapshot(S, S.job.id);
   return S;
 }
 
@@ -11,7 +13,7 @@ export const xpFor = l => 40 * (l - 1) * l;
 export const level = S => Math.floor((1 + Math.sqrt(1 + xp(S) / 10)) / 2);
 export const levelBonus = S => ({ hp: 3 * (level(S) - 1), dmg: .01 * (level(S) - 1) });
 
-// ---------- Berufe: nur einmal wählbar ----------
+// ---------- Berufe: wählen, leveln, gegen Gold wechseln ----------
 export const JOBS = {
   gaertner: { name: 'Gärtner', icon: '🌱', work: 'Setzlinge ziehen', perk: 'pro Ernte mehr Pflanzen und Gold', helpers: ['sprossi', 'falter', 'pilzling'] },
   bergmann: { name: 'Bergmann', icon: '⛏️', work: 'Erz schlagen', perk: 'pro Abbau mehr Rohstoffe und Gold', helpers: ['wuehli', 'knochi', 'zyklo'] },
@@ -23,10 +25,64 @@ export const JOBS = {
   trainer: { name: 'Trainer', icon: '🥊', work: 'Kämpfe vormachen', perk: 'Gold für gewonnene Kämpfe und Fänge', helpers: ['echsi', 'biest', 'spinni'] },
   haendler: { name: 'Händler', icon: '💰', work: 'Ware feilschen', perk: 'mehr Gold für Aufträge', helpers: ['zischel', 'glubsch', 'okto'] },
 };
-export const rank = S => Math.min(10, 1 + Math.floor(S.shifts.n / 5));
+export const rank = S => (S.job && S.jobs[S.job.id]?.lvl) || 1;
 // Arbeitspartner: ein passendes Monster, das du besitzt
 export const partner = S => { const j = S.job && JOBS[S.job.id]; return j && S.job.helper && j.helpers.includes(S.job.helper) && S.pets[S.job.helper] ? S.job.helper : null; };
-export function chooseJob(S, id) { if (S.job || !JOBS[id]) return false; S.job = { id, helper: null }; return true; }
+export const switchCost = S => 2000 + 1500 * S.switches;
+export function chooseJob(S, id) {
+  if (!JOBS[id] || S.job?.id === id) return false;
+  if (S.job) { const c = switchCost(S); if (S.gold < c) return false; S.gold -= c; S.switches++; }
+  S.job = { id, helper: null }; S.jobs[id] ||= { lvl: 1, base: null }; S.jobs[id].base ||= snapshot(S, id); return true;
+}
+
+// Charaktertyp in der Jagd: Stärken wachsen mit der Berufsstufe, die Schwäche bleibt
+const TYPES = {
+  none: ['Wanderer', {}, {}], gaertner: ['Gärtner', { regen: 3, harvest: 20 }, { dmg: -10 }], bergmann: ['Bergmann', { armor: 4, hp: 25 }, { move: -10 }],
+  fischer: ['Fischer', { range: 20, luck: 20, magnet: 25 }, { hp: -15 }], jaeger: ['Jäger', { dmg: 15, crit: 5 }, { hp: -25 }], koch: ['Koch', { hp: 40, regen: 2 }, { aspd: -8 }],
+  handwerker: ['Handwerker', { turret: 40 }, { dmg: -12 }], entdecker: ['Entdecker', { move: 15, magnet: 50 }, { armor: -2 }], trainer: ['Trainer', { dodge: 8, aspd: 12 }, { hp: -20 }],
+  haendler: ['Händler', { discount: 15, interest: 10 }, { dmg: -12 }],
+};
+const WORD = { regen: 'Erholung', harvest: '% Ernte', dmg: '% Schaden', armor: 'Rüstung', hp: 'Leben', move: '% Lauftempo', range: '% Reichweite', luck: 'Glück', magnet: '% Sammelradius', crit: '% Volltreffer', aspd: '% Angriffstempo', turret: '% Turmstärke', dodge: '% Ausweichen', discount: '% Rabatt', interest: '% Zinsen' };
+export function huntType(S, id = S.job?.id || 'none') {
+  const [name, good, bad] = TYPES[id], k = 1 + .1 * (((S.jobs?.[id]?.lvl) || 1) - 1);
+  const up = Object.fromEntries(Object.entries(good).map(([s, v]) => [s, Math.round(v * k)]));
+  const say = o => Object.entries(o).map(([s, v]) => `${v > 0 ? '+' : '−'}${Math.abs(v)} ${WORD[s]}`).join(' · ');
+  const turret = id === 'handwerker' ? 'spore' : null;
+  return { name, fx: { ...up, ...bad }, turret, good: say(up) + (turret ? ' · startet mit Sporenpilz' : ''), bad: say(bad) };
+}
+
+// Aufträge je Beruf: einer in der Stadt, einer in der Welt, einer in der Jagd
+const QUESTS = {
+  gaertner: [['harvest', 'Ernte Pflanzen', 20], ['trees', 'Fälle Fruchtbäume in der Jagd', 4]], bergmann: [['gathered', 'Baue Rohstoffe ab', 25], ['kills', 'Besiege Gegner in der Jagd', 500]],
+  fischer: [['gathered', 'Sammle in den Wildlanden', 20], ['fruits', 'Iss Mondfrüchte in der Jagd', 4]], jaeger: [['caught', 'Fang wilde Mondlinge', 2], ['kills', 'Besiege Gegner in der Jagd', 800]],
+  koch: [['harvest', 'Ernte Zutaten', 25], ['fruits', 'Iss Mondfrüchte in der Jagd', 3]], handwerker: [['crafted', 'Baue etwas an der Werkbank', 3], ['waves', 'Überstehe Wellen', 15]],
+  entdecker: [['gathered', 'Sammle in den Wildlanden', 30], ['waves', 'Überstehe Wellen', 12]], trainer: [['caught', 'Fang wilde Mondlinge', 2], ['bosses', 'Besiege Bosse', 1]],
+  haendler: [['harvest', 'Besorge Ware vom Feld', 20], ['waves', 'Überstehe Wellen', 12]],
+};
+const questsOf = id => [['shifts', 'Arbeite Schichten am Werkplatz in der Stadt', 2], ...QUESTS[id]];
+const stat = (S, k) => k === 'shifts' ? S.shifts?.n || 0 : S.stats[k] || 0;
+function snapshot(S, id) { return questsOf(id).map(q => stat(S, q[0])); }
+const WHERE = ['Stadt', 'Welt', 'Jagd'];
+export function quests(S) {
+  if (!S.job) return [];
+  const id = S.job.id, j = S.jobs[id];
+  return questsOf(id).map(([k, text, n], i) => {
+    const need = k === 'bosses' ? n + Math.floor((j.lvl - 1) / 3) : Math.round(n * (1 + .3 * (j.lvl - 1))), where = i === 0 ? 'Stadt' : ['trees', 'fruits', 'kills', 'waves', 'bosses'].includes(k) ? 'Jagd' : 'Welt';
+    return { text, where, need, have: Math.max(0, Math.min(need, stat(S, k) - j.base[i])) };
+  });
+}
+export function levelUpJob(S) {
+  if (!S.job || rank(S) >= 10 || quests(S).some(q => q.have < q.need)) return null;
+  const j = S.jobs[S.job.id]; j.lvl++; j.base = snapshot(S, S.job.id); const gold = 200 * j.lvl; S.gold += gold; S.stones += 3; return { lvl: j.lvl, gold };
+}
+
+// Trainingshalle: dauerhafte Stärke für die Jagd
+export const TRAINING = { hp: ['❤️', 'Ausdauer', '+10 Leben'], dmg: ['⚔️', 'Waffenübung', '+3 % Schaden'], harvest: ['🌾', 'Sammelgriff', '+6 % Ernte'], luck: ['🍀', 'Glückssinn', '+5 Glück'], start: ['💎', 'Startkapital', '+12 Splitter zu Beginn'] };
+export const trainCost = (S, k) => Math.round(250 * 1.6 ** (S.train[k] || 0));
+export function train(S, k) { const c = trainCost(S, k); if ((S.train[k] || 0) >= 10 || S.gold < c) return false; S.gold -= c; S.train[k] = (S.train[k] || 0) + 1; return true; }
+// Markt: Nachschub gegen Gold
+export const MARKET = [['stones', 'Fangsteine', 3, 180], ['holz', 'Holz', 15, 150], ['stein', 'Stein', 15, 180], ['kupfer', 'Kupfer', 10, 320], ['silber', 'Silber', 8, 500], ['kraut', 'Kraut', 15, 150]];
+export function market(S, i) { const [k, , n, c] = MARKET[i]; if (S.gold < c) return false; S.gold -= c; if (k === 'stones') S.stones += n; else S.mats[k] = (S.mats[k] || 0) + n; return true; }
 export function setPartner(S, pet) { if (!S.job || !JOBS[S.job.id].helpers.includes(pet) || !S.pets[pet]) return false; S.job.helper = pet; return true; }
 // Stärke des Buffs: 1, mit Partner 2, ab Rang 5 eins mehr
 export const power = S => S.job ? 1 + (partner(S) ? 1 : 0) + (rank(S) >= 5 ? 1 : 0) : 0;

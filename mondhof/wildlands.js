@@ -2,7 +2,7 @@
 import { REGIONS } from './rules.js';
 import { AREAS, open as areaOpen } from './areas.js';
 import * as M from './pets.js';
-export const ZONE = 30 * 16, GRID = 4, SIZE = ZONE * GRID;
+export const ZONE = 19 * 16, GRID = 4, SIZE = ZONE * GRID;
 // unten beginnt es leicht, oben wird es gefährlich
 const PLAN = [['r6', 'a:sternengarten', 'a:aschewald', 'r5'], ['r3', 'a:gletscher', 'r4', 'a:strand'], ['a:kristallgrotte', 'r2', 'a:pilzmoor', 'r1'], ['a:bambuswald', 'r0', 'wiese', 'a:kirschhain']];
 export const ZONES = PLAN.flatMap((row, y) => row.map((key, x) => {

@@ -10,7 +10,7 @@ import * as WL from './wildlands.js';
 import * as BO from './bounty.js';
 import { drawFurn, drawRoom, OY } from './furniture.js';
 
-const T = 16, BASE = 46 * T;
+const T = 16, BASE = 34 * T;
 export function initScenes(x) {
   const { S, g, img, tile, sprite, shadow, text, drawHero, ground, hero, sound, toast, float, burst, save, hud, view } = x;
   let E = null, house = false, SIZE = BASE;
@@ -22,12 +22,12 @@ export function initScenes(x) {
     for (const z of WL.ZONES) {
       const spot = r => { for (let i = 0; i < 40; i++) { const p = { x: z.x + 24 + rnd() * (WL.ZONE - 48), y: z.y + 36 + rnd() * (WL.ZONE - 60), r }; if (taken.every(o => Math.hypot(o.x - p.x, o.y - p.y) > o.r + r)) { taken.push(p); return p; } } return null; };
       const look = z.A || REGIONS[z.base], w = spot(46) || { x: z.x + 90, y: z.y + 90 }; ponds.push({ x: w.x, y: w.y, z });
-      for (let i = 0; i < 80; i++) deco.push({ t: look.deco[rnd() * look.deco.length | 0], x: z.x + rnd() * (WL.ZONE - 16), y: z.y + rnd() * (WL.ZONE - 16) });
+      for (let i = 0; i < 32; i++) deco.push({ t: look.deco[rnd() * look.deco.length | 0], x: z.x + rnd() * (WL.ZONE - 16), y: z.y + rnd() * (WL.ZONE - 16) });
       if (!WL.zoneOpen(S, z)) continue;
       for (const [mat, t, wd, n] of z.A ? z.A.nodes : W.NODES[z.base]) for (let i = 0; i < n; i++) { const p = spot(wd === 2 ? 20 : 12); if (p) nodes.push({ kind: 'node', mat, t, w: wd, x: p.x, y: p.y, hp: 4, need: mat === 'kraut' ? 0 : W.regionTool(z.base), shake: 0 }); }
       if (z.A) for (let i = 0; i < 6; i++) { const p = spot(12); if (p) nodes.push({ kind: 'node', mat: z.A.find.id, t: z.A.find.tile, w: 1, x: p.x, y: p.y, hp: 4, need: W.regionTool(z.base), shake: 0, find: true }); }
       for (let i = 0; i < 2; i++) { const p = spot(12); if (p) nodes.push({ kind: 'chest', x: p.x, y: p.y }); }
-      for (let i = 0; i < 5; i++) { const p = spot(14); if (p) wild.push({ ...WL.creature(z), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
+      for (let i = 0; i < 4; i++) { const p = spot(14); if (p) wild.push({ ...WL.creature(z), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
       places.push(...P.makePlaces(spot, z.base, z.A?.find.id).filter(q => q.k !== 'schatz' || rnd() < .5));
     }
     // Ein Ereignis pro Ausflug: Meteorschauer oder ein Riesen-Mondling
@@ -76,11 +76,11 @@ export function initScenes(x) {
     const spot = r => { for (let i = 0; i < 60; i++) { const p = { x: 24 + rnd() * (SIZE - 48), y: 40 + rnd() * (SIZE - 70), r }; if (taken.every(o => Math.hypot(o.x - p.x, o.y - p.y) > o.r + r)) { taken.push(p); return p; } } return null; };
     const pond = spot(46) || { x: 90, y: 90 };
     const places = P.makePlaces(spot, region, A?.find.id);
-    for (const [mat, t, w, n] of A ? A.nodes : W.NODES[region]) for (let i = 0; i < n * 2.4; i++) { const p = spot(w === 2 ? 20 : 12); if (p) nodes.push({ kind: 'node', mat, t, w, x: p.x, y: p.y, hp: 4, need: mat === 'kraut' ? 0 : W.regionTool(region), shake: 0 }); }
+    for (const [mat, t, w, n] of A ? A.nodes : W.NODES[region]) for (let i = 0; i < n * 1.7; i++) { const p = spot(w === 2 ? 20 : 12); if (p) nodes.push({ kind: 'node', mat, t, w, x: p.x, y: p.y, hp: 4, need: mat === 'kraut' ? 0 : W.regionTool(region), shake: 0 }); }
     for (let i = 0; i < 4; i++) { const p = spot(12); if (p) nodes.push({ kind: 'chest', x: p.x, y: p.y }); }
     if (A) for (let i = 0; i < 11; i++) { const p = spot(12); if (p) nodes.push({ kind: 'node', mat: A.find.id, t: A.find.tile, w: 1, x: p.x, y: p.y, hp: 4, need: W.regionTool(region), shake: 0, find: true }); }
     const wild = []; for (let i = 0; i < 6; i++) { const p = spot(14); if (p) wild.push({ ...(A ? { id: A.pets[rnd() * A.pets.length | 0], shiny: rnd() < .06 } : X.wildNow(S, region)), x: p.x, y: p.y, hx: p.x, hy: p.y, t: rnd() * 6 }); }
-    const deco = Array.from({ length: 260 }, () => ({ t: (A || REGIONS[region]).deco[rnd() * (A || REGIONS[region]).deco.length | 0], x: rnd() * SIZE, y: rnd() * SIZE }));
+    const deco = Array.from({ length: 150 }, () => ({ t: (A || REGIONS[region]).deco[rnd() * (A || REGIONS[region]).deco.length | 0], x: rnd() * SIZE, y: rnd() * SIZE }));
     E = { region, area: areaId, A, places, nodes, wild, deco, pond, work: null, got: {} };
     Object.assign(hero, { x: SIZE / 2, y: SIZE - 40, to: null, then: null, face: 1 });
   }

@@ -1,6 +1,7 @@
 // Mondhof: Darstellung, Hof, Eingabe, Ton und Fenster
 import * as R from './rules.js';
-import { startHunt, BOSS_AT } from './hunt.js';
+import { startHunt, WAVES, AW, AH } from './hunt.js';
+import { initHuntUi } from './hunt-ui.js';
 import * as M from './pets.js';
 import * as W from './world.js';
 import { initScenes } from './scenes.js';
@@ -66,7 +67,7 @@ function tune(name) {
 }
 // iPhone erlaubt Ton erst nach der ersten Berührung
 addEventListener('pointerdown', () => { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); tune(musicName); } else { if (ac.state !== 'running') ac.resume(); if (music?.paused && !muted) music.play().catch(() => {}); } });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { music?.pause(); if (H && !H.over && !H.offer) pause(); } else if (!muted) music?.play().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { music?.pause(); if (H && !H.over && !H.offer && !H.shop) pause(); } else if (!muted) music?.play().catch(() => {}); });
 
 // ---------- Leinwand ----------
 const cv = $('cv'), g = cv.getContext('2d');
@@ -264,6 +265,7 @@ const fxApi = {
   wild: f => { banner(`Wildes ${M.SPECIES[f.id].names[0]}${f.shiny ? ' ✨' : ''}!`); sound('boss', .3); },
   caught: f => { banner(`${M.SPECIES[f.id].names[0]} gefangen!`); hud(); },
   escaped: f => toast(`${M.SPECIES[f.id].names[0]} hat sich befreit!`),
+  wave: n => banner(`Welle ${n}`),
   loot: (k, n) => toast(`Truhe: ${n}× ${R.CROPS[k].name}-Saat`),
   flash: () => { $('flash').classList.remove('run'); void $('flash').offsetWidth; $('flash').classList.add('run'); },
 };
@@ -286,11 +288,16 @@ function scenery(cx, cy) {
 }
 function drawHunt(dt, now) {
   const sh = H.shake ? (Math.random() - .5) * 5 * H.shake : 0;
-  const cx = H.x - VW / 2 + sh, cy = H.y - VH / 2 + sh, Rg = R.REGIONS[H.region];
+  const follow = (p, view, size, lo, hi) => size + lo + hi <= view ? (size - view) / 2 + (hi - lo) / 2 : Math.max(-lo, Math.min(size + hi - view, p - view / 2));
+  const cx = follow(H.x, VW, AW, 20, 20) + sh, cy = follow(H.y, VH, AH, 56, 24) + sh, Rg = R.REGIONS[H.region];
   g.setTransform(K, 0, 0, K, -Math.round(cx * K), -Math.round(cy * K)); g.imageSmoothingEnabled = false;
   ground(cx, cy, Rg.floor, Rg.alt);
   const sc = scenery(cx, cy);
   for (const o of sc) if (o.deco) tile('Nature', o.t[0], o.t[1], o.x, o.y);
+  // Rand der Arena
+  g.fillStyle = '#10061c99'; g.fillRect(cx - 4, cy - 4, VW + 8, -cy + 4); g.fillRect(cx - 4, AH, VW + 8, cy + VH + 4 - AH); g.fillRect(cx - 4, 0, -cx + 4, AH); g.fillRect(AW, 0, cx + VW + 4 - AW, AH);
+  g.strokeStyle = '#3a2218'; g.lineWidth = 4; g.strokeRect(-2, -2, AW + 4, AH + 4); g.strokeStyle = '#e8c27a'; g.lineWidth = 1; g.strokeRect(-2, -2, AW + 4, AH + 4);
+  for (const m of H.marks) { g.strokeStyle = (m.t * 10 | 0) % 2 ? '#ff4060' : '#ffd0d8'; g.lineWidth = m.elite ? 3 : 2; const s = m.elite ? 8 : 4; g.beginPath(); g.moveTo(m.x - s, m.y - s); g.lineTo(m.x + s, m.y + s); g.moveTo(m.x + s, m.y - s); g.lineTo(m.x - s, m.y + s); g.stroke(); }
   for (const d of H.drops) {
     if (d.k === 'xp') { const big = d.v > 1, b = big ? 3 : 2; g.fillStyle = '#10304a'; g.fillRect(d.x - b - 1, d.y - b - 1, b * 2 + 2, b * 2 + 2); g.fillStyle = d.v > 6 ? '#ff7ad8' : big ? '#8aff8a' : '#5ad8ff'; g.fillRect(d.x - b, d.y - b, b * 2, b * 2); g.fillStyle = '#fff'; g.fillRect(d.x - b, d.y - b, 1, 1); }
     else if (d.k === 'gold') sprite('coin', 0, 0, 7, 7, d.x, d.y + Math.sin(now * 6 + d.x) * 1);
@@ -298,7 +305,7 @@ function drawHunt(dt, now) {
     else { shadow(d.x, d.y + 7, 8); sprite('chest', 0, 0, 16, 16, d.x, d.y + Math.sin(now * 5) * 1.5); }
   }
   const list = [];
-  for (const o of sc) if (!o.deco) list.push([o.y + 30, () => { g.globalAlpha = Math.abs(o.x + 16 - H.x) < 18 && H.y > o.y - 4 && H.y < o.y + 26 ? .45 : 1; tile('Nature', o.t[0], o.t[1], o.x, o.y, 2, 2); g.globalAlpha = 1; }]);
+  for (const o of sc) if (!o.deco && (o.x < -28 || o.x > AW - 4 || o.y < -30 || o.y > AH - 4)) list.push([o.y + 30, () => { g.globalAlpha = Math.abs(o.x + 16 - H.x) < 18 && H.y > o.y - 4 && H.y < o.y + 26 ? .45 : 1; tile('Nature', o.t[0], o.t[1], o.x, o.y, 2, 2); g.globalAlpha = 1; }]);
   for (const f of H.foes) list.push([f.y + f.r, () => {
     shadow(f.x, f.y + f.r * (f.boss ? .9 : 1), f.r);
     if (f.boss) {
@@ -323,6 +330,8 @@ function drawHunt(dt, now) {
     const d = Math.hypot(f.x - H.x, f.y - H.y); if (d > VW / 2 - 8) { const a = Math.atan2(f.y - H.y, f.x - H.x); text('❖', H.x + Math.cos(a) * (VW / 2 - 14), H.y + Math.sin(a) * (VW / 2 - 14), '#ffe27a', 14); }
   }]); }
   list.push([H.y + 8, () => { if (H.inv > 0 && (now * 20 | 0) % 2) return; drawHero(H.x, H.y, H.face, H.moving, H.time); g.fillStyle = '#1a1018'; g.fillRect(H.x - 9, H.y + 10, 18, 4); g.fillStyle = '#e8485a'; g.fillRect(H.x - 8, H.y + 11, 16 * Math.max(0, H.hp) / H.max, 2); }]);
+  // Die Waffen schweben um den Helden
+  H.weapons.forEach((w, i) => { if (w.k === 'geist') return; const p = H.slotPos(i); list.push([p.y + 6, () => { const [n, x, y, sw, sh] = WICON[w.k], k = bogen(n), z = 10 / Math.max(sw, sh); if (w.t > 1) { g.fillStyle = ['', '', '#4ac0ff88', '#c070ff88', '#ff704088'][w.t]; g.beginPath(); g.arc(p.x, p.y, 6, 0, 7); g.fill(); } g.drawImage(img[n], x * k, y * k, sw * k, sh * k, p.x - sw * z / 2, p.y - sh * z / 2, sw * z, sh * z); }]); });
   list.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
   for (const s of H.shots) {
     const i = img[s.img], w = s.fw || i.width, fr = s.fw ? (s.t * 12 | 0) % (i.width / w | 0) : 0;
@@ -331,7 +340,7 @@ function drawHunt(dt, now) {
     if (s.tint) { g.fillStyle = s.tint; g.beginPath(); g.arc(0, 0, 6, 0, 7); g.fill(); g.globalAlpha = .7; }
     g.drawImage(i, fr * w, 0, w, i.height, -w / 2, -i.height / 2, w, i.height); g.restore();
   }
-  for (const o of H.weapons.geist ? H.orbs || [] : []) sprite('p_EnergyBall', (now * 10 | 0) % 4 * 16, 0, 16, 16, o.x, o.y, H.evolved('geist') ? 1.3 : 1);
+  for (const o of H.orbs) sprite('p_EnergyBall', (now * 10 | 0) % 4 * 16, 0, 16, 16, o.x, o.y, o.big ? 1.3 : 1);
   for (const e of H.fxs) if (e.ring) { g.globalAlpha = 1 - e.t / e.dur; g.strokeStyle = e.ring; g.lineWidth = 3; g.beginPath(); g.arc(e.x, e.y, e.s * (.4 + .6 * e.t / e.dur), 0, 7); g.stroke(); g.globalAlpha = 1; } else sprite(e.img, Math.min(e.n - 1, e.t / e.dur * e.n | 0) * e.w, 0, e.w, e.h, e.x, e.y, e.s);
   for (const t of H.texts) text(t.s, t.x, t.y - t.t * 20, t.c, t.c === '#fff' ? 7 : 9);
   if (H.throwing) { // Fangstein fliegt und wackelt
@@ -611,7 +620,7 @@ function gate() {
   // [ab Stufe, schon benutzt, Kachel]
   const unlock = list => { let teased = false; return `<div class="grid">${list.map(([at, used, make]) => { if (lv >= at || used) return make(); if (teased) return ''; teased = true; return `<div class="tile locked"><i class="icon">${icon('chest', 0, 0, 16, 16)}</i><b>Noch mehr</b><small>ab Stufe ${at}</small></div>`; }).join('')}</div>`; };
   const pages = {
-    jagd: () => `<p class="hint">${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>` : 'In der Küche kannst du dich stärken'} · Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b></p><div class="grid">${R.REGIONS.map((r, i) => {
+    jagd: () => `<p class="hint">${S.meal ? `Gestärkt durch <b>${R.MEALS[S.meal].name}</b>` : 'In der Küche kannst du dich stärken'} · 8 Wellen, dann der Boss · Startwaffe: <b>${R.WEAPONS[S.weapon].name}</b></p><div class="grid">${R.REGIONS.map((r, i) => {
       const ok = R.regionOpen(S, i), n = 'b_' + r.boss, h = img[n].height;
       return `<div class="tile"><i class="icon">${pic(n, 0, 0, h, h, 50)}</i><b>${ok ? r.name : '🔒 ' + r.name}</b><small>${ok ? `${r.bossName}${S.cleared[i] ? ` · ★${S.cleared[i]}` : ''}` : `Erst ${R.REGIONS[i - 1].bossName} besiegen`}</small>${ok ? btn('Jagd', () => hunt(i), 'go') + btn('Erkunden', () => startExplore(i), 'buy') : ''}</div>`;
     }).join('')}</div>`,
@@ -674,18 +683,8 @@ const SHEETS = {
   tor: () => open(gate),
 };
 
-function levelSheet() {
-  drag.on = false;
-  open(() => `<h2 class="gold">Stufe ${H.level}!</h2>${H.offer.map(c => {
-    const pick = () => { H.choose(c); close(); sound('click'); hud(); };
-    if (c.heal) return btn(row(pic('i_Onigiri'), 'Festmahl', 'volle Heilung', ''), pick, 'card');
-    if (c.w) { const evo = Object.entries(R.PASSIVES).find(([, p]) => p.evolves === c.w); return btn(row(wpic(c.w), `${R.WEAPONS[c.w].name} <u>${c.l === 1 ? 'neu' : c.l}</u>`, c.l === 1 ? R.WEAPONS[c.w].info : c.l === 5 ? `Meisterform zusammen mit ${evo[1].name}!` : 'mehr Schaden und Wirkung', ''), pick, 'card'); }
-    const p = R.PASSIVES[c.p], master = H.weapons[p.evolves];
-    return btn(row(`<span class="orb">${c.l}</span>`, p.name, `${p.info}${master ? ` · macht ${R.WEAPONS[p.evolves].name} zur Meisterform (ab Stufe 5)` : ''}`, ''), pick, 'card');
-  }).join('')}`, true);
-}
 function pause() {
-  if (!H || H.over || H.offer) return; paused = true; drag.on = false;
+  if (!H || H.over || H.offer || H.shop) return; paused = true; drag.on = false;
   open(() => `<h2>Pause</h2><p>Heimkehren rettet 70 % deiner Beute.</p>${btn('Weiter kämpfen', () => { paused = false; close(); }, 'wide go')}${btn(muted ? '🔇 Ton ist aus' : '🔊 Ton ist an', () => { muted = !muted; localStorage.setItem(KEY + '-mute', muted ? '1' : '0'); tune(musicName); refresh(); }, 'wide')}${btn('Heimkehren', () => finish(true), 'wide')}`, true);
 }
 function finish(quit = false) {
@@ -717,11 +716,11 @@ function hud() {
     const w = H.wild && !H.throwing && Math.hypot(H.wild.x - H.x, H.wild.y - H.y) < 110 ? H.wild : null;
     $('catch').hidden = !w;
     if (w) $('catch').innerHTML = `Fangen ${Math.round(M.catchChance(w, w.rare) * 100)} %<small>${S.stones} Fangsteine</small>`;
-    const left = Math.max(0, BOSS_AT - H.time);
-    const key = [H.level, Math.floor(H.xp), H.kills, H.gold, H.time | 0, H.boss ? H.boss.hp | 0 : 0].join();
+    const left = Math.max(0, Math.ceil(H.left));
+    const key = [H.wave, H.level, Math.floor(H.xp), H.coins, H.gold, left, H.boss ? H.boss.hp | 0 : 0].join();
     if (key === hudKey) return; hudKey = key;
-    $('xp').style.width = H.xp / H.need * 100 + '%';
-    $('stats').innerHTML = `<span>Stufe ${H.level}</span><span class="time">${H.boss ? 'BOSS' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`}</span><span>${H.gold} ${coin()}</span>`;
+    $('xp').style.width = Math.min(100, H.xp / H.need * 100) + '%';
+    $('stats').innerHTML = `<span>Welle ${H.wave}/${WAVES}</span><span class="time">${H.boss ? 'BOSS' : left}</span><span><b class="shard">◆ ${H.coins}</b> ${H.gold} ${coin()}</span>`;
     $('bossbar').hidden = !H.boss || H.won; if (H.boss) $('bosshp').style.width = Math.max(0, H.boss.hp) / H.boss.max * 100 + '%';
     return;
   }
@@ -769,7 +768,7 @@ function step(dt, now) {
       H.update(dt, dx, dy);
     }
     drawHunt(dt, now); hud();
-    if (H.over) finish(); else if (H.offer && !current) levelSheet();
+    if (H.over) finish(); else if (H.offer && !current) huntUi.level(H); else if (H.shop && !current) huntUi.shop(H);
   } else {
     stepFarm(dt);
     if (scene.exploring || scene.inHouse) {
@@ -802,6 +801,7 @@ load().then(() => {
 }).catch(n => { $('load').textContent = 'Laden fehlgeschlagen. Bitte neu öffnen.'; console.error(n); });
 // Alles für unterwegs speichern und einmal Bescheid sagen
 navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (!localStorage.getItem(KEY + '-offline')) { localStorage.setItem(KEY + '-offline', '1'); toast('✓ Gespeichert: Mondhof läuft jetzt auch ohne Internet.'); } }).catch(() => {});
+const huntUi = initHuntUi({ open, close, btn, row, refresh, sound, wpic, hud: () => hud() });
 const ui = initExtras({ resPic, resName, weapons: weaponGrid, earn, S, open, close, btn, row, refresh, save, hud, sound, toast, banner, pic, mpic, coin, $, g, img, sprite, shadow, W, M, R, XT, X, roadFree: (x, y) => !solids().some(([a, b, c, d]) => x > a - 8 && x < c + 8 && y > b && y < d + 8) && !(x > 68 && x < 124) && !(x > 24 && x < 176 && y > 164 && y < 262) && y > 34 && y < FH - 40 && x > 10 && x < FW - 10,
   fight: (foe, id) => { battle = W.startMatch(S, foe, id); close(); fightSheet(); } });
 const deep = initDepth({ playerLevel: () => T.level(S), S, open, close, btn, row, refresh, save, hud, sound, toast, banner, coin, mpic, resPic, resName, cropPic, cropName: k => R.CROPS[k].name, W, M, XT, X, earn,

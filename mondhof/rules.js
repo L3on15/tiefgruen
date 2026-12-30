@@ -24,6 +24,18 @@ export const WEAPONS = {
   eis: { name: 'Eissplitter', info: 'durchbohrt und verlangsamt', unlock: 500 },
   blitz: { name: 'Blitz', info: 'schlägt aus dem Himmel ein', unlock: 800 },
   geist: { name: 'Geisterlichter', info: 'kreisen um dich', unlock: 1200 },
+  speer: { name: 'Speer', info: 'sticht weit durch eine Reihe', unlock: 150 },
+  bogen: { name: 'Jagdbogen', info: 'langer Schuss, durchbohrt', unlock: 200 },
+  katana: { name: 'Katana', info: 'sehr schnelle Hiebe', unlock: 250 },
+  keule: { name: 'Keule', info: 'schleudert Gegner zurück', unlock: 300 },
+  stern: { name: 'Wurfstern', info: 'springt zum nächsten Gegner weiter', unlock: 350 },
+  gabel: { name: 'Blutgabel', info: 'jeder Stich kann dich heilen', unlock: 400 },
+  dorn: { name: 'Dornenschleuder', info: 'Fächer aus Dornen, verlangsamt', unlock: 450 },
+  axt: { name: 'Kriegsaxt', info: 'wuchtiger Rundschlag', unlock: 500 },
+  peitsche: { name: 'Peitsche', info: 'trifft eine lange Linie nach beiden Seiten', unlock: 550 },
+  hammer: { name: 'Donnerhammer', info: 'Schockwelle, die bremst', unlock: 650 },
+  kanone: { name: 'Steinkanone', info: 'großer Einschlag, lädt langsam', unlock: 700 },
+  stab: { name: 'Zauberstab', info: 'Kugeln, die ihr Ziel verfolgen', unlock: 900 },
 };
 export const PASSIVES = {
   macht: { name: 'Macht', info: '+12 % Schaden', evolves: 'kunai' },

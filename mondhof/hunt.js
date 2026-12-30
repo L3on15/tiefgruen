@@ -1,31 +1,19 @@
 // Die Jagd: zehn kurze Wellen in einer Arena, bis zu sechs Waffen, dazwischen Stufenaufstiege und ein Laden
-import { REGIONS, WEAPONS, ELIXIRS } from './rules.js';
+import { REGIONS, WEAPONS } from './rules.js';
+import { STATS, UPGRADES, ITEMS, TURRETS, SHOOTERS } from './arsenal.js';
 import * as M from './pets.js';
 import { bonus } from './world.js';
 
 // Welche Art die gewöhnlichen Gegner je Gebiet haben (für Vor- und Nachteile)
 const FOE_TYPE = ['natur', 'stein', 'eis', 'feuer', 'schatten', 'blitz', 'schatten'];
 
-export const WAVES = 10, AW = 300, AH = 420, SLOTS = 6;
-const DUR = [20, 21, 23, 25, 26, 28, 30, 32, 34];
-// Die Gegner wachsen etwas langsamer als die Wellenzahl
-const hardness = w => 1 + (w - 1) * .95;
+export const WAVES = 10, AW = 300, AH = 420, SLOTS = 6, TSLOTS = 6;
+const DUR = [20, 22, 25, 27, 30, 32, 35, 38, 40];
 export const TIER_NAME = ['', 'I', 'II', 'III', 'IV'];
-const TMUL = [0, 1, 1.6, 2.4, 3.6], TCD = [0, 1, .92, .85, .75], TL = [0, 1, 2, 3, 5];
-export const STATS = { hp: 'Leben', dmg: '% Schaden', aspd: '% Angriffstempo', crit: '% Volltreffer', range: '% Reichweite', move: '% Lauftempo', armor: 'Rüstung', regen: 'Erholung', leech: '% Lebensraub', harvest: '% Ernte', luck: 'Glück', magnet: '% Sammelradius' };
-export const UPGRADES = [['hp', 12], ['dmg', 8], ['aspd', 8], ['crit', 4], ['range', 12], ['move', 6], ['armor', 2], ['regen', 2], ['leech', 3], ['harvest', 12], ['luck', 8], ['magnet', 30]];
-// Gegenstände: fast jeder hat auch einen Haken
-const it = (name, icon, tier, fx) => ({ name, icon, tier, fx });
-export const ITEMS = [
-  it('Kräuterbeutel', '🌿', 1, { regen: 3, dmg: -3 }), it('Schleifstein', '🪨', 1, { dmg: 10, move: -3 }), it('Federstiefel', '🪶', 1, { move: 10, armor: -1 }),
-  it('Holzschild', '🛡️', 1, { armor: 3, move: -4 }), it('Apfelkorb', '🍎', 1, { hp: 18, aspd: -3 }), it('Glücksklee', '🍀', 1, { luck: 15, dmg: -2 }),
-  it('Sichel', '🌾', 1, { harvest: 20, crit: -2 }), it('Magnetstein', '🧲', 1, { magnet: 60, range: -4 }),
-  it('Sanduhr', '⏳', 2, { aspd: 15, dmg: -6 }), it('Adlerauge', '🦅', 2, { crit: 9, range: 15, hp: -8 }), it('Blutfangzahn', '🦷', 2, { leech: 6, regen: -2 }),
-  it('Riesengurt', '🎗️', 2, { hp: 40, move: -6 }), it('Zauberlinse', '🔭', 2, { range: 30, aspd: -4 }), it('Kriegstrommel', '🥁', 2, { dmg: 18, armor: -2 }),
-  it('Mondkrone', '👑', 3, { dmg: 25, aspd: 10, hp: -20 }), it('Drachenschuppe', '🐉', 3, { armor: 8, hp: 30, aspd: -8 }), it('Sturmherz', '⚡', 3, { aspd: 28, move: 10, armor: -3 }),
-  it('Vampirmantel', '🦇', 3, { leech: 12, dmg: 10, hp: -25 }),
-];
-export const fxText = fx => Object.entries(fx).map(([k, v]) => ({ good: v > 0, text: `${v > 0 ? '+' : '−'}${Math.abs(v)} ${STATS[k]}` }));
+const TMUL = [0, 1, 1.55, 2.2, 3.2], TCD = [0, 1, .92, .85, .75], TL = [0, 1, 2, 3, 5];
+// So viel zäher wird es mit jeder Welle
+const GROW = 1.23;
+export const NEWS = { 3: 'Stürmer greifen an!', 5: 'Spucker greifen an!', 7: 'Sprengköpfe greifen an!', 9: 'Alles auf einmal!' };
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), one = a => a[Math.random() * a.length | 0];
 
@@ -36,7 +24,7 @@ export function startHunt(S, region, fx) {
   const H = {
     region, rank, meal, hard: R.hard * (1 + rank * .7), time: 0, kills: 0, gold: 0, seeds: {}, hp, max: hp, level: 1, xp: 0, need: 4, pending: 0, coins: 0,
     x: AW / 2, y: AH / 2, face: 0, moving: false, inv: 0, weapons: [{ k: S.weapon, t: 1, cd: .3 }], items: [], meta: S.weapons, foes: [], marks: [], shots: [], drops: [], fxs: [], texts: [], orbs: [],
-    st: { hp: 0, dmg: 0, aspd: 0, crit: 3, range: 0, move: 0, armor: 0, regen: 0, leech: 0, harvest: 0, luck: 0, magnet: 0 },
+    st: { ...Object.fromEntries(Object.keys(STATS).map(k => [k, 0])), crit: 3 }, turrets: [], revived: false,
     wave: 0, left: 0, dur: 0, spawn: 0, nextWild: 0, wild: null, throwing: null, caught: [], shop: null,
     pets: (S.team || []).map((id, i) => ({ id, ...S.pets[id], x: AW / 2 - 14 + i * 14, y: AH / 2 + 14, cool: 1 + i * .3, dash: 0 })), boss: null, won: false, over: false, shake: 0, offer: null, orbit: 0, dmgBase: (1 + .05 * S.elixir.kraft + B.dmg) * (meal === 'suppe' ? 1.3 : 1),
   };
@@ -44,23 +32,32 @@ export function startHunt(S, region, fx) {
   const damage = () => H.dmgBase * Math.max(.2, 1 + st.dmg / 100);
   const extra = () => meal === 'mahl' ? 1 : 0;
   const reachMul = () => Math.max(.4, 1 + st.range / 100);
+  const smith = k => 1 + .12 * ((H.meta[k] || 1) - 1);
+  // Wer dauerhaft stärker geworden ist, trifft auch auf zähere Gegner
+  H.power = Math.max(1, H.dmgBase * smith(S.weapon));
 
   function hurtFoe(f, n, kx = 0, ky = 0) {
     const crit = Math.random() * 100 < st.crit;
-    n = Math.round(n * rnd(.85, 1.15) * (crit ? 1.8 : 1));
+    n = Math.round(n * rnd(.85, 1.15) * (crit ? 1.8 + st.critd / 100 : 1));
+    if (f.boss) { n = Math.min(n, Math.floor(f.budget)); f.budget -= n; if (n <= 0) return; } // der Boss hält eine Weile durch
     f.hp -= n; f.flash = .1; if (!f.boss) { f.x += kx; f.y += ky; }
-    if (H.texts.length < 40) H.texts.push({ x: f.x + rnd(-4, 4), y: f.y - 10, t: 0, s: crit ? n + '!' : String(n), c: crit || n > 30 ? '#ffd23a' : '#fff' });
+    if (H.texts.length < 40) H.texts.push({ x: f.x + rnd(-4, 4), y: f.y - 10, t: 0, s: crit ? n + '!' : String(n), c: crit ? '#ffd23a' : '#fff' });
     if (st.leech > 0 && Math.random() * 100 < st.leech) H.hp = Math.min(H.max, H.hp + 1);
     if (f.hp <= 0 && !f.dead) die(f);
+  }
+  function blast(x, y, r, dmg) {
+    H.fxs.push({ img: 'fx_flam', x, y, w: 32, h: 32, n: 5, t: 0, dur: .3, s: r / 14 });
+    for (const g of H.foes) if (!g.dead && Math.hypot(g.x - x, g.y - y) < r + g.r) hurtFoe(g, dmg);
   }
   function die(f) {
     if (f.wild) { f.dead = false; f.hp = 1; return; } // wilde Monster kann man nur fangen
     f.dead = true; H.kills++; fx.sound('kill', .25);
     H.fxs.push({ img: 'fx_smoke', x: f.x, y: f.y, w: 32, h: 32, n: 6, t: 0, dur: .35, s: f.boss ? 3 : f.elite ? 1.5 : .8 });
     if (f.boss) { H.won = true; H.shake = 1; fx.sound('boom'); for (let i = 0; i < 40; i++) H.drops.push({ k: 'gold', x: f.x + rnd(-40, 40), y: f.y + rnd(-40, 40), v: 2 + H.region * 2 }); return; }
-    H.drops.push({ k: 'xp', x: f.x, y: f.y, v: (f.elite ? 12 : f.tank ? 3 : 1) + (Math.random() * 100 < st.harvest ? 1 : 0) });
+    if (st.boom > 0 && !H.chain && Math.random() * 100 < st.boom) { H.chain = true; blast(f.x, f.y, 24, (10 + H.wave * 6) * damage()); H.chain = false; }
+    H.drops.push({ k: 'xp', x: f.x, y: f.y, v: (f.elite ? 12 : f.tank ? 3 : f.ai ? 2 : 1) + (Math.random() * 100 < st.harvest ? 1 : 0) });
     if (Math.random() < .07) H.drops.push({ k: 'gold', x: f.x + 6, y: f.y, v: 1 + H.region });
-    if (Math.random() < .008 * (1 + st.luck / 50)) H.drops.push({ k: 'heal', x: f.x - 6, y: f.y });
+    if (Math.random() < .006 * (1 + st.luck / 50)) H.drops.push({ k: 'heal', x: f.x - 6, y: f.y });
     if (f.elite) H.drops.push({ k: 'chest', x: f.x, y: f.y });
   }
   function seedDrop() {
@@ -68,32 +65,71 @@ export function startHunt(S, region, fx) {
     return one(pool);
   }
 
-  function spawnFoe(kind, elite, boss, x, y) {
-    const min = ((hardness(H.wave) - 1) * 24 + H.time % 60 * .3) / 60, i = R.foes.indexOf(kind);
-    const tank = i === 3, fast = i === 1, base = (9 + i * 3 + min * 8) * H.hard * (tank ? 2.6 : 1) * (elite ? 9 : 1);
-    const f = { kind, x, y, hp: base, speed: (fast ? 36 : tank ? 17 : 24) + min * 2, dmg: (5 + i + min * 1.5) * (1 + (H.hard - 1) * .25) * (elite ? 1.6 : 1), elite, tank, r: elite ? 11 : tank ? 8 : 6, size: elite ? 2 : tank ? 1.3 : 1, flash: 0, slow: 0, t: rnd(0, 9) };
-    if (boss) Object.assign(f, { boss: true, hp: 1600 * H.hard, speed: 20, dmg: 22 * (1 + (H.hard - 1) * .25), r: 18, size: 1.4, atk: 3 });
+  // Gegner einer Welle: jede Welle deutlich zäher, ab Welle 3, 5 und 7 mit neuen Angriffen
+  const tough = () => H.hard ** .5 * GROW ** (H.wave - 1) * H.power ** .85;
+  const bite = () => (1 + (H.wave - 1) * .13) * (1 + (H.hard - 1) * .07);
+  function spawnFoe(kind, elite, boss, x, y, ai) {
+    const i = Math.max(0, R.foes.indexOf(kind)), tank = i === 3, fast = i === 1;
+    const f = { kind, x, y, ai, hp: (11 + i * 4) * tough() * (tank ? 2.6 : 1) * (elite ? 14 : 1), speed: (fast ? 38 : tank ? 19 : 26) + H.wave * 2, dmg: (5 + i * 1.2) * bite() * (elite ? 1.6 : 1), elite, tank, r: elite ? 11 : tank ? 8 : 6, size: elite ? 2 : tank ? 1.3 : 1, flash: 0, slow: 0, t: rnd(0, 9), cool: rnd(1, 2.5), atk: 2 };
+    if (boss) Object.assign(f, { boss: true, ai: null, hp: 1100 * H.hard ** .5 * GROW ** (WAVES - 1) * H.power ** .85 / 4, speed: 24, dmg: 12 * bite(), r: 18, size: 1.4, atk: 2.5, phase: 1, budget: 0 });
     f.max = f.hp; H.foes.push(f); return f;
   }
   // Erst eine Warnung am Boden, dann erscheint der Gegner
-  function mark(kind, elite) {
+  function mark(kind, elite, ai) {
     let x, y, n = 0;
     do { x = rnd(14, AW - 14); y = rnd(14, AH - 14); } while (Math.hypot(x - H.x, y - H.y) < 80 && ++n < 20);
-    H.marks.push({ kind, elite, x, y, t: .8 });
+    H.marks.push({ kind, elite, ai, x, y, t: .8 });
   }
 
   const nearest = (from, n, range = 150) => H.foes.filter(f => !f.dead && dist(from, f) < range).sort((a, b) => dist(from, a) - dist(from, b)).slice(0, n);
-  const shot = (o) => H.shots.push({ t: 0, hit: new Set(), ...o });
+  const shot = (o) => { if (H.shots.length < 250) H.shots.push({ t: 0, hit: new Set(), ...o }); };
   // Jede Waffe: Abklingzeit und was beim Auslösen passiert. l = Stärke aus der Waffenstufe, e = Stufe IV
   const ARMS = {
-    kunai: { cd: l => .75 - l * .05, fire(l, k, e, o) { const n = 1 + Math.floor(l / 2) + extra() + (e ? 2 : 0), t = nearest(o, 1, 150 * reachMul())[0]; if (!t) return false; const a = Math.atan2(t.y - o.y, t.x - o.x); for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * .17; shot({ img: 'p_Kunai', x: o.x, y: o.y, vx: Math.cos(b) * 190, vy: Math.sin(b) * 190, rot: b, dmg: (10 + l * 2) * k, pierce: l >= 4 ? 3 : 1, life: .85 * reachMul(), r: 5 }); } fx.sound('slash', .12); } },
-    klinge: { cd: l => 1.4 - l * .07, fire(l, k, e) { const range = (30 + l * 4 + (e ? 12 : 0) + extra() * 8) * reachMul(); if (!nearest(H, 1, range + 10).length) return false; H.fxs.push({ img: 'fx_slash', x: H.x, y: H.y, w: 32, h: 32, n: 4, t: 0, dur: .22, s: range / 14, follow: true }); for (const f of H.foes) if (!f.dead && dist(H, f) < range + f.r) { const a = Math.atan2(f.y - H.y, f.x - H.x); hurtFoe(f, (15 + l * 5) * k, Math.cos(a) * 7, Math.sin(a) * 7); } fx.sound('slash', .3); } },
+    kunai: { cd: l => .75 - l * .05, fire(l, k, e, o) { const n = 1 + Math.floor(l / 2) + extra() + (e ? 2 : 0), t = nearest(o, 1, 150 * reachMul())[0]; if (!t) return false; const a = Math.atan2(t.y - o.y, t.x - o.x); for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * .17; shot({ img: 'p_Kunai', x: o.x, y: o.y, vx: Math.cos(b) * 190, vy: Math.sin(b) * 190, rot: b, dmg: (10 + l * 2) * k, pierce: (l >= 4 ? 3 : 1) + st.pierce, life: .85 * reachMul(), r: 5 }); } fx.sound('slash', .12); } },
+    klinge: { cd: l => 1.4 - l * .07, fire(l, k, e) { const range = (30 + l * 4 + (e ? 12 : 0) + extra() * 8) * reachMul(); if (!nearest(H, 1, range + 10).length) return false; H.fxs.push({ img: 'fx_slash', x: H.x, y: H.y, w: 32, h: 32, n: 4, t: 0, dur: .2, s: Math.min(2.6, range / 18), follow: true }); for (const f of H.foes) if (!f.dead && dist(H, f) < range + f.r) { const a = Math.atan2(f.y - H.y, f.x - H.x); hurtFoe(f, (15 + l * 5) * k, Math.cos(a) * 7, Math.sin(a) * 7); } fx.sound('slash', .3); } },
     feuer: { cd: l => 1.9 - l * .1, fire(l, k, e, o) { const ts = nearest(o, 1 + extra() + (e ? 1 : 0), 140 * reachMul()); if (!ts.length) return false; for (const t of ts) { const a = Math.atan2(t.y - o.y, t.x - o.x); shot({ img: 'p_Fireball', fw: 16, x: o.x, y: o.y, vx: Math.cos(a) * 105, vy: Math.sin(a) * 105, dmg: (16 + l * 5) * k, pierce: 1, life: 1.5 * reachMul(), r: 7, blast: 22 + l * 3 }); } fx.sound('fire', .25); } },
     eis: { cd: l => 1.5 - l * .07, fire(l, k, e, o) { if (!nearest(o, 1, 110 * reachMul()).length) return false; const n = 3 + l + extra() * 2 + (e ? 3 : 0), o0 = rnd(0, TAU); for (let i = 0; i < n; i++) { const a = o0 + i / n * TAU; shot({ img: 'p_IceSpike', fw: 18, x: o.x, y: o.y, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, rot: a, dmg: (7 + l * 2) * k, pierce: 3, life: .75 * reachMul(), r: 6, slow: 1.6 }); } fx.sound('ice', .18); } },
     blitz: { cd: l => 1.8 - l * .12, fire(l, k, e, o) { const ts = H.foes.filter(f => !f.dead && dist(o, f) < 130 * reachMul()).sort(() => Math.random() - .5).slice(0, 1 + Math.floor(l / 2) + extra() + (e ? 2 : 0)); if (!ts.length) return false; for (const t of ts) { H.fxs.push({ img: 'fx_thunder', x: t.x, y: t.y - 8, w: 20, h: 28, n: 8, t: 0, dur: .3, s: e ? 2 : 1.3 }); for (const f of H.foes) if (!f.dead && dist(t, f) < (e ? 28 : 16)) hurtFoe(f, (21 + l * 7) * k); } fx.sound('boom', .12); } },
     geist: { cd: () => 9, fire() { } }, // kreist, siehe unten
+    bogen: { cd: l => 1.25 - l * .08, fire(l, k, e, o, w) { return volley(o, 'p_arrow', 1 + extra() + (e ? 2 : 0), 230, (22 + l * 7) * k, 3 + (e ? 3 : 0), 230, .1); } },
+    stern: { cd: l => 1.1 - l * .07, fire(l, k, e, o) { return volley(o, 'p_shuriken', 1 + extra() + (e ? 1 : 0), 160, (11 + l * 3) * k, 1, 150, .5, { fw: 16, bounce: 2 + Math.floor(l / 2) }); } },
+    dorn: { cd: l => 1.3 - l * .08, fire(l, k, e, o) { return volley(o, 'p_plant', 3 + Math.floor(l / 2) + extra() + (e ? 2 : 0), 150, (8 + l * 2) * k, 1, 100, .28, { fw: 24, slow: 1.2 }); } },
+    kanone: { cd: l => 2.4 - l * .14, fire(l, k, e, o) { return volley(o, 'p_rock', 1 + extra() + (e ? 1 : 0), 95, (34 + l * 11) * k, 1, 150, .3, { fw: 16, blast: 30 + l * 3 + (e ? 16 : 0) }); } },
+    stab: { cd: l => .95 - l * .05, fire(l, k, e, o) { return volley(o, 'p_EnergyBall', 1 + extra() + (e ? 2 : 0), 100, (13 + l * 4) * k, 1, 160, .9, { fw: 16, homing: true }); } },
+    speer: { cd: l => 1.05 - l * .06, fire(l, k, e, o, w) { return melee(o, w, (58 + l * 6) * (e ? 1.3 : 1), .22, (17 + l * 6) * k, 6); } },
+    katana: { cd: l => .55 - l * .035, fire(l, k, e, o, w) { return melee(o, w, 34 + l * 3, e ? 1.6 : .9, (9 + l * 3) * k, 2); } },
+    keule: { cd: l => 1.15 - l * .07, fire(l, k, e, o, w) { return melee(o, w, 38 + l * 3, e ? 2 : 1, (15 + l * 6) * k, 18); } },
+    gabel: { cd: l => .85 - l * .05, fire(l, k, e, o, w) { return melee(o, w, 40 + l * 3, .5, (10 + l * 4) * k, 3, { heal: .08 + l * .02 + (e ? .15 : 0) }); } },
+    peitsche: { cd: l => 1.35 - l * .08, fire(l, k, e, o, w) { return melee(o, w, (68 + l * 6) * (e ? 1.25 : 1), .2, (13 + l * 5) * k, 4, { both: true }); } },
+    axt: { cd: l => 1.9 - l * .1, fire(l, k, e, o, w) { return melee(o, w, 36 + l * 4 + (e ? 14 : 0), 7, (28 + l * 9) * k, 8); } },
+    hammer: { cd: l => 2.3 - l * .14, fire(l, k, e, o, w) { const t = nearest(H, 1, 75 * reachMul())[0]; if (!t) return false; const r = (30 + l * 4 + (e ? 16 : 0)) * reachMul(); w.hit = { x: t.x, y: t.y, t: .2 }; H.fxs.push({ img: 'fx_smoke', x: t.x, y: t.y, w: 32, h: 32, n: 6, t: 0, dur: .3, s: r / 16 }); for (const f of H.foes) if (!f.dead && dist(t, f) < r + f.r) { f.slow = 1.8; hurtFoe(f, (30 + l * 10) * k); } H.shake = Math.max(H.shake, .25); fx.sound('boom', .1); } },
   };
-  const smith = k => 1 + .12 * ((H.meta[k] || 1) - 1);
+  // Mehrere Geschosse in einem Fächer auf den nächsten Gegner
+  function volley(o, image, n, v, dmg, pierce, range, spread, more = {}) {
+    const t = nearest(o, 1, range * reachMul())[0]; if (!t) return false;
+    const a = Math.atan2(t.y - o.y, t.x - o.x);
+    for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * spread / Math.max(1, (n - 1) / 2); shot({ img: image, x: o.x, y: o.y, vx: Math.cos(b) * v, vy: Math.sin(b) * v, rot: more.fw === 16 && !more.homing ? undefined : b, dmg, pierce: pierce + st.pierce, life: range / v * 1.2 * reachMul(), r: 6, speed: v, ...more }); }
+    fx.sound('slash', .1);
+  }
+  // Schlag in Richtung des nächsten Gegners: alles im Bogen (width = halber Winkel) wird getroffen
+  function melee(o, w, range, width, dmg, push, more = {}) {
+    range *= reachMul() * (meal === 'mahl' ? 1.15 : 1);
+    const t = nearest(H, 1, range + 6)[0]; if (!t) return false;
+    const a = Math.atan2(t.y - H.y, t.x - H.x);
+    for (const f of H.foes) {
+      if (f.dead || dist(H, f) > range + f.r) continue;
+      let d = Math.abs(Math.atan2(Math.sin(Math.atan2(f.y - H.y, f.x - H.x) - a), Math.cos(Math.atan2(f.y - H.y, f.x - H.x) - a)));
+      if (more.both) d = Math.min(d, Math.PI - d);
+      if (d > width && dist(H, f) > f.r + 6) continue;
+      const b = Math.atan2(f.y - H.y, f.x - H.x);
+      hurtFoe(f, dmg, Math.cos(b) * push, Math.sin(b) * push);
+      if (more.heal && Math.random() < more.heal) H.hp = Math.min(H.max, H.hp + 1);
+    }
+    w.hit = { x: H.x + Math.cos(a) * range * .8, y: H.y + Math.sin(a) * range * .8, t: .2 };
+    H.fxs.push({ img: 'fx_slash', x: H.x + Math.cos(a) * range * .6, y: H.y + Math.sin(a) * range * .6, w: 32, h: 32, n: 4, t: 0, dur: .15, s: Math.min(1.3, range / 45) });
+    fx.sound('slash', .2);
+  }
+  H.weaponStats = w => ({ cd: ARMS[w.k].cd(TL[w.t]) * TCD[w.t] / Math.max(.3, 1 + st.aspd / 100), mul: Math.round(damage() * smith(w.k) * TMUL[w.t] * 100) });
   // Wo die Waffe um den Helden schwebt
   H.slotPos = i => { const a = -Math.PI / 2 + i / Math.max(1, H.weapons.length) * TAU; return { x: H.x + Math.cos(a) * 15, y: H.y + Math.sin(a) * 12 }; };
 
@@ -109,21 +145,25 @@ export function startHunt(S, region, fx) {
     if (k === 'hp') { H.max = Math.max(20, H.max + v); H.hp = clamp(H.hp + Math.max(0, v), 1, H.max); }
   }
   H.choose = c => { apply(c.k, c.v); H.offer = null; H.pending--; if (H.pending > 0) offerLevel(); else openShop(); };
+  H.reshuffleCost = () => 3 + H.wave;
+  H.reshuffle = () => { const c = H.reshuffleCost(); if (!H.offer || H.coins < c) return false; H.coins -= c; offerLevel(); return true; };
 
   // ---------- Laden ----------
-  const price = base => Math.round(base * (1 + H.wave * .07));
+  const price = base => Math.round(base * (1 + H.wave * .09) * Math.max(.5, 1 - st.discount / 100));
   const wPrice = t => price([0, 16, 34, 70, 140][t]);
   function rollTier() {
     const r = Math.random() - st.luck / 400;
-    return H.wave >= 6 && r < .05 ? 4 : H.wave >= 4 && r < .04 + H.wave * .02 ? 3 : H.wave >= 2 && r < .1 + H.wave * .06 ? 2 : 1;
+    return H.wave >= 6 && r < .06 ? 4 : H.wave >= 4 && r < .04 + H.wave * .02 ? 3 : H.wave >= 2 && r < .1 + H.wave * .06 ? 2 : 1;
   }
+  const have = item => H.items.filter(x => x === item).length;
   function roll() {
-    const t = rollTier();
-    if (Math.random() < .42) { // Waffe: oft eine, die du schon hast, damit du verschmelzen kannst
+    const t = rollTier(), what = Math.random();
+    if (what < .36) { // Waffe: manchmal eine, die du schon hast, damit du verschmelzen kannst
       const k = Math.random() < .25 && H.weapons.length ? one(H.weapons).k : one(Object.keys(WEAPONS));
       return { type: 'w', k, t, price: wPrice(t) };
     }
-    const tier = Math.min(3, t), item = one(ITEMS.filter(i => i.tier === tier));
+    if (what < .52) return { type: 't', k: one(Object.keys(TURRETS)), t: Math.min(3, t), price: price([0, 20, 40, 75][Math.min(3, t)]) };
+    const tier = Math.min(3, t), item = one(ITEMS.filter(i => i.tier === tier && !(i.max && have(i) >= i.max)));
     return { type: 'i', item, t: tier, price: price([0, 14, 30, 56][tier]) };
   }
   function openShop() {
@@ -131,11 +171,14 @@ export function startHunt(S, region, fx) {
     H.shop = { offers: [...keep, ...Array.from({ length: 4 - keep.length }, roll)], rerolls: 0 };
   }
   const twin = (k, t, not) => H.weapons.findIndex((w, i) => i !== not && w.k === k && w.t === t);
-  H.canBuy = o => !o.sold && H.coins >= o.price && (o.type === 'i' || H.weapons.length < SLOTS || (o.t < 4 && twin(o.k, o.t) >= 0));
+  const tTwin = o => H.turrets.find(x => x.k === o.k && x.t === o.t && x.t < 3);
+  H.fits = o => o.type === 'i' ? !(o.item.max && have(o.item) >= o.item.max) : o.type === 't' ? H.turrets.length < TSLOTS || !!tTwin(o) : H.weapons.length < SLOTS || (o.t < 4 && twin(o.k, o.t) >= 0);
+  H.canBuy = o => !o.sold && H.coins >= o.price && H.fits(o);
   H.buy = i => {
     const o = H.shop?.offers[i]; if (!o || !H.canBuy(o)) return false;
     H.coins -= o.price; o.sold = true; o.locked = false;
     if (o.type === 'i') { H.items.push(o.item); for (const [k, v] of Object.entries(o.item.fx)) apply(k, v); }
+    else if (o.type === 't') { if (H.turrets.length < TSLOTS) H.turrets.push({ k: o.k, t: o.t, cool: 0, x: 0, y: 0 }); else tTwin(o).t++; }
     else if (H.weapons.length < SLOTS) H.weapons.push({ k: o.k, t: o.t, cd: .3 });
     else H.weapons[twin(o.k, o.t)].t++;
     return true;
@@ -156,12 +199,14 @@ export function startHunt(S, region, fx) {
   // ---------- Wellen ----------
   function startWave() {
     H.wave++; H.held = H.shop?.offers; H.shop = null; H.hp = H.max; H.inv = 1;
+    H.x = AW / 2; H.y = AH / 2;
+    H.turrets.forEach((t, i) => { const a = -Math.PI / 2 + i / Math.max(3, H.turrets.length) * TAU; t.x = AW / 2 + Math.cos(a) * 55; t.y = AH / 2 + Math.sin(a) * 65; t.cool = .5; });
     H.dur = H.left = DUR[H.wave - 1] || 0; H.spawn = .2; H.marks = []; H.shots = []; H.foes = []; H.drops = []; H.fxs = []; H.texts = []; H.wild = null;
     H.nextWild = H.wave === 3 || H.wave === 7 ? 6 : Infinity;
     for (const w of H.weapons) w.cd = .4;
-    if (H.wave === 4 || H.wave === 7) mark(R.foes[2], true);
+    if (H.wave === 3 || H.wave === 6 || H.wave === 9) for (let i = 0; i < H.wave / 3; i++) mark(R.foes[2], true, 'shoot');
     if (H.wave === WAVES) { H.boss = spawnFoe(R.foes[0], false, true, AW / 2, H.y > AH / 2 ? 60 : AH - 60); H.shake = 1; fx.sound('boss'); fx.boss(R.bossName); }
-    else fx.wave(H.wave);
+    else fx.wave(H.wave, NEWS[H.wave]);
   }
   H.nextWave = () => { if (H.shop) startWave(); };
   function collect(d) {
@@ -175,7 +220,7 @@ export function startHunt(S, region, fx) {
     for (const d of H.drops) collect(d);
     H.drops = []; H.foes = []; H.marks = []; H.shots = []; H.orbs = []; H.wild = null;
     H.gold += Math.round((8 + H.wave * 2) * (H.region + 1) * (1 + H.rank * .5));
-    H.coins += Math.round(6 + H.wave * 2 + st.harvest / 10);
+    H.coins += Math.round(6 + H.wave * 2 + st.harvest / 10) + Math.min(40, Math.round(H.coins * st.interest / 100));
     fx.sound('win', .4);
     if (H.pending > 0) offerLevel(); else openShop();
   }
@@ -189,26 +234,35 @@ export function startHunt(S, region, fx) {
 
     // Nachschub: jede Welle dichter
     if ((H.spawn -= dt) <= 0) {
-      H.spawn = Math.max(.55, 1.2 - hardness(H.wave) * .08) * (H.boss ? 2.6 : 1);
-      const n = 1 + Math.floor(hardness(H.wave) / 2), unlocked = Math.min(4, 1 + Math.floor(hardness(H.wave) / 2));
-      for (let i = 0; i < n && H.foes.length + H.marks.length < 90; i++) mark(R.foes[Math.random() * unlocked | 0]);
+      H.spawn = Math.max(.55, 1.15 - H.wave * .06) * (H.boss ? 2.8 : 1);
+      const n = 2 + Math.floor(H.wave * .4), unlocked = Math.min(4, 1 + Math.floor(H.wave / 2));
+      for (let i = 0; i < n && H.foes.length + H.marks.length < 90; i++) {
+        const r = Math.random(), ai = H.wave >= 7 && r < .12 ? 'bomb' : H.wave >= 5 && r < .24 ? 'shoot' : H.wave >= 3 && r < .42 ? 'charge' : null;
+        mark(R.foes[Math.random() * unlocked | 0], false, ai);
+      }
     }
-    for (const m of H.marks) if ((m.t -= dt) <= 0) spawnFoe(m.kind, m.elite, false, m.x, m.y);
+    for (const m of H.marks) if ((m.t -= dt) <= 0) spawnFoe(m.kind, m.elite, false, m.x, m.y, m.ai);
     H.marks = H.marks.filter(m => m.t > 0);
 
     for (const f of H.foes) {
       if (f.dead) continue;
       f.t += dt; f.flash -= dt; f.slow -= dt;
       const a = Math.atan2(H.y - f.y, H.x - f.x), d = dist(H, f), v = f.speed * (f.slow > 0 ? .45 : 1) * dt;
-      if (d > f.r) { f.x += Math.cos(a) * v; f.y += Math.sin(a) * v; }
-      if (f.boss && (f.atk -= dt) <= 0) { // Boss: Ring aus Geschossen, abwechselnd mit Ansturm
-        f.atk = 2.6; f.turn = !f.turn;
-        if (f.turn) for (let i = 0, n = 10 + H.region * 2; i < n; i++) { const b = i / n * TAU + f.t; shot({ enemy: true, img: 'p_EnergyBall', fw: 16, x: f.x, y: f.y, vx: Math.cos(b) * 62, vy: Math.sin(b) * 62, dmg: f.dmg * .7, life: 3.5, r: 5 }); }
-        else f.dash = .55;
+      const stay = f.ai === 'shoot' && d < 85;
+      if (d > f.r && !stay && !(f.dash > 0)) { f.x += Math.cos(a) * v; f.y += Math.sin(a) * v; }
+      if (f.ai === 'shoot' && (f.cool -= dt) <= 0 && d < 160) { f.cool = f.elite ? 1.6 : 2.8; for (let i = f.elite ? -2 : 0; i <= (f.elite ? 2 : 0); i++) shot({ enemy: true, img: 'p_EnergyBall', fw: 16, x: f.x, y: f.y, vx: Math.cos(a + i * .3) * 70, vy: Math.sin(a + i * .3) * 70, dmg: f.dmg * .8, life: 3, r: 4 }); }
+      if (f.ai === 'charge') { // kurz zielen, dann losstürmen
+        if (f.wind > 0) { if ((f.wind -= dt) <= 0) f.dash = .5; f.x -= Math.cos(a) * v; f.y -= Math.sin(a) * v; }
+        else if ((f.cool -= dt) <= 0 && d < 110) { f.cool = 3.2; f.wind = .5; f.aim = a; }
       }
-      if (f.dash > 0) { f.dash -= dt; f.x += Math.cos(a) * 95 * dt; f.y += Math.sin(a) * 95 * dt; }
+      if (f.ai === 'bomb') { // zündet in deiner Nähe
+        if (f.fuse > 0) { if ((f.fuse -= dt) <= 0) { f.dead = true; H.fxs.push({ img: 'fx_flam', x: f.x, y: f.y, w: 32, h: 32, n: 5, t: 0, dur: .35, s: 2.4 }); if (dist(H, f) < 30) hurtHero(f.dmg * 2); fx.sound('boom', .2); continue; } }
+        else if (d < 24) f.fuse = .7;
+      }
+      if (f.boss) bossAct(f, dt, a);
+      if (f.dash > 0) { f.dash -= dt; const b = f.boss ? a : f.aim ?? a; f.x += Math.cos(b) * 120 * dt; f.y += Math.sin(b) * 120 * dt; }
       f.x = clamp(f.x, 6, AW - 6); f.y = clamp(f.y, 6, AH - 6);
-      if (d < f.r + 5 && H.inv <= 0) hurtHero(f.dmg);
+      if (d < f.r + 5 && H.inv <= 0) { hurtHero(f.dmg); if (st.thorns > 0) hurtFoe(f, st.thorns * damage() * H.wave); }
     }
     // Gegner schieben sich etwas auseinander
     for (let i = 0; i < H.foes.length; i++) for (let j = i + 1; j < Math.min(H.foes.length, i + 14); j++) {
@@ -217,8 +271,9 @@ export function startHunt(S, region, fx) {
     }
 
     H.weapons.forEach((w, i) => {
+      if (w.hit && (w.hit.t -= dt) <= 0) w.hit = null;
       if ((w.cd -= dt) > 0 || w.k === 'geist') return;
-      const l = TL[w.t], ok = ARMS[w.k].fire(l, damage() * smith(w.k) * TMUL[w.t] * .8, w.t === 4, H.slotPos(i));
+      const l = TL[w.t], ok = ARMS[w.k].fire(l, damage() * smith(w.k) * TMUL[w.t] * .85, w.t === 4, H.slotPos(i), w);
       w.cd = ok === false ? .1 : ARMS[w.k].cd(l) * TCD[w.t] / Math.max(.3, 1 + st.aspd / 100);
     });
     const ghosts = H.weapons.filter(w => w.k === 'geist');
@@ -228,13 +283,16 @@ export function startHunt(S, region, fx) {
     for (const o of H.orbs) for (const f of H.foes) if (!f.dead && !(f.orb > H.time) && dist(o, f) < f.r + 6) { f.orb = H.time + .45; hurtFoe(f, o.dmg); }
 
     for (const s of H.shots) {
-      s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt;
+      s.t += dt;
+      if (s.homing) { const t = nearest(s, 1, 120)[0]; if (t) { const a = Math.atan2(t.y - s.y, t.x - s.x); s.vx += (Math.cos(a) * s.speed - s.vx) * 6 * dt; s.vy += (Math.sin(a) * s.speed - s.vy) * 6 * dt; } }
+      s.x += s.vx * dt; s.y += s.vy * dt;
       if (s.enemy) { if (dist(s, H) < s.r + 4 && H.inv <= 0) { hurtHero(s.dmg); s.dead = true; } }
       else for (const f of H.foes) {
         if (f.dead || s.hit.has(f) || dist(s, f) > f.r + s.r) continue;
         s.hit.add(f); if (s.slow) f.slow = s.slow;
-        if (s.blast) { H.fxs.push({ img: 'fx_flam', x: s.x, y: s.y, w: 32, h: 32, n: 5, t: 0, dur: .3, s: s.blast / 14 }); for (const g of H.foes) if (!g.dead && dist(s, g) < s.blast + g.r) hurtFoe(g, s.dmg); }
+        if (s.blast) blast(s.x, s.y, s.blast, s.dmg);
         else hurtFoe(f, s.dmg, s.vx * .02, s.vy * .02);
+        if (s.bounce > 0) { const n = H.foes.find(g => !g.dead && !s.hit.has(g) && dist(s, g) < 80); if (n) { s.bounce--; const a = Math.atan2(n.y - s.y, n.x - s.x); s.vx = Math.cos(a) * s.speed; s.vy = Math.sin(a) * s.speed; s.t = 0; break; } }
         if (--s.pierce <= 0) { s.dead = true; break; }
       }
       if (s.t > s.life) s.dead = true;
@@ -246,7 +304,7 @@ export function startHunt(S, region, fx) {
       if (q < reach || d.pull) { d.pull = (d.pull || 40) + 420 * dt; const a = Math.atan2(H.y - d.y, H.x - d.x); d.x += Math.cos(a) * d.pull * dt; d.y += Math.sin(a) * d.pull * dt; }
       if (dist(d, H) < 7) collect(d);
     }
-    updateWild(dt); updatePets(dt);
+    updateTurrets(dt); updateWild(dt); updatePets(dt);
     for (const e of H.fxs) { e.t += dt; if (e.follow) { e.x = H.x; e.y = H.y; } }
     for (const t of H.texts) t.t += dt;
     H.foes = H.foes.filter(f => !f.dead); H.shots = H.shots.filter(s => !s.dead); H.drops = H.drops.filter(d => !d.dead);
@@ -257,7 +315,39 @@ export function startHunt(S, region, fx) {
     else if (H.hp <= 0) H.over = true;
     else if (H.dur && (H.left -= dt) <= 0 && !H.throwing) endWave();
   };
-  function hurtHero(n) { n = st.armor >= 0 ? n * 15 / (15 + st.armor) : n * (1 - st.armor / 15); H.hp -= Math.max(1, n); H.inv = .5; H.shake = .5; fx.sound('hurt', .5); fx.flash(); }
+  function hurtHero(n) {
+    if (Math.random() * 100 < Math.min(60, st.dodge)) { H.inv = .3; H.texts.push({ x: H.x, y: H.y - 14, t: 0, s: 'ausgewichen', c: '#8ae8ff' }); return; }
+    n = st.armor >= 0 ? n * 15 / (15 + st.armor) : n * (1 - st.armor / 15); H.hp -= Math.max(1, n); H.inv = .5; H.shake = .5; fx.sound('hurt', .5); fx.flash();
+    if (H.hp <= 0 && !H.revived && H.items.some(x => x.name === 'Phönixfeder')) { H.revived = true; H.hp = H.max / 2; H.inv = 2; blast(H.x, H.y, 90, 100 * damage()); fx.sound('level'); }
+  }
+  // Der Boss hat drei Phasen und ruft Verstärkung
+  function bossAct(f, dt, a) {
+    f.budget = Math.min(f.max / 18, f.budget + f.max / 30 * dt);
+    const phase = f.hp < f.max / 3 ? 3 : f.hp < f.max * 2 / 3 ? 2 : 1;
+    if (phase > f.phase) { f.phase = phase; f.speed += 7; H.shake = 1; fx.sound('boss'); fx.boss(phase === 3 ? 'Der Boss rast!' : 'Der Boss wird wütend!'); for (let i = 0; i < 4 + phase * 2; i++) mark(R.foes[i % 4], false, i % 2 ? 'charge' : 'shoot'); }
+    if ((f.atk -= dt) > 0) return;
+    f.atk = 2.6 - phase * .45; f.turn = ((f.turn || 0) + 1) % 3;
+    const ball = (b, v) => shot({ enemy: true, img: 'p_EnergyBall', fw: 16, x: f.x, y: f.y, vx: Math.cos(b) * v, vy: Math.sin(b) * v, dmg: f.dmg * .75, life: 4, r: 5 });
+    if (f.turn === 0) for (let i = 0, n = 10 + H.region * 2 + phase * 3; i < n; i++) ball(i / n * TAU + f.t, 55 + phase * 8);
+    else if (f.turn === 1) f.dash = .6;
+    else for (let i = -1 - phase; i <= 1 + phase; i++) ball(a + i * .2, 85);
+  }
+  // Turm-Mondlinge handeln von selbst
+  function updateTurrets(dt) {
+    const power = (1 + st.turret / 100) * damage() * GROW ** ((H.wave - 1) * .5);
+    for (const t of H.turrets) {
+      if ((t.cool -= dt) > 0) continue;
+      const d = TURRETS[t.k], k = [0, 1, 1.7, 2.8][t.t]; t.cool = d.cd;
+      if (t.k === 'herz') { if (dist(H, t) < d.range && H.hp < H.max) { H.hp = Math.min(H.max, H.hp + 2 * k * (1 + st.turret / 100)); H.fxs.push({ img: 'fx_smoke', x: H.x, y: H.y, w: 32, h: 32, n: 6, t: 0, dur: .3, s: .6 }); } continue; }
+      const list = nearest(t, t.k === 'frost' ? 20 : 1, d.range * reachMul());
+      if (!list.length) { t.cool = .2; continue; }
+      const f = list[0], dmg = d.dmg * k * power, a = Math.atan2(f.y - t.y, f.x - t.x);
+      if (t.k === 'spore') shot({ img: 'p_plant', fw: 24, rot: a, x: t.x, y: t.y, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, dmg, pierce: 1 + st.pierce, life: 1, r: 5 });
+      if (t.k === 'glut') shot({ img: 'p_Fireball', fw: 16, x: t.x, y: t.y, vx: Math.cos(a) * 100, vy: Math.sin(a) * 100, rot: a, dmg, pierce: 1, life: 1.4, r: 6, blast: 24 });
+      if (t.k === 'eule') { H.fxs.push({ img: 'fx_thunder', x: f.x, y: f.y - 8, w: 20, h: 28, n: 8, t: 0, dur: .3, s: 1.2 }); hurtFoe(f, dmg); }
+      if (t.k === 'frost') { H.fxs.push({ img: 'fx_ice', x: t.x, y: t.y, w: 32, h: 32, n: 8, t: 0, dur: .4, s: d.range * reachMul() / 20 }); for (const g of list) { g.slow = 1.4; hurtFoe(g, dmg); } }
+    }
+  }
   function seedBonus() { for (let i = 0; i < 3 + H.region; i++) { const k = seedDrop(); H.seeds[k] = (H.seeds[k] || 0) + 1; } H.gold += 40 * (H.region + 1) * (1 + H.rank); }
   // ---------- Wilde Monster ----------
   function updateWild(dt) {
